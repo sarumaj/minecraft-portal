@@ -81,6 +81,7 @@ NOTES = frozenset(
         "no_settings",
         "gamerules_kept",
         "gamerules_partial",
+        "not_started",
     }
 )
 

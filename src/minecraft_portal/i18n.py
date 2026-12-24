@@ -264,6 +264,11 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Unsere Spielregeln wurden auf die importierte Welt gesetzt.",
         "Nasze zasady gry ustawiono w zaimportowanym świecie.",
     ),
+    "in_not_started": (
+        "The server has no modpack yet: the world is in place unchecked and starts with the first modpack.",
+        "Der Server hat noch kein Modpack: die Welt ist ungeprüft eingesetzt und startet mit dem ersten Modpack.",
+        "Serwer nie ma jeszcze modpacka: świat wstawiono bez sprawdzenia i uruchomi się z pierwszym modpackiem.",
+    ),
     "in_gamerules_partial": (
         "Some of our game rules could not be set on the imported world.",
         "Einige unserer Spielregeln ließen sich auf der importierten Welt nicht setzen.",

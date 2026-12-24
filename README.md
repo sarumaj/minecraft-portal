@@ -204,7 +204,7 @@ share a disk, `MIN_FREE_MB` is headroom for one upload of each at once.
 `unsafe_archive`, `too_large`, `no_world`, `ambiguous_world`, `too_new`, `unknown_version`,
 `no_space`, `unhealthy`, `rollback_failed`, `error`; `notes`: `offline_players`, `no_players`,
 `no_dimensions`, `no_mods`, `settings_applied`, `no_settings`, `gamerules_kept`,
-`gamerules_partial`), a generic text for another; nothing the archive holds is ever shown. An
+`gamerules_partial`, `not_started`), a generic text for another; nothing the archive holds is ever shown. An
 import without an entry is waiting.
 
 ## Security
