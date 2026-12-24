@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-24
+
 ### Added
 
 - **servers:** several servers. Which there are comes from the host's `servers-status`
