@@ -125,12 +125,22 @@ def test_the_front_page_is_limited_per_client(site: Portal) -> None:
     assert anonymous(site, headers={"x-real-ip": "198.51.100.7"}, now=NOW + 60).status == 200
 
 
-def test_the_limit_forgets_every_client_when_too_many_fill_it() -> None:
+def test_a_full_limit_keeps_its_counts_and_new_clients_share_one() -> None:
     limit = Limit(1, 60.0, keys=2)
     assert limit.allow("a", 0.0) and not limit.allow("a", 1.0)
     assert limit.allow("b", 1.0)
-    # Full: a new window, "a" anew.
-    assert limit.allow("c", 2.0) and limit.allow("a", 2.0)
+    # Full: "a" stays limited, new keys share the overflow's count.
+    assert not limit.allow("a", 2.0)
+    assert limit.allow("c", 2.0) and not limit.allow("d", 2.0)
+    # The next window forgets them all.
+    assert limit.allow("a", 60.0) and limit.allow("d", 60.0)
+
+
+def test_a_malformed_real_ip_counts_as_the_peer(site: Portal) -> None:
+    for _ in range(portal.FRONT_PER_MINUTE):
+        assert anonymous(site, headers={"x-real-ip": "not an address"}).status == 200
+    assert anonymous(site, headers={"x-real-ip": "x" * 30}).status == 429
+    assert anonymous(site, headers={"x-real-ip": "2001:db8::1"}).status == 200
 
 
 def test_an_unreadable_status_is_a_503_without_a_person(site: Portal) -> None:

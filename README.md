@@ -174,7 +174,13 @@ reach `view` without the forward authentication:
   `Remote-Email`, `Remote-Name`) before `view`: the portal does not read them on these paths,
   but the contract keeps a forged identity from ever reaching it without the sign-in.
 - GET and HEAD only (the portal answers 405 to anything else anyway), and a per-client rate limit
-  at the proxy (the portal's own limit is a fallback).
+  at the proxy (the portal's own limit is a fallback). The portal's limit keys on `X-Real-Ip`,
+  which Traefik sets to the address it was reached from (replacing a visitor's copy: the
+  entry point must not trust forwarded headers from the internet), and `view` stays reachable by
+  the proxy alone (its internal network); a value that is no IP address counts as the peer.
+- **What becomes public**: each active server's `title` and `address` from `servers-status`,
+  its state and its player count. Titles and addresses must therefore name no person (no
+  "Anna's world"); the owner and managers stay on the signed-in pages.
 
 With Traefik (the `minecraft` role's dynamic configuration), next to the five routers above:
 

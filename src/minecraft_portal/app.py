@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import ipaddress
 import json
 import pathlib
 import re
@@ -1137,8 +1138,11 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
 
 def client() -> str:
     """Who asks, for the front page's limit: the proxy's X-Real-Ip (Traefik's: the address it was
-    reached from, a visitor's own copy replaced), else the peer's address."""
-    return request.headers.get("X-Real-Ip", "")[:64] or request.remote_addr or ""
+    reached from, a visitor's own copy replaced) when it is an IP address, else the peer's."""
+    try:
+        return str(ipaddress.ip_address(request.headers.get("X-Real-Ip", "").strip()))
+    except ValueError:
+        return request.remote_addr or ""
 
 
 def back(here: Here, page: str, key: str) -> Response:
