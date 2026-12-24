@@ -19,16 +19,17 @@ import os
 import re
 import secrets
 from pathlib import Path
-from typing import Any, BinaryIO, cast
+from typing import Any, cast
 
 from . import packs
 from .imports import stamp, write_json
 from .packs import PackRefused
 from .security import Unreadable, read_capped, read_object
 
-# A server's id: every request names the server it is for, and the host's status has an entry
-# per server (one server today, "main"; the portal is to manage several).
+# A server's id and its instance (the one creation it is): every request names both, and the
+# host's status has an entry per server.
 SERVER = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 MAIN = "main"
 # A request's id: its UTC time and 8 random hex digits (sorts as it was made).
 ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
@@ -71,6 +72,12 @@ MESSAGES = frozenset(
         "inventory_op",
         "bad_request",
         "error",
+        "other_running",
+        "replace_refused",
+        "waiting_slot",
+        "not_routed",
+        "stale_instance",
+        "not_allowed",
     }
 )
 # The settings the maintainers may change, each with the values it may take (the host checks
@@ -181,17 +188,33 @@ def section(data: dict[str, Any], key: str) -> dict[str, Any]:
     return cast(dict[str, Any], found) if isinstance(found, dict) else {}
 
 
-def read_status(status_file: Path, now: float, server_id: str = MAIN) -> Status:
-    """The host's status of a server (servers.<id>), every field checked (anything else left
-    out); an empty Status while the file is missing or not as it should be (the page then says
-    the state is not known)."""
+def read_servers_section(status_file: Path) -> dict[str, Any]:
+    """The host's status's servers (servers: an entry per server id), {} while the file is
+    missing or not as it should be."""
     try:
         data: Any = json.loads(read_capped(status_file, STATUS_MAX) or b"{}")
     except Unreadable, ValueError, RecursionError:
-        return Status()
-    if not isinstance(data, dict):
-        return Status()
-    root = section(section(cast(dict[str, Any], data), "servers"), server_id)
+        return {}
+    return section(cast(dict[str, Any], data), "servers") if isinstance(data, dict) else {}
+
+
+def every_request_state(status_file: Path) -> dict[str, str]:
+    """The state of every server's requests the host reports, by request id."""
+    found: dict[str, str] = {}
+    for entry in read_servers_section(status_file).values():
+        if isinstance(entry, dict):
+            found |= {item.id: item.state for item in request_states(section(cast(dict[str, Any], entry), "requests"))}
+    return found
+
+
+def read_status(status_file: Path, now: float, server_id: str = MAIN, instance: str = "") -> Status:
+    """The host's status of a server (servers.<id>), every field checked (anything else left
+    out); an empty Status of that server while the file is missing or not as it should be, or
+    its entry names another instance than the one given (the page then says the state is not
+    known)."""
+    root = section(read_servers_section(status_file), server_id)
+    if instance and root.get("instance", instance) != instance:
+        return Status(server_id=server_id)
     server, players, settings = section(root, "server"), section(root, "players"), section(root, "settings")
     updated = text(server.get("updated"), TIME)
     values = section(settings, "values")
@@ -271,6 +294,7 @@ def read_request(control_dir: Path, request_id: str) -> dict[str, Any] | None:
         isinstance(request.get("by"), str),
         isinstance(request.get("created"), str) and TIME.fullmatch(str(request.get("created"))) is not None,
         SERVER.fullmatch(str(request.get("server", MAIN))) is not None,
+        INSTANCE.fullmatch(str(request.get("instance", "0" * 32))) is not None,
     )
     return request if all(checks) else None
 
@@ -290,23 +314,33 @@ def list_requests(control_dir: Path) -> list[dict[str, Any]]:
     return [request for request in requests if request is not None]
 
 
-def unfinished(requests: list[dict[str, Any]], status: Status) -> list[dict[str, Any]]:
-    """The requests the host has not finished (no state yet, queued or running). The host keeps
-    the state of every request whose file is still there, and removes the files of finished ones
-    a day after (so the starts of the last hour can be counted here)."""
-    states = {item.id: item.state for item in status.requests}
+def unfinished(requests: list[dict[str, Any]], states: dict[str, str]) -> list[dict[str, Any]]:
+    """The requests the host has not finished (states: by request id; no state yet, queued or
+    running). The host keeps the state of every request whose file is still there, and removes
+    the files of finished ones a day after (so the starts of the last hour can be counted here)."""
     return [request for request in requests if states.get(str(request["id"]), "queued") in ("queued", "running")]
 
 
-def check_start(requests: list[dict[str, Any]], status: Status, user: str, now: float, per_hour: int) -> None:
+def of_server(requests: list[dict[str, Any]], server_id: str, instance: str) -> list[dict[str, Any]]:
+    """The requests for the server's instance (one written before instances: main's)."""
+    return [
+        request
+        for request in requests
+        if request.get("server", MAIN) == server_id and request.get("instance", instance) == instance
+    ]
+
+
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a start's parts
+def check_start(
+    requests: list[dict[str, Any]], status: Status, instance: str, user: str, now: float, per_hour: int
+) -> None:
     """ControlRefused unless a start may be asked for now: the server neither runs nor is being
     changed, no start is waiting already, and the person asked fewer than per_hour times in the
-    last hour (requests and status of one server: those of others are left out)."""
+    last hour (requests and status of one server's instance: those of others are left out)."""
     if not status.startable:
         raise ControlRefused("server_running")
-    server_id = status.server_id
-    requests = [request for request in requests if request.get("server", MAIN) == server_id]
-    waiting = unfinished(requests, status)
+    requests = of_server(requests, status.server_id, instance)
+    waiting = unfinished(requests, {item.id: item.state for item in status.requests})
     if any(request["action"] == "start" for request in waiting):
         raise ControlRefused("start_waiting")
     hour_ago = stamp(now - 3600)
@@ -315,17 +349,21 @@ def check_start(requests: list[dict[str, Any]], status: Status, user: str, now: 
         raise ControlRefused("start_limit")
 
 
-def write_request(control_dir: Path, request: dict[str, Any], status: Status, now: float) -> str:
-    """Leaves a request for the host (id, the server it is for: status's, created and the fields
-    given) and returns its id; ControlRefused("control_waiting") while WAITING_MAX are not
-    finished (of every server: one folder)."""
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a request's parts
+def write_request(
+    control_dir: Path, request: dict[str, Any], server: tuple[str, str], states: dict[str, str], now: float
+) -> str:
+    """Leaves a request for the host (id, the server it is for and its instance, created and the
+    fields given) and returns its id; ControlRefused("control_waiting") while WAITING_MAX are
+    not finished (of every server: one folder; states: every server's requests' states)."""
     packs.remove_stale(control_dir, now, INCOMING)
-    if len(unfinished(list_requests(control_dir), status)) >= WAITING_MAX:
+    if len(unfinished(list_requests(control_dir), states)) >= WAITING_MAX:
         raise ControlRefused("control_waiting")
+    server_id, instance = server
     request_id = new_id(now)
     folder = os.open(control_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        data = {"id": request_id, "server": status.server_id, **request, "created": stamp(now)}
+        data = {"id": request_id, "server": server_id, "instance": instance, **request, "created": stamp(now)}
         write_json(control_dir, folder, f"{request_id}.json", data)
         os.fsync(folder)
     finally:
@@ -356,11 +394,12 @@ def settings_request(form: dict[str, str], status: Status) -> dict[str, str]:
 
 def reason_of(name: str) -> str:
     """Why a backup was made, by its name: before a modpack switch (pack), an import, a restore,
-    a maintainer's (manual), the world a restore by hand replaced (replaced), else other."""
+    a maintainer's (manual), the world a restore by hand replaced (replaced), the server's last
+    before its deletion (final), else other."""
     match = BACKUP_TIME.fullmatch(name)
     label = match.group(5) if match else ""
-    if label == "manual":
-        return "manual"
+    if label in ("manual", "final"):
+        return label
     if label.startswith("before-import-"):
         return "import"
     if label == "before-restore":
@@ -392,10 +431,3 @@ def list_backups(backups_dir: Path) -> list[Backup]:
     except OSError as error:
         raise Unreadable(f"{backups_dir}: {error.strerror}") from error
     return sorted(found, key=lambda backup: (backup.time, backup.name), reverse=True)
-
-
-def open_backup(backups_dir: Path, name: str) -> tuple[BinaryIO, int] | None:
-    """A listed backup opened for its download, with its size; None when there is none (no path
-    is ever made from a name not listed)."""
-    backup = next((item for item in list_backups(backups_dir) if item.name == name), None)
-    return None if backup is None else packs.open_listed(backups_dir / backup.name)

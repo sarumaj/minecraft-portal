@@ -6,7 +6,8 @@
   "note": "",
   "requested_by": "anna",
   "requested_by_email": "anna@example.org",
-  "created": "2026-12-14T10:00:00Z"
+  "created": "2026-12-14T10:00:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  },
  {
   "id": "0000000000000002",
@@ -15,7 +16,8 @@
   "note": "my cousin",
   "requested_by": "anna",
   "requested_by_email": "anna@example.org",
-  "created": "2026-12-14T10:01:00Z"
+  "created": "2026-12-14T10:01:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  },
  {
   "id": "0000000000000003",
@@ -24,6 +26,7 @@
   "note": "",
   "requested_by": "maciej",
   "requested_by_email": "maciej@example.org",
-  "created": "2026-12-14T10:02:00Z"
+  "created": "2026-12-14T10:02:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  }
 ]

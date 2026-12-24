@@ -6,7 +6,7 @@
 name = "minecraft-portal"
 # The release bot writes it with each release (.cz.toml); 0.0.0 until the first one.
 version = "0.4.0"
-description = "The web portal of a family's Minecraft server: the modpack page and the sign-up page"
+description = "The web portal of a family's Minecraft servers: their pages, modpacks, sign-ups, imports and controls"
 requires-python = ">=3.14"
 license = "MIT"
 license-files = ["LICENSE"]

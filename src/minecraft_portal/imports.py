@@ -27,6 +27,8 @@ from .security import Unreadable, read_capped, read_object
 
 # A singleplayer world's host player: whose Minecraft account their data (level.dat's) is, or none.
 PLAYER = re.compile(r"^([A-Za-z0-9_]{3,16})?$")
+# The instance of the server an import is for (the one creation it is).
+INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 # An import's id: its UTC time and 8 random hex digits (sorts as it was made).
 ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 # An upload's name: letters, digits, space, ".", "_", "+", "-", "(", ")", starting with a letter
@@ -179,6 +181,7 @@ def read_request(imports_dir: Path, import_id: str) -> dict[str, Any] | None:
         request.get("archive") == import_id + SUFFIXES.get(str(request.get("format")), "?"),
         isinstance(parts, list) and all(part in ("map", *PARTS) for part in cast(list[Any], parts)),
         PLAYER.fullmatch(str(request.get("player", ""))) is not None,
+        INSTANCE.fullmatch(str(request.get("instance", "0" * 32))) is not None,
     )
     return request if all(checks) else None
 

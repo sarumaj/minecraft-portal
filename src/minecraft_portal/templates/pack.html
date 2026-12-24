@@ -22,7 +22,7 @@
 <span class="actions"><a class="button quiet" href="{{ row.href }}" download>{{ t("download") }}</a>
 {%- if token and row.deletable %}
 <details><summary>{{ t("delete") }}</summary><form method="post" action="/packs/delete">
-<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="name" value="{{ row.name }}">
+<input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="name" value="{{ row.name }}">
 <button class="danger">{{ t("delete_confirm") }}</button></form></details>
 {%- endif %}</span></li>
 {% endfor %}
@@ -33,7 +33,7 @@
 {% if token %}
 <section class="card"><h2>{{ t("upload_heading") }}</h2>
 <p class="muted">{{ t("upload_hint", size=max_upload) }}</p>
-<form method="post" action="/packs/upload" enctype="multipart/form-data">
+<form method="post" action="/packs/upload?{{ upload_query }}" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{ token }}">
 <label>{{ t("file_label") }} <input type="file" name="file" accept=".mrpack" required></label>
 <button>{{ t("upload_button") }}</button></form>

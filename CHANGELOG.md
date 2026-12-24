@@ -8,6 +8,37 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **servers:** several servers. Which there are comes from the host's `servers-status`
+  (`SERVERS_STATUS_FILE`, `"v": 1`, read on every request) instead of `SERVERS`: the servers page
+  (`/`) and each server's pages under `/s/<id>/` (the server page, `packs`, `join`, `import`,
+  `backups` and the downloads), with the server's title, address and the person's role, and a
+  server switcher in the header. Every form names its server and instance (an upload's in its
+  address), refused for a deleted and remade server (`stale_instance`) or one not `active`.
+- **roles:** per server, from `servers-status` and the role's `people.json` (`PEOPLE_FILE`):
+  the owner, the managers (start, stop, restart, settings, players, sign-up decisions, backups,
+  restores; no packs, no imports) and the maintainers on every server. A server starts for its
+  whitelisted players (a sign-up of their own approved there, or one of their Minecraft names in
+  `people.json`), its managers and the maintainers (owner decision 4). The inventory's names
+  (`RESERVED`) are main's alone. The last backup before a deletion (`-final`) is the
+  maintainers' alone.
+- **read-only:** `READ_ONLY=1`, a `servers-status` older than five minutes or none (then the
+  servers of `SERVERS`) show every page without a form and take no request; a host's file of
+  another contract version is answered 503 "update pending".
+
+### Changed
+
+- **layout v2:** every per-function folder holds a folder per server (`<folder>/<id>/`):
+  `REQUESTS_DIR`, `DECISIONS_DIR`, `SIGNUP_STATUS_DIR` and `IMPORT_STATUS_DIR` replace
+  `REQUESTS_FILE`, `DECISIONS_FILE`, `STATUS_FILE` and `IMPORT_STATUS_FILE` (which now stop a
+  container), and `PACKS_DIR`, `APPLIED_DIR`, `IMPORTS_DIR` and `BACKUPS_DIR` hold a folder per
+  server. New mounts `/data/servers-status` (all modes) and `/data/people` (`view`, `decide`,
+  `control`), and the sign-ups read-only for `control`. The sign-ups, decisions, imports and
+  control requests name the server's `instance`. The addresses of 0.4 (`/server`, `/join`,
+  `/join/admin`, `/import`, `/backups[/<name>]`, `/packs/<name>`, `/files`, `/download`) lead to
+  main's pages for good (301). Needs the HomeLab's layout v2 (README.md, Deployment).
+
 ## 0.4.0 - 2026-12-24
 
 ### Added

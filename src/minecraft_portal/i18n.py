@@ -1,5 +1,7 @@
 """The pages' words in English, German and Polish, chosen by the browser's Accept-Language."""
 
+# pylint: disable=too-many-lines  # the texts, one entry each
+
 from __future__ import annotations
 
 LANGUAGES = ("en", "de", "pl")
@@ -920,6 +922,143 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "There is no such backup.",
         "Diese Sicherung gibt es nicht.",
         "Nie ma takiej kopii zapasowej.",
+    ),
+    # Several servers (the host's servers-status): the servers page, the header, the roles.
+    "nav_servers": ("Servers", "Server", "Serwery"),
+    "servers_title": ("Minecraft servers", "Minecraft-Server", "Serwery Minecraft"),
+    "servers_intro": (
+        "Every server of the family, with its address for the Minecraft client. Open one to see who plays,"
+        " start it, sign up for it or download its modpack.",
+        "Alle Server der Familie, mit ihrer Adresse für den Minecraft-Client. Öffne einen, um zu sehen, wer"
+        " spielt, ihn zu starten, dich für ihn anzumelden oder sein Modpack herunterzuladen.",
+        "Wszystkie serwery rodziny, z adresem dla klienta Minecraft. Otwórz jeden, aby zobaczyć, kto gra,"
+        " uruchomić go, zapisać się na niego lub pobrać jego modpack.",
+    ),
+    "no_servers": ("There is no server yet.", "Es gibt noch keinen Server.", "Nie ma jeszcze serwera."),
+    "server_open": ("Open", "Öffnen", "Otwórz"),
+    "server_owner": ("Owner: {owner}", "Besitzer: {owner}", "Właściciel: {owner}"),
+    "server_no_owner": (
+        "No owner: any maintainer",
+        "Kein Besitzer: jeder Maintainer",
+        "Brak właściciela: każdy opiekun",
+    ),
+    "server_managers": ("Managers: {managers}", "Verwalter: {managers}", "Zarządcy: {managers}"),
+    "role_owner": ("you own it", "du besitzt ihn", "jesteś właścicielem"),
+    "role_maintainer": ("you are a maintainer", "du bist Maintainer", "jesteś opiekunem"),
+    "role_manager": ("you manage it", "du verwaltest ihn", "zarządzasz nim"),
+    "role_player": ("you play", "du spielst", "grasz"),
+    "switch_label": ("Server", "Server", "Serwer"),
+    "switch_button": ("Go", "Los", "Przejdź"),
+    "registry_state_creating": ("being made", "wird angelegt", "w trakcie tworzenia"),
+    "registry_state_deleting": ("being deleted", "wird gelöscht", "w trakcie usuwania"),
+    "registry_state_failed": ("failed", "gestört", "awaria"),
+    "server_registry_creating": (
+        "This server is being made; its pages work once it is ready.",
+        "Dieser Server wird gerade angelegt; seine Seiten funktionieren, sobald er fertig ist.",
+        "Ten serwer jest właśnie tworzony; jego strony zadziałają, gdy będzie gotowy.",
+    ),
+    "server_registry_deleting": (
+        "This server is being deleted: nothing can be changed on it any more.",
+        "Dieser Server wird gerade gelöscht: an ihm lässt sich nichts mehr ändern.",
+        "Ten serwer jest właśnie usuwany: nie można już niczego w nim zmienić.",
+    ),
+    "server_registry_failed": (
+        "Something went wrong with this server; a maintainer has been told. Nothing can be changed for now.",
+        "Mit diesem Server ist etwas schiefgegangen; die Maintainer wissen Bescheid. Vorerst lässt sich nichts"
+        " ändern.",
+        "Coś poszło nie tak z tym serwerem; opiekunowie wiedzą o tym. Na razie nie można niczego zmienić.",
+    ),
+    "read_only_notice": (
+        "The portal is read-only for now (maintenance, or the servers' state is not current): you can look"
+        " and download, changes wait.",
+        "Das Portal ist gerade schreibgeschützt (Wartung, oder der Zustand der Server ist nicht aktuell): du"
+        " kannst schauen und herunterladen, Änderungen warten.",
+        "Portal jest na razie tylko do odczytu (konserwacja lub stan serwerów nie jest aktualny): możesz"
+        " przeglądać i pobierać, zmiany muszą poczekać.",
+    ),
+    "server_other_running": (
+        "{title} runs now; one server runs at a time.",
+        "{title} läuft gerade; es läuft immer nur ein Server.",
+        "{title} właśnie działa; naraz działa tylko jeden serwer.",
+    ),
+    "server_start_whitelist": (
+        "Only the players on this server's whitelist start it: sign up on its Join page first.",
+        "Nur die Spieler auf der Whitelist dieses Servers starten ihn: melde dich zuerst auf seiner"
+        " Beitreten-Seite an.",
+        "Uruchomić go mogą tylko gracze z białej listy tego serwera: najpierw zapisz się na stronie Dołącz.",
+    ),
+    "update_pending": (
+        "The portal waits for an update that matches the servers' new state; try again in a few minutes.",
+        "Das Portal wartet auf ein Update, das zum neuen Zustand der Server passt; versuch es in ein paar"
+        " Minuten wieder.",
+        "Portal czeka na aktualizację zgodną z nowym stanem serwerów; spróbuj ponownie za kilka minut.",
+    ),
+    "managers_only": (
+        "This page is for the server's managers and the maintainers only.",
+        "Diese Seite ist nur für die Verwalter des Servers und die Maintainer.",
+        "Ta strona jest tylko dla zarządców serwera i opiekunów.",
+    ),
+    "backup_reason_final": (
+        "the last before a deletion",
+        "die letzte vor einer Löschung",
+        "ostatnia przed usunięciem",
+    ),
+    "m_read_only": (
+        "The portal is read-only for now: nothing was changed.",
+        "Das Portal ist gerade schreibgeschützt: nichts wurde geändert.",
+        "Portal jest na razie tylko do odczytu: niczego nie zmieniono.",
+    ),
+    "m_stale_instance": (
+        "This server was deleted and made again since the page was shown: nothing was changed. Look again.",
+        "Dieser Server wurde seit dem Anzeigen der Seite gelöscht und neu angelegt: nichts wurde geändert."
+        " Schau noch einmal.",
+        "Ten serwer został usunięty i utworzony ponownie od wyświetlenia strony: niczego nie zmieniono."
+        " Sprawdź jeszcze raz.",
+    ),
+    "m_server_unavailable": (
+        "Nothing can be changed on this server now (it is being made or deleted).",
+        "An diesem Server lässt sich gerade nichts ändern (er wird angelegt oder gelöscht).",
+        "Na tym serwerze nie można teraz niczego zmienić (jest tworzony lub usuwany).",
+    ),
+    "m_start_whitelist": (
+        "Only the players on this server's whitelist start it: sign up first.",
+        "Nur die Spieler auf der Whitelist dieses Servers starten ihn: melde dich zuerst an.",
+        "Uruchomić go mogą tylko gracze z białej listy tego serwera: najpierw się zapisz.",
+    ),
+    "m_backup_final": (
+        "Only the maintainers restore the last backup before a deletion.",
+        "Nur die Maintainer stellen die letzte Sicherung vor einer Löschung wieder her.",
+        "Ostatnią kopię przed usunięciem przywracają tylko opiekunowie.",
+    ),
+    "ctl_other_running": (
+        "Another server runs; one runs at a time.",
+        "Ein anderer Server läuft; es läuft immer nur einer.",
+        "Działa inny serwer; naraz działa tylko jeden.",
+    ),
+    "ctl_replace_refused": (
+        "The other server could not be stopped for this one.",
+        "Der andere Server ließ sich für diesen nicht anhalten.",
+        "Nie udało się zatrzymać drugiego serwera dla tego.",
+    ),
+    "ctl_waiting_slot": (
+        "Waiting until no other server runs.",
+        "Wartet, bis kein anderer Server läuft.",
+        "Czeka, aż żaden inny serwer nie będzie działał.",
+    ),
+    "ctl_not_routed": (
+        "The server started but cannot be reached yet; tell a maintainer.",
+        "Der Server ist gestartet, aber noch nicht erreichbar; sag einem Maintainer Bescheid.",
+        "Serwer się uruchomił, ale nie jest jeszcze osiągalny; powiadom opiekuna.",
+    ),
+    "ctl_stale_instance": (
+        "The request was for a server deleted since.",
+        "Die Anfrage galt einem inzwischen gelöschten Server.",
+        "Prośba dotyczyła serwera, który został już usunięty.",
+    ),
+    "ctl_not_allowed": (
+        "The person who asked may not do this on this server.",
+        "Wer gefragt hat, darf das auf diesem Server nicht.",
+        "Osoba, która poprosiła, nie może tego zrobić na tym serwerze.",
     ),
 }
 

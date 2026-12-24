@@ -5,10 +5,11 @@
 {% set title = t("join_title") %}
 {% set current = "nav_join" %}
 {% block cards %}
-{% if request_token %}
+{% if family %}
 <section class="card"><h1>{{ t("join_title") }}</h1>
 <p>{{ t("join_intro") }}</p>
-<form method="post" action="/join"><input type="hidden" name="token" value="{{ request_token }}">
+{% if request_token %}
+<form method="post" action="/join"><input type="hidden" name="token" value="{{ request_token }}">{% include "ids.html" %}
 <div class="choice">
 <label><input type="radio" name="kind" value="self" checked> {{ t("for_me") }}</label>
 <label><input type="radio" name="kind" value="friend"> {{ t("for_friend") }}</label>
@@ -17,6 +18,7 @@
  pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 <label>{{ t("note_label") }} <input type="text" name="note" maxlength="{{ note_max }}"></label>
 <button>{{ t("send") }}</button></form>
+{% endif %}
 </section>
 {% if mine %}
 <section class="card"><h2>{{ t("your_requests") }}</h2><ul class="items">
@@ -28,7 +30,7 @@
 {% endif %}
 {% endif %}
 {% for card in cards %}
-{% set level = 1 if loop.first and not request_token else 2 %}
+{% set level = 1 if loop.first and not family else 2 %}
 <section class="card"><h{{ level }}>{{ card.title }}</h{{ level }}>
 {% if loop.first %}<p class="muted">{{ t("maint_intro") }}</p>{% endif %}
 {% if card.rows %}<ul class="items">
@@ -41,8 +43,8 @@
 <small>{{ row.last }}</small></span>
 <span class="badge {{ state_class(s.status) }}">{{ t(state_text(s.status)) }}</span>
 <span class="actions">
-{%- for action in row.actions %}
-<form method="post" action="/join/decide"><input type="hidden" name="token" value="{{ decide_token }}">
+{%- for action in (row.actions if decide_token else []) %}
+<form method="post" action="/join/decide"><input type="hidden" name="token" value="{{ decide_token }}">{% include "ids.html" %}
 <input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="name" value="{{ s.name }}">
 <button name="action" value="{{ action }}"{% if action == "deny" %} class="quiet"{% elif action == "remove" %} class="danger"{% endif %}>{{ t(action) }}</button></form>
 {%- endfor %}</span></li>
