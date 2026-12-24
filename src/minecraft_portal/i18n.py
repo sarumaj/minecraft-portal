@@ -915,6 +915,7 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Das ist kein Minecraft-Name: 3 bis 16 Buchstaben, Ziffern oder _.",
         "To nie jest nazwa Minecraft: od 3 do 16 liter, cyfr lub _.",
     ),
+    "m_server_unknown": ("There is no such server.", "Diesen Server gibt es nicht.", "Nie ma takiego serwera."),
     "m_backup_missing": (
         "There is no such backup.",
         "Diese Sicherung gibt es nicht.",

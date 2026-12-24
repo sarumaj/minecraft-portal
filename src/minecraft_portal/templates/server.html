@@ -19,16 +19,16 @@
 {% if server.sleep_minutes %}<p class="muted">{{ t("server_sleeps", minutes=server.sleep_minutes) }}</p>{% endif %}
 {% if server.updated %}<p class="muted">{{ t("server_updated_old" if server.stale else "server_updated", date=when(server.updated)) }}</p>{% endif %}
 {% if server.startable %}
-<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ start_token }}">
+<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ start_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <button>{{ t("server_start") }}</button></form>
 {% endif %}
 {% if maintainer and server.running %}
 <div class="actions">
 <details><summary>{{ t("server_restart") }}</summary><form method="post" action="/server/restart">
-<input type="hidden" name="token" value="{{ server_token }}">
+<input type="hidden" name="token" value="{{ server_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <button class="danger">{{ t("server_restart_confirm") }}</button></form></details>
 <details><summary>{{ t("server_stop") }}</summary><form method="post" action="/server/stop">
-<input type="hidden" name="token" value="{{ server_token }}">
+<input type="hidden" name="token" value="{{ server_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <button class="danger">{{ t("server_stop_confirm") }}</button></form></details>
 </div>
 <p class="muted">{{ t("server_stop_hint") }}</p>
@@ -52,14 +52,14 @@
 {% if server.players %}<ul class="items">
 {% for name in server.players %}
 <li><span class="what">{{ name }}</span><span class="actions">
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="kick" class="quiet">{{ t("player_kick") }}</button></form>
 {%- if name not in server.ops and name not in server.inventory_ops %}
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="op" class="quiet">{{ t("player_op") }}</button></form>
 {%- endif %}
 <details><summary>{{ t("player_ban") }}</summary><form method="post" action="/server/players">
-<input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="player" value="{{ name }}">
+<input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="server" value="{{ server.server_id }}"><input type="hidden" name="player" value="{{ name }}">
 <button name="action" value="ban" class="danger">{{ t("player_ban_confirm") }}</button></form></details>
 </span></li>
 {% endfor %}
@@ -73,14 +73,14 @@
 {% endfor %}
 {% for name in server.ops %}
 <li><span class="what">{{ name }}</span><span class="actions">
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="deop" class="quiet">{{ t("player_deop") }}</button></form>
 </span></li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("none") }}</p>
 {% endif %}
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <label>{{ t("name_label") }} <input type="text" name="player" required minlength="3" maxlength="16"
  pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 <div class="actions"><button name="action" value="op">{{ t("player_op") }}</button>
@@ -89,7 +89,7 @@
 {% if server.bans %}<ul class="items">
 {% for name in server.bans %}
 <li><span class="what">{{ name }}</span><span class="actions">
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="pardon" class="quiet">{{ t("player_pardon") }}</button></form>
 </span></li>
 {% endfor %}
@@ -100,7 +100,7 @@
 <section class="card"><h2>{{ t("settings_heading") }}</h2>
 <p class="muted">{{ t("settings_hint") }}</p>
 {% if server.restart_pending %}<p><span class="badge pending">{{ t("settings_pending") }}</span></p>{% endif %}
-<form method="post" action="/server/settings"><input type="hidden" name="token" value="{{ settings_token }}">
+<form method="post" action="/server/settings"><input type="hidden" name="token" value="{{ settings_token }}"><input type="hidden" name="server" value="{{ server.server_id }}">
 {% for key, values in settings.items() %}
 {% set chosen = server.settings.get(key, "") %}
 <label>{{ t("setting_" + key) }}

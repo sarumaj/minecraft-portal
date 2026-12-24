@@ -37,6 +37,7 @@ def test_the_defaults(secret: str) -> None:
     assert config.control_dir == pathlib.Path("/data/control")
     assert config.control_status_file == pathlib.Path("/data/control-status/status.json")
     assert (config.backups_dir, config.starts_per_hour) == (pathlib.Path("/data/backups"), 3)
+    assert config.servers == ("main",)
 
 
 def test_every_setting(secret: str) -> None:
@@ -64,6 +65,7 @@ def test_every_setting(secret: str) -> None:
             "CONTROL_STATUS_FILE": "/srv/control.json",
             "BACKUPS_DIR": "/srv/backups",
             "STARTS_PER_HOUR": "1",
+            "SERVERS": "main, two",
         }
     )
     assert (config.control_dir, config.control_status_file, config.backups_dir) == (
@@ -71,7 +73,7 @@ def test_every_setting(secret: str) -> None:
         pathlib.Path("/srv/control.json"),
         pathlib.Path("/srv/backups"),
     )
-    assert config.starts_per_hour == 1
+    assert config.starts_per_hour == 1 and config.servers == ("main", "two")
     assert config.imports_dir == pathlib.Path("/srv/imports")
     assert config.import_status_file == pathlib.Path("/srv/status.json")
     assert (config.max_import, config.import_seconds) == (100 * MB, 600)
@@ -94,6 +96,8 @@ def test_every_setting(secret: str) -> None:
         {"MAX_IMPORT_MB": "0"},
         {"IMPORT_SECONDS": "5"},
         {"STARTS_PER_HOUR": "0"},
+        {"SERVERS": "Main"},
+        {"SERVERS": ","},
     ],
 )
 def test_an_unusable_setting_is_refused(secret: str, changes: dict[str, str]) -> None:

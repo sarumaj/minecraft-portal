@@ -297,9 +297,12 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         headers = person()
         if not self.member(headers):
             return self.page_error(403, "forbidden")
+        server_id = request.args.get("server", control.MAIN)
+        if server_id not in self.config.servers:
+            return self.page_error(404, "not_found")
         user, secret, now = headers["remote-user"], self.config.secret, self.clock()
         maintainer = self.maintainer(headers)
-        status = control.read_status(self.config.control_status_file, now)
+        status = control.read_status(self.config.control_status_file, now, server_id)
 
         def token(purpose: str) -> str:
             return make_token(secret, purpose, user, now) if maintainer else ""
@@ -512,24 +515,33 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             return see_other(f"/import?m={refusal_key}")
         return see_other("/import?m=import_cancelled")
 
-    def control_request(
-        self, page: str, fields: dict[str, Any], done: str, check: Callable[[control.Status], None] | None = None
+    def control_request(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a request's parts
+        self,
+        page: str,
+        form: dict[str, str],
+        fields: dict[str, Any],
+        done: str,
+        check: Callable[[control.Status], None] | None = None,
     ) -> Response:
-        """Leaves a control request (with who asked) for the host, then 303 to the page; the
-        checks (check, the requests not finished) and the write under the folder's lock, so two
-        at once cannot both pass them."""
+        """Leaves a control request (with who asked, for the server the form names: one of
+        SERVERS, "main" when it names none) for the host, then 303 to the page; the checks (check,
+        the requests not finished) and the write under the folder's lock, so two at once cannot
+        both pass them."""
+        server_id = form.get("server", control.MAIN)
+        if server_id not in self.config.servers:
+            return see_other(f"{page}?m=server_unknown")
         user, now = person()["remote-user"], self.clock()
         if not control.USER.fullmatch(user):
-            return see_other(f"{page}?m=user")
+            return see_other(back(page, server_id, "user"))
         try:
             with packs.locked(self.config.control_dir):
-                status = control.read_status(self.config.control_status_file, now)
+                status = control.read_status(self.config.control_status_file, now, server_id)
                 if check is not None:
                     check(status)
                 control.write_request(self.config.control_dir, {**fields, "by": user}, status, now)
         except control.ControlRefused as refusal_key:
-            return see_other(f"{page}?m={refusal_key}")
-        return see_other(f"{page}?m={done}")
+            return see_other(back(page, server_id, str(refusal_key)))
+        return see_other(back(page, server_id, done))
 
     def post_start(self) -> Response:
         """A start of the sleeping or stopped server (control): anyone of the family or the
@@ -544,14 +556,14 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             requests = control.list_requests(self.config.control_dir)
             control.check_start(requests, status, user, now, self.config.starts_per_hour)
 
-        return self.control_request("/server", {"action": "start"}, "start_asked", check)
+        return self.control_request("/server", form, {"action": "start"}, "start_asked", check)
 
     def post_server(self, action: str) -> Response:
         """A maintainer's stop or restart (control): announced in the game, saved first."""
         form = self.checked_form(self.maintainer(person()), PURPOSE_SERVER, "/server")
         if isinstance(form, Response):
             return form
-        return self.control_request("/server", {"action": action}, f"{action}_asked")
+        return self.control_request("/server", form, {"action": action}, f"{action}_asked")
 
     def post_settings(self) -> Response:
         """A maintainer's settings (control): the ones the form gives that the inventory does not
@@ -565,7 +577,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             chosen.update(control.settings_request(form, status))
 
         # Checked against the status read under the lock: check fills chosen before the write.
-        return self.control_request("/server", {"action": "settings", "settings": chosen}, "settings_asked", check)
+        fields = {"action": "settings", "settings": chosen}
+        return self.control_request("/server", form, fields, "settings_asked", check)
 
     def post_players(self) -> Response:
         """A maintainer's op, deop, kick, ban or pardon of a Minecraft name (control)."""
@@ -577,14 +590,14 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             return see_other("/server?m=player_action")
         if not control.PLAYER.fullmatch(player):
             return see_other("/server?m=player_name")
-        return self.control_request("/server", {"action": action, "player": player}, "player_asked")
+        return self.control_request("/server", form, {"action": action, "player": player}, "player_asked")
 
     def post_backup(self) -> Response:
         """A maintainer's backup of the world now (control)."""
         form = self.checked_form(self.maintainer(person()), PURPOSE_BACKUPS, "/backups")
         if isinstance(form, Response):
             return form
-        return self.control_request("/backups", {"action": "backup"}, "backup_asked")
+        return self.control_request("/backups", form, {"action": "backup"}, "backup_asked")
 
     def post_restore(self) -> Response:
         """A maintainer's restore of a world backup (control), by its name: the host checks it is
@@ -595,7 +608,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         name = form.get("backup", "")
         if not control.BACKUP.fullmatch(name):
             return see_other("/backups?m=backup_missing")
-        return self.control_request("/backups", {"action": "restore", "backup": name}, "restore_asked")
+        return self.control_request("/backups", form, {"action": "restore", "backup": name}, "restore_asked")
 
     def post_upload(self) -> Response:
         """A maintainer's upload of a pack (packs)."""
@@ -768,6 +781,12 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                     part = ""
         if not form.sinks:
             raise packs.PackRefused(form.nofile if token_ok else "token")
+
+
+def back(page: str, server_id: str, key: str) -> str:
+    """A control form's answer: its page with the message key, and the server when it is not the
+    main one (both checked: fixed keys, a server id of SERVERS)."""
+    return f"{page}?m={key}" + ("" if server_id == control.MAIN else f"&server={server_id}")
 
 
 def attachment(opened: tuple[BinaryIO, int], name: str, kind: str) -> Response:

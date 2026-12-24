@@ -15,11 +15,13 @@ import os
 import pathlib
 import threading
 import time
+import urllib.parse
 from typing import Any
 
 import pytest
-from conftest import CONTROL_PATHS, NOW, SECRET, Portal, family, handle, maintainer, stranger, text
+from conftest import CONTROL_PATHS, NOW, SECRET, Portal, family, handle, maintainer, make_config, stranger, text
 
+from minecraft_portal import app as portal
 from minecraft_portal import control, i18n, ui
 from minecraft_portal.security import make_token
 
@@ -37,7 +39,8 @@ def status(site: Portal, server: dict[str, Any] | None = None, **parts: Any) -> 
         "sleep_minutes": 15,
         "updated": STAMP,
     } | (server or {})
-    (site.root / "control-status" / "status.json").write_text(json.dumps({"server": entry} | parts))
+    content = {"servers": {"main": {"server": entry} | parts}}
+    (site.root / "control-status" / "status.json").write_text(json.dumps(content))
 
 
 def requests(site: Portal) -> list[dict[str, Any]]:
@@ -141,6 +144,7 @@ def test_an_old_status_says_so(site: Portal) -> None:
 def test_a_status_that_is_none_shows_nothing_of_it(site: Portal, content: bytes) -> None:
     (site.root / "control-status" / "status.json").write_bytes(content)
     shown = page(site, maintainer())
+    # Nor at the top level, where the status of no server is.
     assert "not known" in shown and "exploded" not in shown
 
 
@@ -177,7 +181,7 @@ def test_the_family_starts_a_sleeping_server(site: Portal) -> None:
     response = site.post("/server/start", family())
     assert (response.status, response.headers["location"]) == (303, "/server?m=start_asked")
     [request] = requests(site)
-    assert request == {"id": request["id"], "action": "start", "by": "anna", "created": STAMP}
+    assert request == {"id": request["id"], "server": "main", "action": "start", "by": "anna", "created": STAMP}
     assert control.ID.fullmatch(request["id"]) and request["id"].startswith("20261214T100000Z-")
     # Whole and in place, readable by the host, nothing else left.
     path = site.root / "control" / f"{request['id']}.json"
@@ -579,3 +583,36 @@ def test_a_status_with_no_such_day_or_odd_locks_is_read_as_far_as_it_is_right(si
     shown = page(site, maintainer())
     assert "has not been updated since" in shown
     assert '<select name="pvp" disabled>' in shown
+
+
+def test_a_request_names_its_server_and_only_a_known_one(site: Portal) -> None:
+    sleeping(site)
+    response = site.post("/server/start", family(), server="other")
+    assert response.headers["location"] == "/server?m=server_unknown"
+    assert site.get("/server?server=other", family()).status == 404
+    assert 'name="server" value="main"' in page(site, family())
+    assert not requests(site)
+
+
+def test_each_server_has_its_own_status_and_starts(tmp_path: pathlib.Path) -> None:
+    """Several servers (SERVERS): the status and the start's rules per server, one folder."""
+    for folder in ("control", "control-status", "backups", "branding"):
+        (tmp_path / folder).mkdir()
+    entry: dict[str, Any] = {"state": "sleeping", "players": [], "updated": STAMP}
+    (tmp_path / "control-status" / "status.json").write_text(
+        json.dumps({"servers": {"main": {"server": entry}, "two": {"server": entry | {"state": "online"}}}})
+    )
+    view = portal.create_app(make_config(tmp_path, "view", servers=("main", "two")))
+    writer = portal.create_app(make_config(tmp_path, "control", servers=("main", "two")))
+    assert "Wake it up below" in text(handle(view, "GET", "/server", family()))
+    assert "The server runs" in text(handle(view, "GET", "/server?server=two", family()))
+    assert 'name="server" value="two"' in text(handle(view, "GET", "/server?server=two", maintainer()))
+    form = {"token": make_token(SECRET, "start", "anna", NOW), "server": "two"}
+    headers = family() | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"}
+    body = urllib.parse.urlencode(form).encode()
+    assert handle(writer, "POST", "/server/start", headers, body).headers["location"] == (
+        "/server?m=server_running&server=two"
+    )
+    body = urllib.parse.urlencode(form | {"server": "main"}).encode()
+    assert handle(writer, "POST", "/server/start", headers, body).headers["location"] == "/server?m=start_asked"
+    assert [r["server"] for r in control.list_requests(tmp_path / "control")] == ["main"]

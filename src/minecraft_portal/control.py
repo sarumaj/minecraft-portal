@@ -26,6 +26,10 @@ from .imports import stamp, write_json
 from .packs import PackRefused
 from .security import Unreadable, read_capped, read_object
 
+# A server's id: every request names the server it is for, and the host's status has an entry
+# per server (one server today, "main"; the portal is to manage several).
+SERVER = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+MAIN = "main"
 # A request's id: its UTC time and 8 random hex digits (sorts as it was made).
 ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 INCOMING = re.compile(r"^\.incoming-[0-9a-f]{16}\.json$")
@@ -112,6 +116,7 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     """The host's status, checked: what the server page shows."""
 
     state: str = ""
+    server_id: str = MAIN
     players: tuple[str, ...] = ()
     max_players: int = 0
     version: str = ""
@@ -176,21 +181,23 @@ def section(data: dict[str, Any], key: str) -> dict[str, Any]:
     return cast(dict[str, Any], found) if isinstance(found, dict) else {}
 
 
-def read_status(status_file: Path, now: float) -> Status:
-    """The host's status, every field checked (anything else left out); an empty Status while the
-    file is missing or not as it should be (the page then says the state is not known)."""
+def read_status(status_file: Path, now: float, server_id: str = MAIN) -> Status:
+    """The host's status of a server (servers.<id>), every field checked (anything else left
+    out); an empty Status while the file is missing or not as it should be (the page then says
+    the state is not known)."""
     try:
         data: Any = json.loads(read_capped(status_file, STATUS_MAX) or b"{}")
     except Unreadable, ValueError, RecursionError:
         return Status()
     if not isinstance(data, dict):
         return Status()
-    root = cast(dict[str, Any], data)
+    root = section(section(cast(dict[str, Any], data), "servers"), server_id)
     server, players, settings = section(root, "server"), section(root, "players"), section(root, "settings")
     updated = text(server.get("updated"), TIME)
     values = section(settings, "values")
     locked: Any = settings.get("locked")
     return Status(
+        server_id=server_id,
         state=str(server.get("state")) if server.get("state") in STATES else "",
         players=names(server.get("players")),
         max_players=whole(server.get("max_players"), 0, 10_000),
@@ -263,6 +270,7 @@ def read_request(control_dir: Path, request_id: str) -> dict[str, Any] | None:
         request.get("action") in ACTIONS,
         isinstance(request.get("by"), str),
         isinstance(request.get("created"), str) and TIME.fullmatch(str(request.get("created"))) is not None,
+        SERVER.fullmatch(str(request.get("server", MAIN))) is not None,
     )
     return request if all(checks) else None
 
@@ -293,9 +301,11 @@ def unfinished(requests: list[dict[str, Any]], status: Status) -> list[dict[str,
 def check_start(requests: list[dict[str, Any]], status: Status, user: str, now: float, per_hour: int) -> None:
     """ControlRefused unless a start may be asked for now: the server neither runs nor is being
     changed, no start is waiting already, and the person asked fewer than per_hour times in the
-    last hour."""
+    last hour (requests and status of one server: those of others are left out)."""
     if not status.startable:
         raise ControlRefused("server_running")
+    server_id = status.server_id
+    requests = [request for request in requests if request.get("server", MAIN) == server_id]
     waiting = unfinished(requests, status)
     if any(request["action"] == "start" for request in waiting):
         raise ControlRefused("start_waiting")
@@ -306,15 +316,17 @@ def check_start(requests: list[dict[str, Any]], status: Status, user: str, now: 
 
 
 def write_request(control_dir: Path, request: dict[str, Any], status: Status, now: float) -> str:
-    """Leaves a request for the host (id, created and the fields given) and returns its id;
-    ControlRefused("control_waiting") while WAITING_MAX are not finished."""
+    """Leaves a request for the host (id, the server it is for: status's, created and the fields
+    given) and returns its id; ControlRefused("control_waiting") while WAITING_MAX are not
+    finished (of every server: one folder)."""
     packs.remove_stale(control_dir, now, INCOMING)
     if len(unfinished(list_requests(control_dir), status)) >= WAITING_MAX:
         raise ControlRefused("control_waiting")
     request_id = new_id(now)
     folder = os.open(control_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        write_json(control_dir, folder, f"{request_id}.json", {"id": request_id, **request, "created": stamp(now)})
+        data = {"id": request_id, "server": status.server_id, **request, "created": stamp(now)}
+        write_json(control_dir, folder, f"{request_id}.json", data)
         os.fsync(folder)
     finally:
         os.close(folder)
