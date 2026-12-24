@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The release bot
+writes each version's section from the commits (Conventional Commits) and the hand-written
+Unreleased section.
+
+## Unreleased
+
+The first release: the web portal of the family's Minecraft server, in place of the HomeLab
+`minecraft` role's File Browser pack page and its two sign-up containers.
+
+### Added
+
+- **The modpack page** (`/`): the Modrinth modpack (`.mrpack`) the server runs and every
+  uploaded pack with its size and date, as downloads for the family; for the maintainers the
+  upload of a new pack (checked whole as a Modrinth pack before it appears) and the deletion of
+  an old one, never of the one the server runs.
+- **The sign-up page** (`/join`): a family member asks for a Minecraft name to be whitelisted,
+  their own or a friend's, and sees their requests' states; the maintainers see the requests
+  waiting and the recent decisions, and approve, deny or remove.
+- **Three modes of one image** (`MODE` `view`, `decide`, `packs`), each a container with only
+  the mounts it needs: the one the family reaches with every page view cannot approve a name or
+  change a pack.
+- The files the host's scripts already read (`requests.json`, `decisions.json`, the packs
+  folder and its `CURRENT.txt`), so `minecraft-pack` and `minecraft-whitelist` need no change;
+  the old pages' addresses lead to the new ones.
+- English, German and Polish by the browser's language; light and dark; no JavaScript and no
+  external asset; Python's standard library alone.
+- Groups checked by each mode from the forward authentication's headers, a token per form,
+  uploads streamed with size, disk-space and time limits, a strict Content Security Policy.
+- The image `git.ciepiela.org/dawid/minecraft-portal`, non-root, for a read-only root file
+  system, with a health check; `:main` from main, `:X.Y.Z` and `:latest` from a release.

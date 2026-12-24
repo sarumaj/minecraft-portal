@@ -1,0 +1,17 @@
+# The regenerate bot (bots/regenerate, set up in HomeLab) commits these generated files
+# on Renovate's branches, so that the checks of ci.yml that compare them pass. It builds
+# in the image of the CI job named here, with no token in reach of the dependencies'
+# code, and pushes only commits with these messages that change these paths.
+jobs:
+  python:
+    image_from: {file: .forgejo/workflows/ci.yml, job: test}
+    prepare: git --version
+    # black alone, at the version pyproject.toml pins. The build runs as nobody, so pip installs
+    # into the home and its scripts are not on PATH: run it as a module.
+    install: pip install -q "$(grep -o 'black==[^"]*' pyproject.toml)"
+    steps:
+      # The code as a new black formats it, only when the branch changes black.
+      - run: python -m black -q src tests
+        paths: src tests
+        message: "style: the code as the new black formats it"
+        when: [pyproject.toml "black==]
