@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 
 import pytest
-from conftest import NOW, SECRET, Portal, handle, maintainer, modpack, multipart
+from conftest import NOW, SECRET, Portal, handle, maintainer, modpack, multipart, routes_of
 
 from minecraft_portal import app as portal
 from minecraft_portal.security import make_token
@@ -112,3 +112,21 @@ def test_a_second_token_field_is_not_added_to_the_first(site: Portal) -> None:
     body, _ = multipart([("token", None, good[:10]), ("token", None, good[10:])], [("file", "a.mrpack", modpack())])
     assert send(site, body) == (303, "/?m=token")
     assert not files(site)
+
+
+def test_a_parts_headers_beyond_the_buffer_are_refused(site: Portal) -> None:
+    body = B + b"\r\n" + FIELD + b"\r\nX-Pad: " + b"p" * 100_000 + b"\r\n\r\nx\r\n" + B + b"--\r\n"
+    assert send(site, body)[0] == 400
+
+
+def test_a_busy_upload_whose_body_breaks_off_is_still_answered(site: Portal) -> None:
+    body, _ = multipart([("token", None, token())], [("file", "a.mrpack", modpack())])
+    headers = maintainer() | {"content-type": KIND, "sec-fetch-site": "same-origin"}
+    with routes_of(site.packs).uploading:
+        response = handle(site.packs, "POST", "/packs/upload", headers, body[:100], length=len(body))
+    assert response.headers["location"] == "/?m=busy"
+
+
+def test_a_body_in_chunks_is_refused(site: Portal) -> None:
+    headers = maintainer() | {"content-type": KIND, "transfer-encoding": "chunked"}
+    assert handle(site.packs, "POST", "/packs/upload", headers, b"0\r\n\r\n").status == 400

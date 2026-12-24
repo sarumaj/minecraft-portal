@@ -445,3 +445,10 @@ def test_a_placed_upload_is_reported_placed_even_if_tidying_fails(
     monkeypatch.setattr(packs.os, "unlink", unlink)
     assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=uploaded"
     assert (site.packs_dir / "a.mrpack").exists()
+
+
+def test_a_server_pack_no_longer_listed_is_shown_by_its_name_alone(site: Portal) -> None:
+    put(site, "b.mrpack")
+    current(site, "Gone.mrpack")
+    page = text(site.get("/", family()))
+    assert '<p class="pack">Gone.mrpack</p>' in page and "/packs/Gone.mrpack" not in page
