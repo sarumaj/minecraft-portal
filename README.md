@@ -183,7 +183,7 @@ repository's CI publishes, in place of File Browser and the two sign-up containe
 
 ```yaml
 x-portal: &portal
-  image: git.ciepiela.org/dawid/minecraft-portal:main   # or a version tag
+  image: git.ciepiela.org/dawid/minecraft-portal:0.1.0  # a release (Releases); :main follows main
   user: "25565:25565"            # minecraft_uid
   read_only: true
   cap_drop: [ALL]
@@ -247,6 +247,20 @@ The tests run without a network port: `App.handle` directly, and the HTTP server
 pair. CI (`.forgejo/workflows/ci.yml`) runs the same, builds the image, starts each mode once,
 and pushes `git.ciepiela.org/dawid/minecraft-portal:main` and `:sha-<12>` from main (`:<version>`
 and `:latest` from a tag `v<version>`), weekly too on a fresh base image.
+
+## Releases
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
+`docs:`, …). The release bot (HomeLab's `forgejo` role) runs weekly: when the commits since the
+last tag or the hand-written `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) ask for a
+release (a `feat` or `### Added` a minor version, a `fix`, `perf` or `refactor` a patch; below
+1.0.0 a breaking change a minor, `.cz.toml`), it writes the version into `pyproject.toml` and
+`minecraft_portal.__version__`, moves the `## Unreleased` text into a new section
+`## X.Y.Z - <date>` below the then empty heading, commits
+`chore(release): X.Y.Z` and tags `vX.Y.Z`. The tag's CI run pushes the image as `:X.Y.Z` and
+`:latest` and makes the Forgejo release with that section as its notes; the pull requests it
+took in get the label `released`. Write what a person should know under `## Unreleased` in the
+pull request that changes it; without it, the section is made from the commits.
 
 ## License
 

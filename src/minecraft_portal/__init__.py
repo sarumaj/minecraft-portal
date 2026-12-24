@@ -10,4 +10,5 @@ proxy with forward authentication (Remote-User, Remote-Groups, Remote-Email):
 See README.md for the routes, the mounts and the file contracts. Only the standard library.
 """
 
-__version__ = "0.1.0"
+# The release bot writes it with each release (.cz.toml), as project.version in pyproject.toml.
+__version__ = "0.0.0"

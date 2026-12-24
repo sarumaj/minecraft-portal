@@ -4,7 +4,8 @@
 
 [project]
 name = "minecraft-portal"
-version = "0.1.0"
+# The release bot writes it with each release (.cz.toml); 0.0.0 until the first one.
+version = "0.0.0"
 description = "The web portal of a family's Minecraft server: the modpack page and the sign-up page"
 requires-python = ">=3.14"
 license = "MIT"

@@ -1,0 +1,12 @@
+# The release bot (release-bot on git.ciepiela.org) tags the releases due from the
+# Conventional Commits since the last tag and CHANGELOG.md's "## Unreleased" section; cz works
+# locally too. It writes the version into project.version (pyproject.toml) and the package's
+# __version__ before it tags; the tag then runs CI, which pushes the image as :X.Y.Z and :latest
+# and makes the Forgejo release with the version's section of CHANGELOG.md as its notes.
+[tool.commitizen]
+name = "cz_conventional_commits"
+tag_format = "v$version"
+version_provider = "pep621"
+version_files = ["src/minecraft_portal/__init__.py:__version__"]
+# Below 1.0.0 a breaking change raises the minor version, not the major.
+major_version_zero = true
