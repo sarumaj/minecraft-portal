@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-24
+
 ### Added
 
 - **control:** the server page (`/server`) for everyone signed in: the server's state
