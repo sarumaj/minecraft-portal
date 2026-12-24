@@ -4,7 +4,11 @@ All notable changes to this project are documented in this file. The release bot
 writes each version's section from the commits (Conventional Commits) and the hand-written
 Unreleased section.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Unreleased
+
+## 0.1.0 - 2026-12-24
 
 The first release: the web portal of the family's Minecraft server, in place of the HomeLab
 `minecraft` role's File Browser pack page and its two sign-up containers.
