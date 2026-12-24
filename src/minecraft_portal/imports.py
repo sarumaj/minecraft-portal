@@ -25,6 +25,8 @@ from . import packs
 from .packs import PackRefused, free_bytes
 from .security import Unreadable, read_capped
 
+# A singleplayer world's host player: whose Minecraft account their data (level.dat's) is, or none.
+PLAYER = re.compile(r"^([A-Za-z0-9_]{3,16})?$")
 # An import's id: its UTC time and 8 random hex digits (sorts as it was made).
 ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 # An upload's name: letters, digits, space, ".", "_", "+", "-", "(", ")", starting with a letter
@@ -69,6 +71,7 @@ MESSAGES = frozenset(
         "unhealthy",
         "rollback_failed",
         "error",
+        "bedrock_world",
     }
 )
 NOTES = frozenset(
@@ -82,6 +85,9 @@ NOTES = frozenset(
         "gamerules_kept",
         "gamerules_partial",
         "not_started",
+        "player_written",
+        "player_pending",
+        "player_unassigned",
     }
 )
 
@@ -176,6 +182,7 @@ def read_request(imports_dir: Path, import_id: str) -> dict[str, Any] | None:
         isinstance(request.get("created"), str),
         request.get("archive") == import_id + SUFFIXES.get(str(request.get("format")), "?"),
         isinstance(parts, list) and all(part in ("map", *PARTS) for part in cast(list[Any], parts)),
+        PLAYER.fullmatch(str(request.get("player", ""))) is not None,
     )
     return request if all(checks) else None
 

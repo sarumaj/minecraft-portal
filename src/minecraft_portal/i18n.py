@@ -112,6 +112,22 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Einstellungen: Spielregeln und Schwierigkeit, Spielmodus u. Ä. des alten Servers (server.properties)",
         "Ustawienia: zasady gry oraz poziom trudności, tryb gry itp. starego serwera (server.properties)",
     ),
+    "import_player_label": (
+        "Your Minecraft name, for a singleplayer world or a Realm (optional)",
+        "Dein Minecraft-Name, für eine Einzelspielerwelt oder ein Realm (optional)",
+        "Twoja nazwa Minecraft, dla świata jednoosobowego lub Realmu (opcjonalnie)",
+    ),
+    "import_player_hint": (
+        "A singleplayer world or a Realm's backup keeps its owner's inventory and position apart: with players"
+        " chosen, they become this account's. Bedrock worlds cannot be imported: convert them to Java first"
+        " (e.g. with Chunker).",
+        "Eine Einzelspielerwelt oder die Sicherung eines Realms hält Inventar und Position ihres Besitzers"
+        " gesondert: mit Spielerdaten gehören sie dann diesem Konto. Bedrock-Welten lassen sich nicht"
+        " importieren: wandle sie zuerst in Java um (z. B. mit Chunker).",
+        "Świat jednoosobowy lub kopia Realmu przechowuje ekwipunek i pozycję właściciela osobno: przy"
+        " wybranych danych graczy staną się one danymi tego konta. Światów Bedrock nie można importować:"
+        " najpierw przekonwertuj je na Javę (np. programem Chunker).",
+    ),
     "import_file_label": (
         "Archive (.zip, .tar.gz)",
         "Archiv (.zip, .tar.gz)",
@@ -226,6 +242,14 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Der Import schlug fehl; die Welt von vorher bleibt. Sag einem Administrator Bescheid.",
         "Import się nie powiódł; poprzedni świat pozostaje. Powiadom administratora.",
     ),
+    "is_bedrock_world": (
+        "That is a Bedrock world; only Java worlds can be imported. Convert it to Java first (e.g. with Chunker)"
+        " and upload the result.",
+        "Das ist eine Bedrock-Welt; nur Java-Welten lassen sich importieren. Wandle sie zuerst in Java um (z. B."
+        " mit Chunker) und lade das Ergebnis hoch.",
+        "To świat Bedrock; importować można tylko światy Java. Najpierw przekonwertuj go na Javę (np. programem"
+        " Chunker) i prześlij wynik.",
+    ),
     "is_unknown": ("No details.", "Keine Einzelheiten.", "Brak szczegółów."),
     # The host's notes on an import.
     "in_offline_players": (
@@ -268,6 +292,21 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "The server has no modpack yet: the world is in place unchecked and starts with the first modpack.",
         "Der Server hat noch kein Modpack: die Welt ist ungeprüft eingesetzt und startet mit dem ersten Modpack.",
         "Serwer nie ma jeszcze modpacka: świat wstawiono bez sprawdzenia i uruchomi się z pierwszym modpackiem.",
+    ),
+    "in_player_written": (
+        "The world's own player (its owner's inventory and position) belongs to the account named.",
+        "Der eigene Spieler der Welt (Inventar und Position ihres Besitzers) gehört dem genannten Konto.",
+        "Własny gracz świata (ekwipunek i pozycja właściciela) należy do podanego konta.",
+    ),
+    "in_player_pending": (
+        "The account named is not known yet; the world's own player is given to it once it is.",
+        "Das genannte Konto ist noch nicht bekannt; der eigene Spieler der Welt geht an es, sobald es das ist.",
+        "Podane konto nie jest jeszcze znane; własny gracz świata zostanie mu przypisany, gdy będzie.",
+    ),
+    "in_player_unassigned": (
+        "The world's own player was left out: no Minecraft name was given for it.",
+        "Der eigene Spieler der Welt wurde weggelassen: es wurde kein Minecraft-Name dafür angegeben.",
+        "Własnego gracza świata pominięto: nie podano dla niego nazwy Minecraft.",
     ),
     "in_gamerules_partial": (
         "Some of our game rules could not be set on the imported world.",
@@ -502,6 +541,11 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Choose a .zip or .tar.gz file first.",
         "Wähle zuerst eine .zip- oder .tar.gz-Datei.",
         "Najpierw wybierz plik .zip lub .tar.gz.",
+    ),
+    "m_import_player": (
+        "That is no Minecraft name: 3 to 16 letters, digits or _.",
+        "Das ist kein Minecraft-Name: 3 bis 16 Buchstaben, Ziffern oder _.",
+        "To nie jest nazwa Minecraft: od 3 do 16 liter, cyfr lub _.",
     ),
     "m_import_waiting": (
         "Enough imports are waiting already; try again when they are done.",

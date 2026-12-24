@@ -16,6 +16,9 @@
 <label><input type="checkbox" name="part" value="{{ part }}"{% if part != "settings" %} checked{% endif %}> {{ t("part_" + part) }}</label>
 {% endfor %}
 </fieldset>
+<label>{{ t("import_player_label") }} <input type="text" name="player" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
+ autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<p class="muted">{{ t("import_player_hint") }}</p>
 <label>{{ t("import_file_label") }} <input type="file" name="file" accept=".zip,.tar.gz,.tgz" required></label>
 <button>{{ t("import_button") }}</button></form>
 </section>

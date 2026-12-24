@@ -180,11 +180,13 @@ files 0640): per import, with `<id>` its UTC time and 8 random hex digits
 
   ```json
   {"id": "<id>", "archive": "<id>.zip", "format": "zip|tar.gz", "name": "<the upload's name>",
-   "size": 123, "parts": ["map", "players", "dimensions", "mods", "settings"],
+   "size": 123, "parts": ["map", "players", "dimensions", "mods", "settings"], "player": "<name or empty>",
    "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z"}
   ```
 
-  `parts` always starts with `map`, then those chosen, in this order. The upload's name matches
+  `parts` always starts with `map`, then those chosen, in this order. `player` is the Minecraft
+  name (`[A-Za-z0-9_]{3,16}`, or empty) a maintainer gives for a singleplayer world's or a Realm
+  backup's own player (its data in `level.dat`): the host gives it that account. The upload's name matches
   `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,95}` and `.zip`, `.tar.gz` or `.tgz` (no `..`).
 - `<id>.cancel` (empty): a maintainer cancelled the import while it waited (the status said
   `queued`, or nothing yet). The host looks for it under its lock right before it begins an
@@ -202,9 +204,9 @@ share a disk, `MIN_FREE_MB` is headroom for one upload of each at once.
 "notes": ["<key>", …], "updated": "<time>"}}}`. The page shows fixed texts for the keys it knows
 (`message`: `waiting`, `running`, `done`, `cancelled`, `bad_request`, `bad_archive`,
 `unsafe_archive`, `too_large`, `no_world`, `ambiguous_world`, `too_new`, `unknown_version`,
-`no_space`, `unhealthy`, `rollback_failed`, `error`; `notes`: `offline_players`, `no_players`,
+`no_space`, `unhealthy`, `rollback_failed`, `error`, `bedrock_world`; `notes`: `offline_players`, `no_players`,
 `no_dimensions`, `no_mods`, `settings_applied`, `no_settings`, `gamerules_kept`,
-`gamerules_partial`, `not_started`), a generic text for another; nothing the archive holds is ever shown. An
+`gamerules_partial`, `not_started`, `player_written`, `player_pending`, `player_unassigned`), a generic text for another; nothing the archive holds is ever shown. An
 import without an entry is waiting.
 
 ## Security
