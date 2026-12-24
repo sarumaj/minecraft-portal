@@ -1,0 +1,55 @@
+{#- The join page: for the family (request_token set) the form and their own requests; for a
+    maintainer (decide_token set) also the requests waiting, the names let in and the recent
+    denials and removals (ui.decision_cards), with the buttons for what may follow. -#}
+{% extends "base.html" %}
+{% set title = t("join_title") %}
+{% set current = "nav_join" %}
+{% block cards %}
+{% if request_token %}
+<section class="card"><h1>{{ t("join_title") }}</h1>
+<p>{{ t("join_intro") }}</p>
+<form method="post" action="/join"><input type="hidden" name="token" value="{{ request_token }}">
+<div class="choice">
+<label><input type="radio" name="kind" value="self" checked> {{ t("for_me") }}</label>
+<label><input type="radio" name="kind" value="friend"> {{ t("for_friend") }}</label>
+</div>
+<label>{{ t("name_label") }} <input type="text" name="name" required minlength="3" maxlength="16"
+ pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label>{{ t("note_label") }} <input type="text" name="note" maxlength="{{ note_max }}"></label>
+<button>{{ t("send") }}</button></form>
+</section>
+{% if mine %}
+<section class="card"><h2>{{ t("your_requests") }}</h2><ul class="items">
+{% for s in mine %}
+<li><span class="what">{{ s.name }}<small>{{ t("mine_friend" if s.kind == "friend" else "mine_self", date=when(s.created)) }}</small></span>
+<span class="badge {{ state_class(s.status) }}">{{ t(state_text(s.status)) }}</span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
+{% endif %}
+{% for card in cards %}
+{% set level = 1 if loop.first and not request_token else 2 %}
+<section class="card"><h{{ level }}>{{ card.title }}</h{{ level }}>
+{% if loop.first %}<p class="muted">{{ t("maint_intro") }}</p>{% endif %}
+{% if card.rows %}<ul class="items">
+{% for row in card.rows %}
+{% set s = row.state %}
+<li><span class="what">{{ s.name }}
+<small>{{ t("who_friend" if s.kind == "friend" else "who_self", user=s.requested_by) }}</small>
+{%- if s.kind == "friend" and s.note %}<small>{{ s.note }}</small>{% endif %}
+{%- if row.account %}<small>{{ t("account", account=row.account) }}</small>{% endif %}
+<small>{{ row.last }}</small></span>
+<span class="badge {{ state_class(s.status) }}">{{ t(state_text(s.status)) }}</span>
+<span class="actions">
+{%- for action in row.actions %}
+<form method="post" action="/join/decide"><input type="hidden" name="token" value="{{ decide_token }}">
+<input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="name" value="{{ s.name }}">
+<button name="action" value="{{ action }}"{% if action == "deny" %} class="quiet"{% elif action == "remove" %} class="danger"{% endif %}>{{ t(action) }}</button></form>
+{%- endfor %}</span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ card.empty }}</p>
+{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

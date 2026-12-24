@@ -1,3 +1,4 @@
 *
 !src/minecraft_portal/**
+!requirements.txt
 **/__pycache__

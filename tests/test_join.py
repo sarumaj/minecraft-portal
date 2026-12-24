@@ -12,9 +12,8 @@ import json
 from typing import Any
 
 import pytest
-from conftest import NOW, SECRET, BytesBody, Portal, family, maintainer, stranger, text
+from conftest import NOW, SECRET, Portal, handle, routes_of, family, maintainer, stranger, text
 
-from minecraft_portal import app as portal
 from minecraft_portal import signup
 from minecraft_portal.security import make_token, token_valid
 
@@ -146,14 +145,12 @@ def test_a_post_from_the_page_itself_passes(site: Portal) -> None:
 
 
 def test_a_form_of_another_type_or_too_large_is_refused(site: Portal) -> None:
-    request = portal.Request("POST", "/join", family() | {"content-type": "text/plain"}, BytesBody(b"name=Bob_1"))
-    assert site.view.handle(request, NOW).status == 415
+    assert handle(site.view, "POST", "/join", family() | {"content-type": "text/plain"}, b"name=Bob_1").status == 415
     big = b"name=" + b"x" * 5000
     headers = family() | {"content-type": "application/x-www-form-urlencoded"}
-    response = site.view.handle(portal.Request("POST", "/join", headers, BytesBody(big)), NOW)
+    response = handle(site.view, "POST", "/join", headers, big)
     assert response.status == 413
-    bad = portal.Request("POST", "/join", headers, BytesBody(b"name=\xff\xfe"))
-    assert site.view.handle(bad, NOW).status == 400
+    assert handle(site.view, "POST", "/join", headers, b"name=\xff\xfe").status == 400
 
 
 def test_one_pending_request_of_ones_own(site: Portal) -> None:
@@ -252,7 +249,7 @@ def test_the_view_mode_never_writes_a_decision_nor_the_decide_mode_a_request(sit
     # The view mode does not answer the decisions' path, the decide mode not the requests'.
     headers = maintainer() | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"}
     for app, path in ((site.view, "/join/decide"), (site.decide, "/join"), (site.packs, "/join")):
-        response = app.handle(portal.Request("POST", path, headers, BytesBody(b"a=b")), NOW)
+        response = handle(app, "POST", path, headers, b"a=b")
         assert response.status in (303, 404)
     assert not (site.root / "decisions" / "decisions.json").exists()
     assert not (site.root / "requests" / "requests.json").exists()
@@ -262,7 +259,7 @@ def test_what_people_typed_is_escaped(site: Portal) -> None:
     ask(site, "Bob_1", kind="friend", note='<script>alert("x")</script>&')
     page = text(site.get("/join", maintainer()))
     assert "<script>" not in page
-    assert "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;" in page
+    assert "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;&amp;" in page
     # A message is a fixed text: an unknown one shows nothing.
     page = text(site.get("/join?m=<b>hi</b>", family()))
     assert "<b>hi</b>" not in page and "&lt;b&gt;" not in page
@@ -302,7 +299,7 @@ def test_the_old_maintainers_page_and_a_get_of_the_decisions_lead_to_the_page(si
     for path in ("/join/admin", "/join/admin/", "/join/decide"):
         response = site.get(path, maintainer())
         assert (response.status, response.headers["location"]) == (303, "/join")
-    response = site.decide.handle(portal.Request("GET", "/join/decide", maintainer(), BytesBody(b"")), NOW)
+    response = handle(site.decide, "GET", "/join/decide", maintainer(), b"")
     assert (response.status, response.headers["location"]) == (303, "/join")
 
 
@@ -341,7 +338,7 @@ def test_a_full_list_takes_no_more(site: Portal, monkeypatch: pytest.MonkeyPatch
 def test_a_broken_status_file_hides_the_accounts_only(site: Portal) -> None:
     for content in ("[]", "{", '{"accounts": []}', '{"accounts": {"bob_1": "<b>"}}'):
         (site.root / "status" / "status.json").write_text(content)
-        assert site.view.accounts() == {}
+        assert routes_of(site.view).accounts() == {}
     ask(site, "Bob_1")
     assert site.get("/join", maintainer()).status == 200
 

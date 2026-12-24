@@ -1,48 +1,84 @@
-"""The HTTP server on a socket pair (no TCP port): whole requests and answers, bodies of exact
-length only, a deadline for slow clients, the connection limit, streamed downloads and uploads,
-and a failure answered 500 without its details."""
+"""The portal as the image runs it (python -m minecraft_portal: gunicorn on a port), spoken to over
+a socket: whole answers that close the connection, bodies of exact length only, streamed
+downloads and uploads, no access log; and, through the test client, the deadlines and a failure
+answered 500 without its details."""
 
 # The test names say what each test checks.
 # pylint: disable=missing-function-docstring
 
 from __future__ import annotations
 
-import dataclasses
+import contextlib
+import os
+import pathlib
 import socket
+import subprocess
+import sys
 import time
 import urllib.parse
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 
 import pytest
-from conftest import SECRET, Portal, modpack, multipart
+from conftest import SECRET, Portal, family, handle, modpack, multipart, routes_of
 
+from minecraft_portal import __main__ as main
 from minecraft_portal import app as portal
 from minecraft_portal import server
 from minecraft_portal.security import make_token
 
-
-@pytest.fixture(name="serve")
-def fixture_serve(site: Portal) -> Iterator[dict[str, server.Server]]:
-    servers = {mode: server.Server(("127.0.0.1", 0), getattr(site, mode), bind=False) for mode in ("view", "packs")}
-    yield servers
-    for item in servers.values():
-        item.server_close()
+SRC = pathlib.Path(__file__).parent.parent / "src"
 
 
-def connect(srv: server.Server) -> socket.socket:
-    client, inner = socket.socketpair()
-    client.settimeout(10)
-    srv.process_request(inner, ("test", 0))
-    return client
+@contextlib.contextmanager
+def started(site: Portal, mode: str) -> Generator[tuple[int, subprocess.Popen[str]]]:
+    """A mode on the site's folders, as the image starts it, on a free port."""
+    (site.root / "secret").write_bytes(SECRET)
+    environ = os.environ | {
+        "PYTHONPATH": str(SRC),
+        "SECRET_FILE": str(site.root / "secret"),
+        "REQUESTS_FILE": str(site.root / "requests" / "requests.json"),
+        "DECISIONS_FILE": str(site.root / "decisions" / "decisions.json"),
+        "STATUS_FILE": str(site.root / "status" / "status.json"),
+        "PACKS_DIR": str(site.packs_dir),
+        "BRANDING_DIR": str(site.root / "branding"),
+        "MIN_FREE_MB": "0",
+    }
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    process = subprocess.Popen(  # pylint: disable=consider-using-with  # stopped below
+        [sys.executable, "-m", "minecraft_portal"],
+        env=environ | {"PORT": str(port), "MODE": mode},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        yield port, process
+    finally:
+        process.terminate()
+        process.wait(10)
 
 
-def exchange(srv: server.Server, raw: bytes) -> bytes:
-    client = connect(srv)
-    client.sendall(raw)
-    data = b""
-    while chunk := client.recv(65536):
-        data += chunk
-    client.close()
+@pytest.fixture(name="running")
+def fixture_running(site: Portal) -> Iterator[tuple[int, subprocess.Popen[str]]]:
+    """The view mode, running."""
+    with started(site, "view") as running:
+        yield running
+
+
+def exchange(port: int, raw: bytes) -> bytes:
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as client:
+        client.sendall(raw)
+        data = b""
+        while chunk := client.recv(65536):
+            data += chunk
     return data
 
 
@@ -50,132 +86,110 @@ def head(user: str = "dawid", groups: str = "family,maintainers") -> str:
     return f"Host: mc.example.org\r\nRemote-User: {user}\r\nRemote-Groups: {groups}\r\n"
 
 
-def test_a_get_is_answered_whole_and_the_connection_closed(serve: dict[str, server.Server]) -> None:
-    data = exchange(serve["view"], b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n")
+def test_a_get_is_answered_whole_and_the_connection_closed(running: tuple[int, subprocess.Popen[str]]) -> None:
+    data = exchange(running[0], b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n")
     status, _, rest = data.partition(b"\r\n")
-    assert status == b"HTTP/1.0 200 OK"
+    assert status == b"HTTP/1.1 200 OK"
     headers, _, body = rest.partition(b"\r\n\r\n")
     assert body == b"ok\n"
-    assert b"content-security-policy: default-src 'none'" in headers.lower()
-    assert b"Content-Length: 3" in headers or b"content-length: 3" in headers
+    lower = headers.lower()
+    assert b"content-security-policy: default-src 'none'" in lower and b"content-length: 3" in lower
+    assert b"connection: close" in lower
     assert b"Server: minecraft-portal\r\n" in headers
 
 
-def test_a_form_is_posted_over_the_socket(serve: dict[str, server.Server], site: Portal) -> None:
+def test_a_form_is_posted_over_the_socket(running: tuple[int, subprocess.Popen[str]], site: Portal) -> None:
     token = make_token(SECRET, "request", "dawid", time.time())
     body = urllib.parse.urlencode({"token": token, "name": "Bob_1", "kind": "self"}).encode()
     raw = (
         f"POST /join HTTP/1.1\r\n{head()}Content-Type: application/x-www-form-urlencoded\r\n"
         f"Sec-Fetch-Site: same-origin\r\nContent-Length: {len(body)}\r\n\r\n"
     ).encode() + body
-    data = exchange(serve["view"], raw)
-    assert data.startswith(b"HTTP/1.0 303") and b"location: /join?m=requested" in data.lower()
+    data = exchange(running[0], raw)
+    assert data.startswith(b"HTTP/1.1 303") and b"location: /join?m=requested" in data.lower()
     assert [s["name"] for s in site.states()] == ["Bob_1"]
 
 
 @pytest.mark.parametrize(
     "extra",
     [
-        "Transfer-Encoding: chunked\r\n",
+        "Transfer-Encoding: chunked\r\n\r\n0",
         "Content-Length: -1\r\n",
         "Content-Length: 1e3\r\n",
-        "Content-Length: ١\r\n",
         "Content-Length: " + "9" * 5000 + "\r\n",
     ],
 )
-def test_a_body_without_an_exact_length_is_refused(serve: dict[str, server.Server], extra: str) -> None:
-    data = exchange(serve["view"], f"POST /join HTTP/1.1\r\n{head()}{extra}\r\n".encode())
-    assert data.startswith(b"HTTP/1.0 400")
+def test_a_body_without_an_exact_length_is_refused(running: tuple[int, subprocess.Popen[str]], extra: str) -> None:
+    data = exchange(running[0], f"POST /join HTTP/1.1\r\n{head()}{extra}\r\n".encode())
+    assert data.startswith(b"HTTP/1.1 400")
 
 
-def test_a_form_too_large_is_refused_before_it_is_read(serve: dict[str, server.Server]) -> None:
+def test_a_form_too_large_is_refused_before_it_is_read(running: tuple[int, subprocess.Popen[str]]) -> None:
     raw = (
         f"POST /join HTTP/1.1\r\n{head()}Content-Type: application/x-www-form-urlencoded\r\n"
         "Sec-Fetch-Site: same-origin\r\nContent-Length: 100000000\r\n\r\n"
     ).encode()
-    assert exchange(serve["view"], raw).startswith(b"HTTP/1.0 413")
+    assert exchange(running[0], raw).startswith(b"HTTP/1.1 413")
 
 
-def test_a_slow_client_is_cut_off_at_the_deadline(
-    serve: dict[str, server.Server], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(server, "REQUEST_SECONDS", 0.3)
-    client = connect(serve["view"])
-    client.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n")
-    started = time.monotonic()
-    assert client.recv(1024) == b""
-    assert time.monotonic() - started < 5
-    client.close()
-
-
-def test_a_body_that_stops_arriving_is_given_up(
-    serve: dict[str, server.Server], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(server, "REQUEST_SECONDS", 0.3)
-    client = connect(serve["view"])
-    client.sendall(
-        f"POST /join HTTP/1.1\r\n{head()}Content-Type: application/x-www-form-urlencoded\r\n"
-        "Sec-Fetch-Site: same-origin\r\nContent-Length: 50\r\n\r\nname=".encode()
-    )
-    data = b""
-    while chunk := client.recv(1024):
-        data += chunk
-    assert data == b"" or data.startswith(b"HTTP/1.0 400")
-    client.close()
-
-
-def test_connections_beyond_the_limit_are_answered_503(site: Portal) -> None:
-    app = portal.App(dataclasses.replace(site.view.config, max_connections=1))
-    srv = server.Server(("127.0.0.1", 0), app, bind=False)
-    try:
-        first = connect(srv)
-        time.sleep(0.1)
-        second = connect(srv)
-        assert second.recv(1024).startswith(b"HTTP/1.0 503")
-        second.close()
-        first.sendall(b"GET /healthz HTTP/1.1\r\n\r\n")
-        assert first.recv(1024).startswith(b"HTTP/1.0 200")
-        first.close()
-        time.sleep(0.1)
-        assert exchange(srv, b"GET /healthz HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.0 200")
-    finally:
-        srv.server_close()
-
-
-def test_a_download_is_streamed(serve: dict[str, server.Server], site: Portal) -> None:
+def test_a_download_is_streamed(running: tuple[int, subprocess.Popen[str]], site: Portal) -> None:
     content = b"z" * 300_000
     (site.packs_dir / "big.mrpack").write_bytes(content)
-    data = exchange(serve["view"], f"GET /packs/big.mrpack HTTP/1.1\r\n{head()}\r\n".encode())
+    data = exchange(running[0], f"GET /packs/big.mrpack HTTP/1.1\r\n{head()}\r\n".encode())
     headers, _, body = data.partition(b"\r\n\r\n")
-    assert headers.startswith(b"HTTP/1.0 200") and b"content-length: 300000" in headers.lower()
+    assert headers.startswith(b"HTTP/1.1 200") and b"content-length: 300000" in headers.lower()
     assert body == content
 
 
-def test_an_upload_is_streamed_into_place(serve: dict[str, server.Server], site: Portal) -> None:
+def test_no_access_log_names_anyone(running: tuple[int, subprocess.Popen[str]]) -> None:
+    port, process = running
+    exchange(port, f"GET / HTTP/1.1\r\n{head('anna')}\r\n".encode())
+    process.terminate()
+    output, _ = process.communicate(timeout=10)
+    assert "view on port" in output and "anna" not in output
+
+
+def test_an_upload_is_streamed_into_place(site: Portal) -> None:
     token = make_token(SECRET, "packs", "dawid", time.time())
-    body, kind = multipart([("token", None, token.encode())], [("file", "Family.mrpack", modpack())])
+    content = modpack()
+    body, kind = multipart([("token", None, token.encode())], [("file", "Family.mrpack", content)])
     raw = (
         f"POST /packs/upload HTTP/1.1\r\n{head()}Content-Type: {kind}\r\nSec-Fetch-Site: same-origin\r\n"
         f"Content-Length: {len(body)}\r\n\r\n"
     ).encode() + body
-    data = exchange(serve["packs"], raw)
+    with started(site, "packs") as (port, _):
+        data = exchange(port, raw)
     assert b"location: /?m=uploaded" in data.lower()
-    assert (site.packs_dir / "Family.mrpack").read_bytes() == modpack()
+    assert (site.packs_dir / "Family.mrpack").read_bytes() == content
+
+
+def test_a_body_that_arrives_too_late_is_given_up(site: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(portal, "REQUEST_SECONDS", -1)
+    headers = family() | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"}
+    assert handle(site.view, "POST", "/join", headers, b"name=Bob_1").status == 400
+    assert not site.states()
 
 
 def test_a_failure_is_a_500_without_its_details(
-    serve: dict[str, server.Server], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    site: Portal, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def broken(_: object, __: object) -> object:
+    def broken() -> object:
         raise RuntimeError("secret detail")
 
-    monkeypatch.setattr(portal.App, "handle", broken)
-    data = exchange(serve["view"], b"GET / HTTP/1.1\r\n\r\n")
-    assert data.startswith(b"HTTP/1.0 500") and b"secret detail" not in data
+    monkeypatch.setattr(routes_of(site.view), "states", broken)
+    response = handle(site.view, "GET", "/join", family())
+    assert response.status == 500 and b"secret detail" not in response.body
     assert "secret detail" in capsys.readouterr().err
 
 
-def test_no_access_log_names_anyone(serve: dict[str, server.Server], capsys: pytest.CaptureFixture[str]) -> None:
-    exchange(serve["view"], f"GET / HTTP/1.1\r\n{head('anna')}\r\n".encode())
-    captured = capsys.readouterr()
-    assert "anna" not in captured.err + captured.out
+def test_the_server_settings_follow_the_configuration(site: Portal) -> None:
+    settings = server.options(routes_of(site.view).config)
+    assert settings["bind"] == ["0.0.0.0:8080"] and settings["threads"] == 32
+    assert settings["accesslog"] is None and settings["worker_tmp_dir"] == "/dev/shm"
+    assert settings["control_socket_disable"] is True and settings["keepalive"] == 0
+
+
+def test_a_wrong_setting_stops_the_start(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(os, "environ", {"MODE": "admin"})
+    assert main.main() == 2
+    assert "MODE" in capsys.readouterr().err

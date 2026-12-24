@@ -8,14 +8,10 @@ and the languages."""
 from __future__ import annotations
 
 import pytest
-from conftest import NOW, BytesBody, Portal, family, maintainer, text
+from conftest import Portal, family, handle, maintainer, text
 
 from minecraft_portal import app as portal
 from minecraft_portal import branding, i18n, ui
-
-
-def handle(app: portal.App, method: str, target: str, headers: dict[str, str] | None = None) -> portal.Response:
-    return app.handle(portal.Request(method, target, dict(headers or {}), BytesBody(b"")), NOW)
 
 
 @pytest.mark.parametrize("mode", ["view", "decide", "packs"])
@@ -84,11 +80,17 @@ def test_every_answer_has_the_security_headers(site: Portal, mode: str, target: 
     assert headers["x-frame-options"] == "DENY"
 
 
-def test_the_style_is_allowed_by_its_hash_alone(site: Portal) -> None:
+def test_the_style_is_the_portals_own_file_and_nothing_is_inline(site: Portal) -> None:
     page = text(handle(site.view, "GET", "/", family()))
-    assert f"<style>{ui.STYLE}</style>" in page
-    assert ui.STYLE_HASH in ui.CSP
-    assert "<script" not in page and "http://" not in page and "https://" not in page
+    assert '<link rel="stylesheet" href="/static/portal.css">' in page
+    assert "<style" not in page and "style=" not in page and "<script" not in page
+    assert "http://" not in page and "https://" not in page
+    assert "style-src 'self';" in portal.CSP and "script-src" not in portal.CSP
+    style = handle(site.view, "GET", "/static/portal.css")
+    assert style.status == 200 and style.headers["content-type"].startswith("text/css")
+    assert b"prefers-color-scheme:dark" in style.body
+    # Only the view mode serves it (the proxy sends every GET there).
+    assert handle(site.packs, "GET", "/static/portal.css").status == 404
 
 
 def test_the_icon_is_the_deployments_own_or_the_neutral_one(site: Portal) -> None:

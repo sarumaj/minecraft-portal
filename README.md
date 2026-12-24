@@ -15,8 +15,8 @@ The server itself is never touched: the host's own scripts read what the portal 
 (`minecraft-pack` puts the server on the newest pack, `minecraft-whitelist` lets the approved
 names in and sends the mails).
 
-Python's standard library alone (3.14), no JavaScript, no external asset; English, German and
-Polish by the browser's `Accept-Language`; light and dark.
+Flask with Jinja templates under gunicorn (Python 3.14), no JavaScript, no external asset;
+English, German and Polish by the browser's `Accept-Language`; light and dark.
 
 ## Modes
 
@@ -41,6 +41,7 @@ the writer containers, which answer with a redirect (303) back to the page.
 | GET    | `/join`                                          | `view`   | the sign-up page (family, maintainers)                      |
 | POST   | `/join`                                          | `view`   | a request (family), then 303 to `/join`                     |
 | GET    | `/icon`, `/favicon.ico`                          | `view`   | the icon (the deployment's, else a neutral one)             |
+| GET    | `/static/portal.css`                             | `view`   | the pages' style (every page, also the writers' answers)    |
 | GET    | `/join/admin`                                    | `view`   | 303 to `/join` (the old maintainers' page, linked in mails) |
 | GET    | `/files[/…]`, `/download[/…]`                    | `view`   | 301 to `/` (File Browser's and the old download page's)     |
 | POST   | `/join/decide`                                   | `decide` | a decision (maintainers), then 303 to `/join`               |
@@ -80,7 +81,7 @@ The container paths are the defaults of the environment below; the HomeLab paths
 the packs folder (to never delete the server's pack). The folders a mode writes must belong to
 the user it runs as (the role's `minecraft_uid`, 25565, the image's default), as they do today.
 The root file system can be read-only (`read_only: true`); nothing else is written, no `/tmp`
-needed. No network egress is needed: each container joins a network with the proxy alone.
+needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a network with the proxy alone.
 
 ## Environment
 
@@ -102,7 +103,7 @@ needed. No network egress is needed: each container joins a network with the pro
 | `MAX_UPLOAD_MB`    | `256`                            | a pack's largest size (MB, 10^6 bytes)                             |
 | `MIN_FREE_MB`      | `512`                            | the space an upload must leave free on the packs' disk             |
 | `UPLOAD_SECONDS`   | `1800`                           | the time an upload may take                                        |
-| `MAX_CONNECTIONS`  | `32`                             | connections at once (more are answered 503)                        |
+| `MAX_CONNECTIONS`  | `32`                             | connections served at once (more wait in the queue)                |
 | `PORT`             | `8080`                           | the port                                                           |
 | `TITLE`            | `Minecraft`                      | the name in the header and the tab                                 |
 
@@ -166,11 +167,12 @@ once and complete. Leftovers of a broken-off upload are removed after a day. **`
 - **Deletions and downloads** take only a name the folder listing has (a regular file, no
   link, not hidden); no path is ever built from what a person sent. The server's pack, and any
   pack while the server's is not known, is never deleted.
-- **Deadlines**: the request line, headers and a form within 10 seconds, an upload within
-  `UPLOAD_SECONDS`, each socket read and write within 30 seconds; at most `MAX_CONNECTIONS`.
-- **Pages**: everything shown is escaped; a strict CSP (`default-src 'none'`, the one inline
-  style allowed by its hash, images from the portal, forms to the portal, no frames, no
-  scripts), `nosniff`, `no-referrer`, `no-store`.
+- **Deadlines**: a form within 10 seconds, an upload within `UPLOAD_SECONDS`, a download within
+  an hour, each socket read and write within 30 seconds; at most `MAX_CONNECTIONS` at once
+  (gunicorn, one process with a thread each). The proxy sends the request line and headers whole.
+- **Pages**: everything shown is escaped (Jinja's autoescape); a strict CSP (`default-src
+  'none'`, the style the portal's own file, images from the portal, forms to the portal, no
+  frames, no scripts, nothing inline), `nosniff`, `no-referrer`, `no-store`.
 - **Files read** are capped (the request files 2 MB, the status 1 MB, the icon 1 MB) and never
   followed through a link.
 - **Process**: non-root (25565), read-only root, no capabilities needed, no access log (the
@@ -237,14 +239,14 @@ form, so one form's token is no other's); the old per-page secrets go.
 ## Development
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install --group dev
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt --group dev
 .venv/bin/black --check src tests && .venv/bin/pylint src tests && .venv/bin/pyright
 .venv/bin/coverage run -m pytest && .venv/bin/coverage report
 docker build -t minecraft-portal .
 ```
 
-The tests run without a network port: `App.handle` directly, and the HTTP server on a socket
-pair. CI (`.forgejo/workflows/ci.yml`) runs the same, builds the image, starts each mode once,
+The tests use Flask's test client, and start `python -m minecraft_portal` (gunicorn) on a free
+local port for what only the server does. `requirements.txt` pins what the image installs. CI (`.forgejo/workflows/ci.yml`) runs the same, builds the image, starts each mode once,
 and pushes `git.ciepiela.org/dawid/minecraft-portal:main` and `:sha-<12>` from main (`:<version>`
 and `:latest` from a tag `v<version>`), weekly too on a fresh base image.
 

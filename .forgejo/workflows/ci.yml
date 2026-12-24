@@ -45,7 +45,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -q --upgrade pip
-          .venv/bin/pip install -q --group dev
+          .venv/bin/pip install -q -r requirements.txt --group dev
 
       - name: black
         run: .venv/bin/black --check src tests
@@ -121,16 +121,16 @@ jobs:
           docker build --pull --no-cache --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "${args[@]}" .
 
-      # Each mode starts with a secret of its own, read-only, without capabilities, and answers
-      # its health check.
+      # Each mode starts with a secret of its own, read-only (no tmpfs: nothing is written but to
+      # the mounts and /dev/shm), without capabilities, and answers its health check.
       - name: Start the image
         shell: bash
         run: |
           image=$(echo "${{ steps.tags.outputs.tags }}" | cut -d' ' -f1)
           for mode in view decide packs; do
-            docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-              -e MODE="$mode" -e SECRET_FILE=/tmp/secret --entrypoint sh "$image" -c '
-                head -c 48 /dev/urandom | base64 > /tmp/secret
+            docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+              -e MODE="$mode" -e SECRET_FILE=/dev/shm/secret --entrypoint sh "$image" -c '
+                head -c 48 /dev/urandom | base64 > /dev/shm/secret
                 python3 -I -m minecraft_portal & sleep 2
                 python3 -I -m minecraft_portal.health && echo "$MODE healthy"'
           done

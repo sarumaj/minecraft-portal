@@ -25,7 +25,7 @@ The first release: the web portal of the family's Minecraft server, in place of 
   folder and its `CURRENT.txt`), so `minecraft-pack` and `minecraft-whitelist` need no change;
   the old pages' addresses lead to the new ones.
 - English, German and Polish by the browser's language; light and dark; no JavaScript and no
-  external asset; Python's standard library alone.
+  external asset; Flask with Jinja templates, served by gunicorn.
 - Groups checked by each mode from the forward authentication's headers, a token per form,
   uploads streamed with size, disk-space and time limits, a strict Content Security Policy.
 - The image `git.ciepiela.org/dawid/minecraft-portal`, non-root, for a read-only root file

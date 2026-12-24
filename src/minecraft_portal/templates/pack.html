@@ -1,0 +1,42 @@
+{#- The pack page (ui.pack_page): the server's modpack, every uploaded one, and for a
+    maintainer (token: the packs form's token, "" for anyone else) the upload and deletions. -#}
+{% extends "base.html" %}
+{% set title = t("pack_title") %}
+{% set current = "nav_pack" %}
+{% block cards %}
+<section class="card"><h1>{{ t("pack_title") }}</h1><p>{{ t("pack_intro") }}</p></section>
+<section class="card"><h2>{{ t("current_heading") }}</h2>
+{% if page.top is none %}<p class="muted">{{ t(page.top_key) }}</p>
+{% else %}<p class="pack">{{ page.top.name }}</p>
+{% if page.top.href %}<p class="muted">{{ page.top.meta }}</p>
+<p><a class="button" href="{{ page.top.href }}" download>{{ t("download") }}</a></p>{% endif %}
+{% endif %}
+</section>
+<section class="card"><h2>{{ t("all_packs") }}</h2>
+{% if page.rows %}
+{% if page.hint %}<p class="muted">{{ t(page.hint) }}</p>{% endif %}
+<ul class="items">
+{% for row in page.rows %}
+<li><span class="what">{{ row.name }}<small>{{ row.meta }}</small></span>
+{%- if row.badge %}<span class="badge {{ row.badge }}">{{ t(row.badge_text) }}</span>{% endif -%}
+<span class="actions"><a class="button quiet" href="{{ row.href }}" download>{{ t("download") }}</a>
+{%- if token and row.deletable %}
+<details><summary>{{ t("delete") }}</summary><form method="post" action="/packs/delete">
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="name" value="{{ row.name }}">
+<button class="danger">{{ t("delete_confirm") }}</button></form></details>
+{%- endif %}</span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("no_packs") }}</p>
+{% endif %}
+</section>
+{% if token %}
+<section class="card"><h2>{{ t("upload_heading") }}</h2>
+<p class="muted">{{ t("upload_hint", size=max_upload) }}</p>
+<form method="post" action="/packs/upload" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{ token }}">
+<label>{{ t("file_label") }} <input type="file" name="file" accept=".mrpack" required></label>
+<button>{{ t("upload_button") }}</button></form>
+</section>
+{% endif %}
+{% endblock %}

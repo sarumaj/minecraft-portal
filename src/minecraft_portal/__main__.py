@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
-from .app import App
+from .app import create_app
 from .config import Config, ConfigError
 from .server import serve
 
@@ -18,7 +18,7 @@ def main() -> int:
         print(f"minecraft-portal: {error}", file=sys.stderr)
         return 2
     print(f"minecraft-portal: {config.mode} on port {config.port}", flush=True)
-    serve(App(config))
+    serve(create_app(config), config)
     return 0
 
 
