@@ -168,7 +168,7 @@ def test_every_refusal_has_a_message() -> None:
         "token", "unknown", "state", "changed", "full", "user", "large", "space", "zip", "index",
         "traversal", "exists", "filename", "nofile", "missing", "current", "nocurrent", "busy",
         "import_uploaded", "import_cancelled", "import_notqueued", "import_missing", "import_archive",
-        "import_filename", "import_nofile", "import_waiting",
+        "import_filename", "import_nofile", "import_waiting", "import_player",
     }  # fmt: skip
     assert keys <= ui.MESSAGES
 

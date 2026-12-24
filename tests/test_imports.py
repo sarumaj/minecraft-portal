@@ -133,6 +133,7 @@ def test_a_maintainer_uploads_a_zip_with_its_request_beside_it(site: Portal) -> 
         "name": "Old world (Aternos).zip",
         "size": len(content),
         "parts": ["map", "players", "settings"],
+        "player": "",
         "by": "dawid",
         "created": "2026-12-14T10:00:00Z",
     }
@@ -382,3 +383,37 @@ def test_the_request_reader_checks_every_field(tmp_path: pathlib.Path) -> None:
         path.write_text(json.dumps(good | change))
         assert imports.read_request(tmp_path, import_id) is None
     assert imports.read_request(tmp_path, "20261224T000000Z-ffffffff") is None
+
+
+def test_a_singleplayer_worlds_owner_is_named_on_the_form(site: Portal) -> None:
+    token = make_token(SECRET, "import", "dawid", NOW).encode()
+    fields: list[tuple[str, str | None, bytes]] = [
+        ("token", None, token),
+        ("part", None, b"players"),
+        ("player", None, b" Anna_1 "),
+    ]
+    body, kind = multipart(fields, [("file", "Realm.zip", world_zip())])
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    assert handle(site.imports, "POST", "/import/upload", headers, body).headers["location"] == (
+        "/import?m=import_uploaded"
+    )
+    assert requests(site)[0]["player"] == "Anna_1"
+    assert 'name="player"' in text(site.get("/import", maintainer()))
+
+
+@pytest.mark.parametrize("player", [b"ab", b"a b", b"<script>", b"x" * 17])
+def test_a_name_that_is_no_minecraft_name_is_refused(site: Portal, player: bytes) -> None:
+    token = make_token(SECRET, "import", "dawid", NOW).encode()
+    body, kind = multipart([("token", None, token), ("player", None, player)], [("file", "w.zip", world_zip())])
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    assert handle(site.imports, "POST", "/import/upload", headers, body).headers["location"] == (
+        "/import?m=import_player"
+    )
+    assert names(site) == []
+
+
+def test_a_bedrock_world_and_the_player_notes_have_their_texts(site: Portal) -> None:
+    import_id = uploaded(site)
+    status(site, {import_id: {"state": "failed", "message": "bedrock_world", "notes": ["player_pending"]}})
+    page = text(site.get("/import", maintainer()))
+    assert "Bedrock world" in page and "Chunker" in page and "not known yet" in page
