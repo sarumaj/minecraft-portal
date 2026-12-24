@@ -9,11 +9,12 @@ typed."""
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from conftest import NOW, SECRET, Portal, handle, routes_of, family, maintainer, stranger, text
 
+from minecraft_portal import app as portal
 from minecraft_portal import signup
 from minecraft_portal.security import make_token, token_valid
 
@@ -47,7 +48,7 @@ def test_other_names_are_refused(name: str) -> None:
 
 def test_a_family_member_asks_for_their_own_name(site: Portal) -> None:
     response = ask(site, "Bob_1")
-    assert (response.status, response.headers["location"]) == (303, "/join?m=requested")
+    assert (response.status, response.headers["location"]) == (303, "/s/main/join?m=requested")
     state = only(site)
     assert {k: state[k] for k in ("name", "kind", "requested_by", "status", "note")} == {
         "name": "Bob_1",
@@ -69,7 +70,7 @@ def test_a_note_for_oneself_is_dropped_and_a_long_one_refused(site: Portal) -> N
     ask(site, "Bob_1", note="ignored")
     assert only(site)["note"] == ""
     response = ask(site, "Carl", kind="friend", note="x" * 201)
-    assert response.headers["location"] == "/join?m=note"
+    assert response.headers["location"] == "/s/main/join?m=note"
 
 
 @pytest.mark.parametrize(
@@ -84,16 +85,16 @@ def test_a_note_for_oneself_is_dropped_and_a_long_one_refused(site: Portal) -> N
 def test_the_groups_are_checked_by_the_writer_itself(site: Portal, headers: dict[str, str], path: str) -> None:
     response = site.post(path, headers, id="0" * 16, name="Bob_1", action="approve", kind="self")
     assert response.status == 403
-    assert not (site.root / "requests" / "requests.json").exists()
-    assert not (site.root / "decisions" / "decisions.json").exists()
+    assert not (site.folder("requests") / "requests.json").exists()
+    assert not (site.folder("decisions") / "decisions.json").exists()
 
 
 def test_the_page_is_for_the_family_and_the_maintainers_alone(site: Portal) -> None:
-    assert site.get("/join", stranger()).status == 403
-    assert site.get("/join", {"host": "x"}).status == 403
-    assert site.get("/join", family()).status == 200
+    assert site.get("/s/main/join", stranger()).status == 403
+    assert site.get("/s/main/join", {"host": "x"}).status == 403
+    assert site.get("/s/main/join", family()).status == 200
     only_maintainer = {"remote-user": "max", "remote-groups": "maintainers"}
-    page = site.get("/join", only_maintainer)
+    page = site.get("/s/main/join", only_maintainer)
     assert page.status == 200
     # A maintainer outside the family decides but has no form to ask with.
     assert 'action="/join"' not in text(page)
@@ -107,10 +108,10 @@ def test_a_maintainer_outside_the_family_may_not_ask(site: Portal) -> None:
 def test_a_post_without_a_valid_token_changes_nothing(site: Portal) -> None:
     for token in ("", "nonsense", "1.2", make_token(SECRET, "request", "someone_else", NOW)):
         response = site.post("/join", family(), token=token, name="Bob_1", kind="self")
-        assert response.headers["location"] == "/join?m=token"
+        assert response.headers["location"] == "/s/main/join?m=token"
     # A token for another form does not do either.
     response = site.post("/join", family(), token=make_token(SECRET, "decide", "anna", NOW), name="Bob_1")
-    assert response.headers["location"] == "/join?m=token"
+    assert response.headers["location"] == "/s/main/join?m=token"
     assert not site.states()
 
 
@@ -141,7 +142,7 @@ def test_a_post_from_another_site_is_refused(site: Portal, extra: dict[str, str]
 
 def test_a_post_from_the_page_itself_passes(site: Portal) -> None:
     response = site.post("/join", family() | {"sec-fetch-site": "", "origin": "https://mc.example.org"}, name="Bob_1")
-    assert response.headers["location"] == "/join?m=requested"
+    assert response.headers["location"] == "/s/main/join?m=requested"
 
 
 def test_a_form_of_another_type_or_too_large_is_refused(site: Portal) -> None:
@@ -155,35 +156,35 @@ def test_a_form_of_another_type_or_too_large_is_refused(site: Portal) -> None:
 
 def test_one_pending_request_of_ones_own(site: Portal) -> None:
     ask(site, "Bob_1")
-    assert ask(site, "Bob_2").headers["location"] == "/join?m=own"
+    assert ask(site, "Bob_2").headers["location"] == "/s/main/join?m=own"
 
 
 def test_up_to_three_friends_pending_besides_ones_own(site: Portal) -> None:
     for name in ("Carl", "Dora", "Emil"):
-        assert ask(site, name, kind="friend").headers["location"] == "/join?m=requested"
-    assert ask(site, "Fred", kind="friend").headers["location"] == "/join?m=friends"
-    assert ask(site, "Bob_1").headers["location"] == "/join?m=requested"
+        assert ask(site, name, kind="friend").headers["location"] == "/s/main/join?m=requested"
+    assert ask(site, "Fred", kind="friend").headers["location"] == "/s/main/join?m=friends"
+    assert ask(site, "Bob_1").headers["location"] == "/s/main/join?m=requested"
 
 
 def test_at_most_five_requests_a_day(site: Portal) -> None:
     for index, name in enumerate(("Aa1", "Bb2", "Cc3", "Dd4", "Ee5")):
         ask(site, name, kind="self", now=NOW + index)
         decide(site, "deny", site.states()[-1]["id"])
-    assert ask(site, "Ff6", now=NOW + 10).headers["location"] == "/join?m=day"
-    assert ask(site, "Ff6", now=NOW + 86401).headers["location"] == "/join?m=requested"
+    assert ask(site, "Ff6", now=NOW + 10).headers["location"] == "/s/main/join?m=day"
+    assert ask(site, "Ff6", now=NOW + 86401).headers["location"] == "/s/main/join?m=requested"
 
 
 @pytest.mark.parametrize("name", ["Bob_1", "bob_1", "steve", "STEVE"])
 def test_no_name_twice_nor_the_inventorys(site: Portal, name: str) -> None:
     if name.casefold() == "bob_1":
         ask(site, "Bob_1", user="maciej")
-    assert ask(site, name).headers["location"] == "/join?m=taken"
+    assert ask(site, name).headers["location"] == "/s/main/join?m=taken"
 
 
 def test_a_denied_or_removed_name_may_be_asked_for_again(site: Portal) -> None:
     ask(site, "Bob_1")
     decide(site, "deny", only(site)["id"])
-    assert ask(site, "Bob_1").headers["location"] == "/join?m=requested"
+    assert ask(site, "Bob_1").headers["location"] == "/s/main/join?m=requested"
 
 
 def test_a_name_people_cannot_have_in_the_files_is_refused(site: Portal) -> None:
@@ -195,7 +196,7 @@ def test_a_name_people_cannot_have_in_the_files_is_refused(site: Portal) -> None
 def test_a_maintainer_approves_denies_and_removes_logged_with_their_name(site: Portal) -> None:
     ask(site, "Bob_1")
     request_id = only(site)["id"]
-    assert decide(site, "approve", request_id).headers["location"] == "/join?m=decided"
+    assert decide(site, "approve", request_id).headers["location"] == "/s/main/join?m=decided"
     assert only(site)["status"] == "approved"
     decide(site, "remove", request_id, user="maciej")
     state = only(site)
@@ -215,7 +216,7 @@ def test_decisions_only_from_their_states(site: Portal, first: str | None, then:
     request_id = only(site)["id"]
     if first:
         decide(site, first, request_id)
-    assert decide(site, then, request_id).headers["location"] == "/join?m=state"
+    assert decide(site, then, request_id).headers["location"] == "/s/main/join?m=state"
 
 
 def test_a_denied_request_may_still_be_approved(site: Portal) -> None:
@@ -227,13 +228,13 @@ def test_a_denied_request_may_still_be_approved(site: Portal) -> None:
 
 def test_an_unknown_request_or_action_is_refused(site: Portal) -> None:
     ask(site, "Bob_1")
-    assert decide(site, "approve", "f" * 16, name="Bob_1").headers["location"] == "/join?m=unknown"
-    assert decide(site, "promote", only(site)["id"]).headers["location"] == "/join?m=unknown"
+    assert decide(site, "approve", "f" * 16, name="Bob_1").headers["location"] == "/s/main/join?m=unknown"
+    assert decide(site, "promote", only(site)["id"]).headers["location"] == "/s/main/join?m=unknown"
 
 
 def test_a_request_whose_name_changed_since_the_page_showed_it_is_refused(site: Portal) -> None:
     ask(site, "Bob_1")
-    assert decide(site, "approve", only(site)["id"], name="Bob_2").headers["location"] == "/join?m=changed"
+    assert decide(site, "approve", only(site)["id"], name="Bob_2").headers["location"] == "/s/main/join?m=changed"
 
 
 def test_approving_a_name_twice_is_refused(site: Portal) -> None:
@@ -242,7 +243,7 @@ def test_approving_a_name_twice_is_refused(site: Portal) -> None:
     decide(site, "deny", first)
     ask(site, "bob_1", user="maciej")
     decide(site, "approve", site.states()[1]["id"])
-    assert decide(site, "approve", first).headers["location"] == "/join?m=taken"
+    assert decide(site, "approve", first).headers["location"] == "/s/main/join?m=taken"
 
 
 def test_the_view_mode_never_writes_a_decision_nor_the_decide_mode_a_request(site: Portal) -> None:
@@ -251,31 +252,31 @@ def test_the_view_mode_never_writes_a_decision_nor_the_decide_mode_a_request(sit
     for app, path in ((site.view, "/join/decide"), (site.decide, "/join"), (site.packs, "/join")):
         response = handle(app, "POST", path, headers, b"a=b")
         assert response.status in (303, 404)
-    assert not (site.root / "decisions" / "decisions.json").exists()
-    assert not (site.root / "requests" / "requests.json").exists()
+    assert not (site.folder("decisions") / "decisions.json").exists()
+    assert not (site.folder("requests") / "requests.json").exists()
 
 
 def test_what_people_typed_is_escaped(site: Portal) -> None:
     ask(site, "Bob_1", kind="friend", note='<script>alert("x")</script>&')
-    page = text(site.get("/join", maintainer()))
+    page = text(site.get("/s/main/join", maintainer()))
     assert "<script>" not in page
     assert "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;&amp;" in page
     # A message is a fixed text: an unknown one shows nothing.
-    page = text(site.get("/join?m=<b>hi</b>", family()))
+    page = text(site.get("/s/main/join?m=<b>hi</b>", family()))
     assert "<b>hi</b>" not in page and "&lt;b&gt;" not in page
 
 
 def test_the_requester_sees_their_own_requests_only(site: Portal) -> None:
     ask(site, "Bob_1")
     ask(site, "Carl", user="maciej")
-    page = text(site.get("/join", family()))
+    page = text(site.get("/s/main/join", family()))
     assert "Bob_1" in page and "Carl" not in page
     assert 'action="/join/decide"' not in page
 
 
 def test_the_maintainers_see_every_request_with_who_vouched_and_the_account(site: Portal) -> None:
     ask(site, "Alex_1", kind="friend", note="a classmate")
-    page = text(site.get("/join", maintainer()))
+    page = text(site.get("/s/main/join", maintainer()))
     assert "Alex_1" in page and "asked by anna for a friend" in page and "a classmate" in page
     assert "account " + "0" * 32 in page
     assert page.count('action="/join/decide"') == 2  # approve and deny
@@ -288,28 +289,28 @@ def test_the_maintainers_see_let_in_names_and_recent_denials_only(site: Portal) 
     ask(site, "Carl", user="maciej", now=NOW)
     carl = site.states()[1]["id"]
     decide(site, "deny", carl)
-    page = text(site.get("/join", maintainer()))
+    page = text(site.get("/s/main/join", maintainer()))
     assert 'value="remove"' in page and "Carl" in page
     # 31 days on, Carl's denial is no longer shown; Bob_1 is still let in.
-    later = text(site.get("/join", maintainer(), now=NOW + 31 * 86400))
+    later = text(site.get("/s/main/join", maintainer(), now=NOW + 31 * 86400))
     assert "Carl" not in later and "Bob_1" in later
 
 
 def test_the_old_maintainers_page_and_a_get_of_the_decisions_lead_to_the_page(site: Portal) -> None:
-    for path in ("/join/admin", "/join/admin/", "/join/decide"):
+    for path, status in (("/join/admin", 301), ("/join/admin/", 301), ("/join", 301), ("/join/decide", 303)):
         response = site.get(path, maintainer())
-        assert (response.status, response.headers["location"]) == (303, "/join")
+        assert (response.status, response.headers["location"]) == (status, "/s/main/join")
     response = handle(site.decide, "GET", "/join/decide", maintainer(), b"")
-    assert (response.status, response.headers["location"]) == (303, "/join")
+    assert (response.status, response.headers["location"]) == (303, "/s/main/join")
 
 
 def test_an_unreadable_file_of_the_other_mode_is_a_503(site: Portal) -> None:
-    (site.root / "decisions" / "decisions.json").write_text("{not json")
-    assert site.get("/join", family()).status == 503
+    (site.folder("decisions") / "decisions.json").write_text("{not json")
+    assert site.get("/s/main/join", family()).status == 503
     assert ask(site, "Bob_1").status == 503
-    (site.root / "decisions" / "decisions.json").unlink()
-    (site.root / "decisions" / "decisions.json").symlink_to(site.root / "status" / "status.json")
-    assert site.get("/join", family()).status == 503
+    (site.folder("decisions") / "decisions.json").unlink()
+    (site.folder("decisions") / "decisions.json").symlink_to(site.folder("status") / "status.json")
+    assert site.get("/s/main/join", family()).status == 503
 
 
 @pytest.mark.parametrize(
@@ -325,26 +326,28 @@ def test_an_unreadable_file_of_the_other_mode_is_a_503(site: Portal) -> None:
 def test_a_decision_the_decide_mode_does_not_write_makes_the_page_unreadable(
     site: Portal, entry: dict[str, str]
 ) -> None:
-    (site.root / "decisions" / "decisions.json").write_text(json.dumps([entry]))
-    assert site.get("/join", family()).status == 503
+    (site.folder("decisions") / "decisions.json").write_text(json.dumps([entry]))
+    assert site.get("/s/main/join", family()).status == 503
 
 
 def test_a_full_list_takes_no_more(site: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(signup, "OWN_MAX", 10)
-    assert ask(site, "Bob_1").headers["location"] == "/join?m=full"
+    assert ask(site, "Bob_1").headers["location"] == "/s/main/join?m=full"
     assert not site.states()
 
 
 def test_a_broken_status_file_hides_the_accounts_only(site: Portal) -> None:
     for content in ("[]", "{", '{"accounts": []}', '{"accounts": {"bob_1": "<b>"}}'):
-        (site.root / "status" / "status.json").write_text(content)
-        assert routes_of(site.view).accounts() == {}
+        (site.folder("status") / "status.json").write_text(content)
+        routes = routes_of(site.view)
+        with site.view.test_request_context(headers=maintainer()):
+            assert routes.accounts(cast(portal.Here, routes.here("main"))) == {}
     ask(site, "Bob_1")
-    assert site.get("/join", maintainer()).status == 200
+    assert site.get("/s/main/join", maintainer()).status == 200
 
 
 def test_a_request_of_an_unknown_kind_is_refused(site: Portal) -> None:
-    assert ask(site, "Bob_1", kind="admin").headers["location"] == "/join?m=unknown"
+    assert ask(site, "Bob_1", kind="admin").headers["location"] == "/s/main/join?m=unknown"
     assert not site.states()
 
 
@@ -357,5 +360,5 @@ def test_a_request_of_an_unknown_kind_is_refused(site: Portal) -> None:
     ],
 )
 def test_entries_of_the_wrong_type_or_too_deep_make_the_page_unreadable(site: Portal, content: str) -> None:
-    (site.root / "decisions" / "decisions.json").write_text(content)
-    assert site.get("/join", family()).status == 503
+    (site.folder("decisions") / "decisions.json").write_text(content)
+    assert site.get("/s/main/join", family()).status == 503

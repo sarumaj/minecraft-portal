@@ -9,9 +9,9 @@ is signed in (Remote-Name, else the name) with the sign-out link."""
 
 from __future__ import annotations
 
+import json
 import pathlib
 import socket
-import urllib.parse
 from typing import cast
 
 import pytest
@@ -134,34 +134,30 @@ def test_the_open_paths_answer_without_a_usable_name(site: Portal) -> None:
         assert joined(site.view, "GET", path, "a,b")[0] == 200
 
 
+def sleeping(site: Portal) -> None:
+    """main asleep in the host's control status."""
+    entry: dict[str, object] = {"state": "sleeping", "players": [], "updated": "2026-12-14T10:00:00Z"}
+    (site.root / "control-status" / "status.json").write_text(json.dumps({"servers": {"main": {"server": entry}}}))
+
+
 def test_a_header_sent_twice_alike_starts_the_server(site: Portal) -> None:
-    (site.root / "control-status" / "status.json").write_text(
-        '{"servers": {"main": {"server": {"state": "sleeping", "players": [], "updated": "2026-12-14T10:00:00Z"}}}}'
-    )
-    body = urllib.parse.urlencode({"token": make_token(SECRET, "start", "dawid", NOW)}).encode()
-    headers = family("dawid, dawid") | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "none"}
-    response = handle(site.control, "POST", "/server/start", headers, body)
-    assert response.headers["location"] == "/server?m=start_asked"
+    sleeping(site)
+    token = make_token(SECRET, "start", "dawid", NOW)
+    response = site.post("/server/start", maintainer("dawid, dawid"), token=token)
+    assert response.headers["location"] == "/s/main/?m=start_asked"
     assert [r["by"] for r in control.list_requests(site.root / "control")] == ["dawid"]
 
 
-def test_the_owners_login_starts_the_server_with_the_user_domain(tmp_path: pathlib.Path, site: Portal) -> None:
+def test_the_owners_login_starts_the_server_with_the_user_domain(site: Portal) -> None:
     """Authelia's users are mail addresses (<name>@<domain>): with USER_DOMAIN the name is theirs."""
-    del tmp_path
-    (site.root / "control-status" / "status.json").write_text(
-        '{"servers": {"main": {"server": {"state": "sleeping", "players": [], "updated": "2026-12-14T10:00:00Z"}}}}'
-    )
-    login = {"remote-user": "dawid@example.org", "remote-groups": "family,admins,two_factor,maintainers"}
-    refused = site.post("/server/start", maintainer() | login, purpose="start")
-    assert refused.status == 403
-    writer = portal.create_app(make_config(site.root, "control", user_domain="example.org"))
-    view = portal.create_app(make_config(site.root, "view", user_domain="example.org"))
-    page = text(handle(view, "GET", "/server", maintainer() | login))
-    assert "Signed in as dawid" in page
+    sleeping(site)
+    login = maintainer("dawid@example.org") | {"remote-groups": "family,admins,two_factor,maintainers"}
     token = make_token(SECRET, "start", "dawid", NOW)
-    headers = maintainer() | login | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "none"}
-    response = handle(writer, "POST", "/server/start", headers, urllib.parse.urlencode({"token": token}).encode())
-    assert response.headers["location"] == "/server?m=start_asked"
+    assert site.post("/server/start", login, token=token).status == 403
+    site.control = portal.create_app(make_config(site.root, "control", user_domain="example.org"))
+    site.view = portal.create_app(make_config(site.root, "view", user_domain="example.org"))
+    assert "Signed in as dawid" in text(site.get("/s/main/", login))
+    assert site.post("/server/start", login, token=token).headers["location"] == "/s/main/?m=start_asked"
     assert [r["by"] for r in control.list_requests(site.root / "control")] == ["dawid"]
 
 
@@ -171,7 +167,7 @@ def test_the_header_shows_who_is_signed_in_and_the_footer_the_version(site: Port
     assert "Signed in as &lt;Anna &amp; Co&gt;" in page and "<Anna" not in page
     assert f"<span>minecraft-portal {__version__}</span>" in page
     assert 'class="sign-out"' not in page and '<html lang="en">' in page
-    plain = text(handle(site.view, "GET", "/join", family()))
+    plain = text(handle(site.view, "GET", "/s/main/join", family()))
     assert '<span class="avatar" aria-hidden="true">A</span><span class="name">anna</span>' in plain
 
 
@@ -179,14 +175,14 @@ def test_the_sign_out_link_is_shown_when_set(tmp_path: pathlib.Path, site: Porta
     del tmp_path
     url = "https://auth.example.org/logout?rd=https%3A%2F%2Fmc.example.org%2F&x=1"
     view = portal.create_app(make_config(site.root, "view", sign_out_url=url))
-    page = text(handle(view, "GET", "/server", family()))
+    page = text(handle(view, "GET", "/s/main/", family()))
     assert f'<a class="sign-out" href="{url.replace("&", "&amp;")}">Sign out</a>' in page
     nobody = text(handle(view, "GET", "/", {"host": "mc.example.org"}))
     assert "Sign out" in nobody and "Signed in as" not in nobody and 'class="avatar"' not in nobody
 
 
 def test_the_friend_note_is_shown_only_for_a_friend(site: Portal) -> None:
-    page = text(handle(site.view, "GET", "/join", family()))
+    page = text(handle(site.view, "GET", "/s/main/join", family()))
     assert '<input type="radio" name="kind" value="friend" id="kind-friend">' in page
     assert '<label class="friend-note">' in page and 'name="note"' in page
     style = handle(site.view, "GET", "/static/portal.css").body.decode()
@@ -198,3 +194,12 @@ def test_the_files_still_refuse_a_name_outside_the_allowlist() -> None:
     """Behind who(): signup's own check, for a caller that skipped it."""
     with pytest.raises(signup.Refused, match="user"):
         signup.valid_user("dawid@example.org")
+
+
+def test_the_servers_page_and_the_switcher_have_the_same_frame(site: Portal) -> None:
+    for target in ("/", "/s/creative/packs"):
+        shown = text(site.get(target, family() | {"remote-name": "Anna"}))
+        assert '<a class="skip" href="#main">Skip to content</a>' in shown and '<main id="main">' in shown
+        assert '<span class="name">Anna</span>' in shown and "<span>Signed in as Anna</span>" in shown
+    shown = text(site.get("/s/creative/packs", family()))
+    assert shown.index('<form class="switch"') < shown.index('<div class="user">') < shown.index("</header>")

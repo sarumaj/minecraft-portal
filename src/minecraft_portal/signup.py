@@ -116,10 +116,12 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
     max_friends: int,
     max_per_day: int,
     now: float,
+    instance: str,
 ) -> Json:
     """A new request appended to requests (states: every request with its state); Refused when
     a limit says no: one pending request of one's own, max_friends pending for friends,
-    max_per_day a day, and no name another request holds or the inventory lets in."""
+    max_per_day a day, and no name another request holds or the inventory lets in. It names the
+    server's instance (the requests are its folder's)."""
     user = valid_user(user)
     name = valid_name(name)
     if kind not in ("self", "friend"):
@@ -145,13 +147,21 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
         "requested_by": user,
         "requested_by_email": email if len(email) <= 254 and email.isprintable() else "",
         "created": stamp(now),
+        "instance": instance,
     }
     requests.append(request)
     return request
 
 
 def decide(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a decision's parts
-    decisions: list[Json], states: list[Json], request_id: str, name: str, action: str, user: str, now: float
+    decisions: list[Json],
+    states: list[Json],
+    request_id: str,
+    name: str,
+    action: str,
+    user: str,
+    now: float,
+    instance: str,
 ) -> Json:
     """A decision appended to decisions, with who made it and the name the maintainer saw;
     Refused when the request is unknown, has another name now, or its state does not allow the
@@ -169,7 +179,14 @@ def decide(  # pylint: disable=too-many-arguments,too-many-positional-arguments 
         s is not state and active(s) and str(s["name"]).casefold() == str(state["name"]).casefold() for s in states
     ):
         raise Refused("taken")
-    decision = {"id": request_id, "name": state["name"], "action": action, "by": user, "at": stamp(now)}
+    decision = {
+        "id": request_id,
+        "name": state["name"],
+        "action": action,
+        "by": user,
+        "at": stamp(now),
+        "instance": instance,
+    }
     decisions.append(decision)
     return decision
 
@@ -194,6 +211,7 @@ def read_list(path: Path) -> list[Json]:
 
 
 ID = re.compile(r"^[0-9a-f]{16}$")
+INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
@@ -214,6 +232,7 @@ def read_requests(path: Path) -> list[Json]:
             and matches(USER, entry.get("requested_by"))
             and matches(STAMP, entry.get("created"))
             and isinstance(entry.get("note", ""), str)
+            and matches(INSTANCE, entry.get("instance", "0" * 32))
         ):
             raise Unreadable(f"{path} has an entry that is no request")
     if len({entry["id"] for entry in entries}) != len(entries):
@@ -232,6 +251,7 @@ def read_decisions(path: Path) -> list[Json]:
             and entry["action"] in DECISIONS
             and matches(USER, entry.get("by"))
             and matches(STAMP, entry.get("at"))
+            and matches(INSTANCE, entry.get("instance", "0" * 32))
         ):
             raise Unreadable(f"{path} has an entry that is no decision")
     return entries
@@ -249,7 +269,11 @@ class Store:  # pylint: disable=too-few-public-methods  # a file and its lock
     @contextlib.contextmanager
     def changing(self) -> Generator[list[Json]]:
         """The entries to change; saved when the block ends without an error."""
-        handle = os.open(self.lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            handle = os.open(self.lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        except OSError as error:
+            # The server's folder is the host's to make: missing, the sign-ups wait for it.
+            raise Unreadable(f"{self.lock}: {error.strerror}") from error
         with os.fdopen(handle, "w", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             entries = self.reader(self.path)

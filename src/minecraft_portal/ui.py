@@ -14,6 +14,7 @@ from markupsafe import Markup, escape
 
 from .texts import TEXTS
 from .packs import Pack, safe_name
+from .servers import Server
 from .signup import DECISIONS, Json
 
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
@@ -53,14 +54,27 @@ def size(number: int) -> str:
     return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
 
 
-def download_href(name: str) -> str:
-    """A pack's download address."""
-    return "/packs/" + urllib.parse.quote(name, safe="")
+def download_href(server: Server, name: str) -> str:
+    """A server's pack's download address."""
+    return server.href("packs/" + urllib.parse.quote(name, safe=""))
 
 
-def backup_href(name: str) -> str:
-    """A world backup's download address."""
-    return "/backups/" + urllib.parse.quote(name, safe="")
+def backup_href(server: Server, name: str) -> str:
+    """A server's world backup's download address."""
+    return server.href("backups/" + urllib.parse.quote(name, safe=""))
+
+
+@dataclasses.dataclass(frozen=True)
+class ServerCard:
+    """A server as the servers page lists it: the host's entry, its state (the control
+    status's, "" when not known), the person's role on it and its owner ("" for none)."""
+
+    server: Server
+    state: str
+    role: str
+    owner: str
+    players: int = 0
+    max_players: int = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -87,8 +101,8 @@ class PackPage:
     hint: str
 
 
-def pack_page(  # pylint: disable=too-many-locals  # what the page shows
-    words: Words, packs: list[Pack], current: str | None, failed: str, maintainer: bool
+def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-positional-arguments  # what it shows
+    words: Words, server: Server, packs: list[Pack], current: str | None, failed: str, maintainer: bool
 ) -> PackPage:
     """The pack page for a person: the server's pack, every uploaded pack (the newest marked
     next, or failed when the server's copy of it did not start: failed is minecraft-pack's
@@ -111,7 +125,7 @@ def pack_page(  # pylint: disable=too-many-locals  # what the page shows
         elif pack is newest and upcoming:
             badge, badge_text = ("denied", "badge_failed") if is_failed else ("pending", "badge_next")
         deletable = maintainer and current is not None and pack.name.casefold() != key
-        rows.append(PackRow(pack.name, download_href(pack.name), meta(pack), badge, badge_text, deletable))
+        rows.append(PackRow(pack.name, download_href(server, pack.name), meta(pack), badge, badge_text, deletable))
     top: PackRow | None = None
     if current is None:
         top_key = "unknown_current"
@@ -119,7 +133,7 @@ def pack_page(  # pylint: disable=too-many-locals  # what the page shows
         top_key = "no_current"
     elif key in by_name:
         pack = by_name[key]
-        top, top_key = PackRow(pack.name, download_href(pack.name), meta(pack)), ""
+        top, top_key = PackRow(pack.name, download_href(server, pack.name), meta(pack)), ""
     else:
         # A pack the server runs that is no longer listed: its name alone.
         top, top_key = PackRow(current, "", Markup()), ""

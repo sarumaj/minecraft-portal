@@ -6,8 +6,8 @@
 {% set current = "nav_backups" %}
 {% block cards %}
 <section class="card"><h1>{{ t("backups_title") }}</h1><p>{{ t("backups_intro") }}</p>
-<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="server" value="main">
-<button>{{ t("backup_now") }}</button></form>
+{% if token %}<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<button>{{ t("backup_now") }}</button></form>{% endif %}
 </section>
 <section class="card"><h2>{{ t("backups_heading") }}</h2>
 {% if backups %}<ul class="items">
@@ -16,9 +16,9 @@
 <small>{{ t("backup_reason_" + item.reason) }}, {{ size(item.size) }}</small>
 <small>{{ item.name }}</small></span>
 <span class="actions"><a class="button quiet" href="{{ href(item.name) }}" download>{{ t("download") }}</a>
-<details><summary>{{ t("backup_restore") }}</summary><form method="post" action="/backups/restore">
-<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="server" value="main"><input type="hidden" name="backup" value="{{ item.name }}">
-<button class="danger">{{ t("backup_restore_confirm") }}</button></form></details></span></li>
+{% if token %}<details><summary>{{ t("backup_restore") }}</summary><form method="post" action="/backups/restore">
+<input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="backup" value="{{ item.name }}">
+<button class="danger">{{ t("backup_restore_confirm") }}</button></form></details>{% endif %}</span></li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("no_backups") }}</p>

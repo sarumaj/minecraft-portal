@@ -368,4 +368,52 @@ TEXTS: dict[str, str] = {
     "m_player_name": "That is no Minecraft name: 3 to 16 letters, digits or _.",
     "m_server_unknown": "There is no such server.",
     "m_backup_missing": "There is no such backup.",
+    # Several servers (the host's servers-status): the servers page, the header, the roles.
+    "nav_servers": "Servers",
+    "servers_title": "Minecraft servers",
+    "servers_intro": (
+        "Every server of the family, with its address for the Minecraft client. Open one to see who plays,"
+        " start it, sign up for it or download its modpack."
+    ),
+    "no_servers": "There is no server yet.",
+    "server_open": "Open",
+    "server_owner": "Owner: {owner}",
+    "server_no_owner": "No owner: any maintainer",
+    "server_managers": "Managers: {managers}",
+    "role_owner": "you own it",
+    "role_maintainer": "you are a maintainer",
+    "role_manager": "you manage it",
+    "role_player": "you play",
+    "switch_label": "Server",
+    "switch_button": "Go",
+    "registry_state_creating": "being made",
+    "registry_state_deleting": "being deleted",
+    "registry_state_failed": "failed",
+    "server_registry_creating": "This server is being made; its pages work once it is ready.",
+    "server_registry_deleting": "This server is being deleted: nothing can be changed on it any more.",
+    "server_registry_failed": (
+        "Something went wrong with this server; a maintainer has been told. Nothing can be changed for now."
+    ),
+    "read_only_notice": (
+        "The portal is read-only for now (maintenance, or the servers' state is not current): you can look"
+        " and download, changes wait."
+    ),
+    "server_other_running": "{title} runs now; one server runs at a time.",
+    "server_start_whitelist": "Only the players on this server's whitelist start it: sign up on its Join page first.",
+    "update_pending": "The portal waits for an update that matches the servers' new state; try again in a few minutes.",
+    "managers_only": "This page is for the server's managers and the maintainers only.",
+    "backup_reason_final": "the last before a deletion",
+    "m_read_only": "The portal is read-only for now: nothing was changed.",
+    "m_stale_instance": (
+        "This server was deleted and made again since the page was shown: nothing was changed. Look again."
+    ),
+    "m_server_unavailable": "Nothing can be changed on this server now (it is being made or deleted).",
+    "m_start_whitelist": "Only the players on this server's whitelist start it: sign up first.",
+    "m_backup_final": "Only the maintainers restore the last backup before a deletion.",
+    "ctl_other_running": "Another server runs; one runs at a time.",
+    "ctl_replace_refused": "The other server could not be stopped for this one.",
+    "ctl_waiting_slot": "Waiting until no other server runs.",
+    "ctl_not_routed": "The server started but cannot be reached yet; tell a maintainer.",
+    "ctl_stale_instance": "The request was for a server deleted since.",
+    "ctl_not_allowed": "The person who asked may not do this on this server.",
 }

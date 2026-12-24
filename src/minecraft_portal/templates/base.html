@@ -1,15 +1,18 @@
-{#- Every page (agent-notes' app chrome): the skip link, the top bar with the brand (the icon and the site's name), the pages (the import
-    and the backups pages for a maintainer, show_import; the current one marked) and who is
-    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first letter) with the
-    sign-out link (sign_out_url, when set); a form's answer (message, a key of ui.MESSAGES) above
-    the page's own cards; the footer with the version and who is signed in. -#}
+{#- Every page (agent-notes' app chrome): the skip link; the top bar with the brand (the icon and
+    the site's name), the pages (on a server's pages, here: app.Here, that server's pages: the
+    import page for a maintainer, the backups page for its managers and the maintainers; the
+    current one marked), the server switcher (a GET form, with more than one server) and who is
+    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first
+    letter) with the sign-out link (sign_out_url, when set); the server's title, address and the
+    person's role; the read-only notice (read_only); a form's answer (message, a key of
+    ui.MESSAGES) above the page's own cards; the footer with the version and who is signed in. -#}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>{{ title }} · {{ site }}</title>
+<title>{{ title }} · {{ here.server.title if here else site }}</title>
 <link rel="icon" href="/icon">
 <link rel="stylesheet" href="/static/portal.css">
 </head>
@@ -18,12 +21,21 @@
 <header class="topbar">
 <a class="brand" href="/"><img src="/icon" alt="" width="32" height="32"><span>{{ site }}</span></a>
 <nav class="nav" aria-label="{{ site }}">
-{%- set links = (("nav_pack", "/"), ("nav_server", "/server"), ("nav_join", "/join"))
-    + ((("nav_import", "/import"), ("nav_backups", "/backups")) if show_import else ()) -%}
+{%- set links = [("nav_servers", "/")] -%}
+{%- if here -%}
+{%- set links = links + [("nav_server", here.server.href()), ("nav_pack", here.server.href("packs")), ("nav_join", here.server.href("join"))] -%}
+{%- if here.role.maintainer %}{% set links = links + [("nav_import", here.server.href("import"))] %}{% endif -%}
+{%- if here.role.manages %}{% set links = links + [("nav_backups", here.server.href("backups"))] %}{% endif -%}
+{%- endif -%}
 {%- for key, href in links -%}
 <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ t(key) }}</a>
 {%- endfor -%}
 </nav>
+{% if here and here.all.servers | length > 1 %}
+<form class="switch" method="get" action="/s"><label>{{ t("switch_label") }} <select name="id">
+{% for item in here.all.servers %}<option value="{{ item.id }}"{% if item.id == here.server.id %} selected{% endif %}>{{ item.title }}</option>{% endfor %}
+</select></label><button class="quiet">{{ t("switch_button") }}</button></form>
+{% endif %}
 {% if person_name or sign_out_url %}
 <div class="user">
 {%- if person_name %}<span class="chip" title="{{ person_user }}"><span class="avatar" aria-hidden="true">{{ initial }}</span><span class="name">{{ person_name }}</span></span>{% endif -%}
@@ -32,6 +44,11 @@
 {% endif %}
 </header>
 <main id="main">
+{% if here %}<p class="where"><strong>{{ here.server.title }}</strong>{% if here.server.address %} · <code>{{ here.server.address }}</code>{% endif %}
+{% if here.role.name %} · {{ t("role_" + here.role.name) }}{% endif %}</p>
+{% if here.server.state != "active" %}<section class="card msg"><p>{{ t("server_registry_" + here.server.state) }}</p></section>{% endif %}
+{% endif %}
+{% if read_only %}<section class="card msg"><p>{{ t("read_only_notice") }}</p></section>{% endif %}
 {% if message %}<section class="card msg"><p role="status">{{ t("m_" + message) }}</p></section>{% endif %}
 {% block cards %}{% endblock %}
 </main>

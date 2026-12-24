@@ -1,0 +1,23 @@
+{#- The servers (ui.ServerCard): each with its title, address, state (the host's: being made,
+    being deleted, failed; else the game server's), owner, the person's role on it, and its page.
+    state_class: a game server state's badge class. -#}
+{% extends "base.html" %}
+{% set title = t("servers_title") %}
+{% set current = "nav_servers" %}
+{% block cards %}
+<section class="card"><h1>{{ t("servers_title") }}</h1><p>{{ t("servers_intro") }}</p>
+{% if cards %}<ul class="items">
+{% for card in cards %}
+<li><span class="what"><a href="{{ card.server.href() }}">{{ card.server.title }}</a>
+{%- if card.server.address %}<small><code>{{ card.server.address }}</code></small>{% endif %}
+<small>{{ t("server_owner", owner=card.owner) if card.owner else t("server_no_owner") }}{% if card.role %} · {{ t("role_" + card.role) }}{% endif %}</small>
+{%- if card.state == "online" %}<small>{{ t("server_players", online=card.players, most=card.max_players or "?") }}</small>{% endif %}</span>
+{%- if card.server.state != "active" %}<span class="badge pending">{{ t("registry_state_" + card.server.state) }}</span>
+{%- else %}<span class="badge {{ state_class(card.state) }}">{{ t("server_state_" + (card.state or "unknown")) }}</span>{% endif %}
+<span class="actions"><a class="button quiet" href="{{ card.server.href() }}">{{ t("server_open") }}</a></span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("no_servers") }}</p>
+{% endif %}
+</section>
+{% endblock %}

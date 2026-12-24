@@ -25,19 +25,22 @@ def fixture_secret(tmp_path: pathlib.Path) -> str:
 def test_the_defaults(secret: str) -> None:
     config = Config.from_env({"SECRET_FILE": secret})
     assert config.mode == "view" and config.secret == b"s" * 40
-    assert config.requests_file == pathlib.Path("/data/requests/requests.json")
-    assert config.decisions_file == pathlib.Path("/data/decisions/decisions.json")
+    assert config.requests_dir == pathlib.Path("/data/requests")
+    assert config.decisions_dir == pathlib.Path("/data/decisions")
+    assert config.signup_status_dir == pathlib.Path("/data/status")
     assert config.packs_dir == pathlib.Path("/data/packs") and config.applied_dir is None
     assert (config.family_group, config.maintainer_group) == ("family", "maintainers")
     assert (config.max_friends, config.max_per_day, config.max_upload) == (3, 5, 256 * MB)
     assert config.port == 8080 and config.reserved == frozenset()
     assert config.imports_dir == pathlib.Path("/data/imports")
-    assert config.import_status_file == pathlib.Path("/data/import-status/status.json")
+    assert config.import_status_dir == pathlib.Path("/data/import-status")
     assert (config.max_import, config.import_seconds) == (4096 * MB, 7200)
     assert config.control_dir == pathlib.Path("/data/control")
     assert config.control_status_file == pathlib.Path("/data/control-status/status.json")
     assert (config.backups_dir, config.starts_per_hour) == (pathlib.Path("/data/backups"), 3)
-    assert config.servers == ("main",)
+    assert config.servers == ("main",) and not config.read_only
+    assert config.servers_status_file == pathlib.Path("/data/servers-status/status.json")
+    assert config.people_file == pathlib.Path("/data/people/people.json")
     assert (config.sign_out_url, config.user_domain) == ("", "")
 
 
@@ -59,7 +62,13 @@ def test_every_setting(secret: str) -> None:
             "PORT": "9000",
             "TITLE": "Our server",
             "IMPORTS_DIR": "/srv/imports",
-            "IMPORT_STATUS_FILE": "/srv/status.json",
+            "IMPORT_STATUS_DIR": "/srv/import-status",
+            "REQUESTS_DIR": "/srv/requests",
+            "DECISIONS_DIR": "/srv/decisions",
+            "SIGNUP_STATUS_DIR": "/srv/signup-status",
+            "SERVERS_STATUS_FILE": "/srv/servers.json",
+            "PEOPLE_FILE": "/srv/people.json",
+            "READ_ONLY": "1",
             "MAX_IMPORT_MB": "100",
             "IMPORT_SECONDS": "600",
             "CONTROL_DIR": "/srv/control",
@@ -80,7 +89,14 @@ def test_every_setting(secret: str) -> None:
     assert config.sign_out_url == "https://auth.example.org/logout?rd=https%3A%2F%2Fmc.example.org%2F"
     assert config.user_domain == "example.org"
     assert config.imports_dir == pathlib.Path("/srv/imports")
-    assert config.import_status_file == pathlib.Path("/srv/status.json")
+    assert config.import_status_dir == pathlib.Path("/srv/import-status")
+    assert (config.requests_dir, config.decisions_dir, config.signup_status_dir) == (
+        pathlib.Path("/srv/requests"),
+        pathlib.Path("/srv/decisions"),
+        pathlib.Path("/srv/signup-status"),
+    )
+    assert config.servers_status_file == pathlib.Path("/srv/servers.json") and config.read_only
+    assert config.people_file == pathlib.Path("/srv/people.json")
     assert (config.max_import, config.import_seconds) == (100 * MB, 600)
     assert config.mode == "packs" and config.applied_dir == pathlib.Path("/data/applied")
     assert config.reserved == {"Steve", "Alex", "069a79f4-44e9-4726-a5be-fca90e38aaf5"}
@@ -103,6 +119,12 @@ def test_every_setting(secret: str) -> None:
         {"STARTS_PER_HOUR": "0"},
         {"SERVERS": "Main"},
         {"SERVERS": ","},
+        {"READ_ONLY": "yes"},
+        # The single server's files of before: a folder per server now.
+        {"REQUESTS_FILE": "/data/requests/requests.json"},
+        {"DECISIONS_FILE": "/data/decisions/decisions.json"},
+        {"STATUS_FILE": "/data/status/status.json"},
+        {"IMPORT_STATUS_FILE": "/data/import-status/status.json"},
         {"SIGN_OUT_URL": "http://auth.example.org/logout"},
         {"SIGN_OUT_URL": "javascript:alert(1)"},
         {"SIGN_OUT_URL": "https://"},
