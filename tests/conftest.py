@@ -1,5 +1,5 @@
 """Shared fixtures: the three modes on one set of folders, as the containers mount them, and
-requests made without a socket (App.handle)."""
+requests made through Flask's test client at a fixed time."""
 
 # The test names say what each test checks.
 # pylint: disable=missing-function-docstring
@@ -15,6 +15,8 @@ import zipfile
 from typing import Any, cast
 
 import pytest
+from flask import Flask
+from werkzeug.datastructures import Headers
 
 from minecraft_portal import app as portal
 from minecraft_portal.config import Config
@@ -25,20 +27,32 @@ SECRET = b"0123456789abcdef0123456789abcdef-test"
 HOST = "mc.example.org"
 
 
-class BytesBody:
-    """A body from bytes, read in pieces as from a socket."""
+@dataclasses.dataclass
+class Reply:
+    """An answer as the tests read it: status, headers (any case), the whole body."""
 
-    def __init__(self, data: bytes, piece: int = 7000) -> None:
-        self.data = io.BytesIO(data)
-        self.declared = len(data)
-        self.piece = piece
+    status: int
+    headers: Headers
+    body: bytes
 
-    @property
-    def length(self) -> int:
-        return self.declared
 
-    def read(self, size: int) -> bytes:
-        return self.data.read(min(size, self.piece))
+def handle(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a request's parts
+    app: Flask,
+    method: str,
+    target: str,
+    headers: dict[str, str] | None = None,
+    body: bytes = b"",
+    now: float = NOW,
+    length: int | None = None,
+) -> Reply:
+    """A request through Flask's test client at the time now; length: a Content-Length other
+    than the body's (a body cut short)."""
+    cast(portal.Portal, app.extensions["portal"]).clock = lambda: now
+    overrides = {} if length is None else {"CONTENT_LENGTH": str(length)}
+    response = app.test_client().open(
+        target, method=method, headers=dict(headers or {}), data=body, environ_overrides=overrides
+    )
+    return Reply(response.status_code, response.headers, response.get_data())
 
 
 @dataclasses.dataclass
@@ -46,15 +60,15 @@ class Portal:
     """The three modes on the same folders."""
 
     root: pathlib.Path
-    view: portal.App
-    decide: portal.App
-    packs: portal.App
+    view: Flask
+    decide: Flask
+    packs: Flask
 
     @property
     def packs_dir(self) -> pathlib.Path:
         return self.root / "packs"
 
-    def by_path(self, method: str, path: str) -> portal.App:
+    def by_path(self, method: str, path: str) -> Flask:
         """The mode the proxy sends a request to."""
         if method == "POST" and path == "/join/decide":
             return self.decide
@@ -62,9 +76,8 @@ class Portal:
             return self.packs
         return self.view
 
-    def get(self, target: str, headers: dict[str, str] | None = None, now: float = NOW) -> portal.Response:
-        request = portal.Request("GET", target, dict(headers or {}), BytesBody(b""))
-        return self.by_path("GET", target.split("?")[0]).handle(request, now)
+    def get(self, target: str, headers: dict[str, str] | None = None, now: float = NOW) -> Reply:
+        return handle(self.by_path("GET", target.split("?")[0]), "GET", target, headers, now=now)
 
     def post(
         self,
@@ -73,26 +86,30 @@ class Portal:
         now: float = NOW,
         purpose: str | None = None,
         **form: str,
-    ) -> portal.Response:
+    ) -> Reply:
         """A form's POST with the person's token for the path's form (unless form has one)."""
         purpose = purpose or {"/join": "request", "/join/decide": "decide"}.get(path, "packs")
         form.setdefault("token", make_token(SECRET, purpose, headers.get("remote-user", ""), now))
         body = urllib.parse.urlencode(form).encode()
         all_headers = {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"} | headers
-        request = portal.Request("POST", path, all_headers, BytesBody(body))
-        return self.by_path("POST", path).handle(request, now)
+        return handle(self.by_path("POST", path), "POST", path, all_headers, body, now)
 
     def upload(
         self, headers: dict[str, str], filename: str, content: bytes, now: float = NOW, token: str | None = None
-    ) -> portal.Response:
+    ) -> Reply:
         """An upload as a browser sends it: the token first, then the file."""
         token = token if token is not None else make_token(SECRET, "packs", headers.get("remote-user", ""), now)
         body, kind = multipart([("token", None, token.encode())], [("file", filename, content)])
         all_headers = {"content-type": kind, "sec-fetch-site": "same-origin"} | headers
-        return self.packs.handle(portal.Request("POST", "/packs/upload", all_headers, BytesBody(body)), now)
+        return handle(self.packs, "POST", "/packs/upload", all_headers, body, now)
 
     def states(self) -> list[dict[str, Any]]:
-        return self.view.states()
+        return routes_of(self.view).states()
+
+
+def routes_of(app: Flask) -> portal.Portal:
+    """A mode's routes and configuration."""
+    return cast(portal.Portal, app.extensions["portal"])
 
 
 def multipart(
@@ -170,11 +187,11 @@ def fixture_site(tmp_path: pathlib.Path) -> Portal:
     (tmp_path / "status" / "status.json").write_text(json.dumps({"accounts": {"alex_1": "0" * 32}}))
     return Portal(
         tmp_path,
-        portal.App(make_config(tmp_path, "view")),
-        portal.App(make_config(tmp_path, "decide")),
-        portal.App(make_config(tmp_path, "packs")),
+        portal.create_app(make_config(tmp_path, "view")),
+        portal.create_app(make_config(tmp_path, "decide")),
+        portal.create_app(make_config(tmp_path, "packs")),
     )
 
 
-def text(response: portal.Response) -> str:
+def text(response: Reply) -> str:
     return response.body.decode()

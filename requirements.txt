@@ -1,0 +1,12 @@
+# What the portal runs on, every package pinned (the direct ones and Flask's; gunicorn needs
+# none); the image installs exactly these (Dockerfile), Renovate proposes updates. Flask: the routes, the requests, the
+# templates (Jinja2, escaped by MarkupSafe); gunicorn: the HTTP server (server.py).
+flask==3.1.3
+gunicorn==27.0.1
+# Flask's own dependencies.
+blinker==1.9.0
+click==8.5.1
+itsdangerous==2.2.0
+jinja2==3.1.6
+markupsafe==3.0.4
+werkzeug==3.1.9

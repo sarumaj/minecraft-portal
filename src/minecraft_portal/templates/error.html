@@ -1,0 +1,6 @@
+{#- A short page saying what went wrong (key: a fixed text). -#}
+{% extends "base.html" %}
+{% set title = t(key) %}
+{% block cards %}
+<section class="card"><p>{{ t(key) }}</p><p><a href="/">{{ t("back") }}</a></p></section>
+{% endblock %}

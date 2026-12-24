@@ -14,7 +14,7 @@ import os
 import pathlib
 
 import pytest
-from conftest import NOW, BytesBody, Portal, family, maintainer, modpack, multipart, stranger, text
+from conftest import NOW, Portal, handle, routes_of, family, maintainer, modpack, multipart, stranger, text
 
 from minecraft_portal import app as portal
 from minecraft_portal import packs
@@ -115,9 +115,8 @@ def test_a_download_is_the_file_as_an_attachment(site: Portal) -> None:
     content = modpack()
     put(site, "Family 1.0.mrpack", content)
     response = site.get("/packs/Family%201.0.mrpack", family())
-    assert response.status == 200 and response.file is not None
-    assert response.length == len(content) and response.file.read() == content
-    response.file.close()
+    assert response.status == 200 and response.body == content
+    assert response.headers["content-length"] == str(len(content))
     disposition = response.headers["content-disposition"]
     assert disposition.startswith('attachment; filename="Family 1.0.mrpack"')
     assert "filename*=UTF-8''Family%201.0.mrpack" in disposition
@@ -135,8 +134,7 @@ def test_a_download_of_anything_but_a_listed_pack_is_not_found(site: Portal, tar
 def test_a_legacy_name_with_odd_characters_downloads_with_a_safe_fallback(site: Portal) -> None:
     put(site, 'Fäm"ily.mrpack')
     response = site.get("/packs/F%C3%A4m%22ily.mrpack", family())
-    assert response.status == 200 and response.file is not None
-    response.file.close()
+    assert response.status == 200
     assert 'filename="F_m_ily.mrpack"' in response.headers["content-disposition"]
 
 
@@ -144,11 +142,12 @@ def test_a_legacy_name_with_odd_characters_downloads_with_a_safe_fallback(site: 
 
 
 def test_a_maintainer_uploads_a_modpack(site: Portal) -> None:
-    response = site.upload(maintainer(), "Family 1.2.mrpack", modpack())
+    content = modpack()
+    response = site.upload(maintainer(), "Family 1.2.mrpack", content)
     assert (response.status, response.headers["location"]) == (303, "/?m=uploaded")
     assert names(site) == ["Family 1.2.mrpack"]
     path = site.packs_dir / "Family 1.2.mrpack"
-    assert path.read_bytes() == modpack()
+    assert path.read_bytes() == content
     assert os.stat(path).st_mode & 0o777 == 0o640
 
 
@@ -209,8 +208,8 @@ def test_an_upload_never_replaces_a_file_also_not_one_differing_in_case(site: Po
 
 
 def test_an_upload_larger_than_the_cap_is_refused(site: Portal) -> None:
-    small = dataclasses.replace(site.packs.config, max_upload=1000)
-    app = portal.App(small)
+    small = dataclasses.replace(routes_of(site.packs).config, max_upload=1000)
+    app = portal.create_app(small)
     big = modpack(extra={"overrides/big.bin": os.urandom(5000)})
     body, kind = multipart([("token", None, make_token(small.secret, "packs", "dawid", NOW).encode())])
     body, kind = multipart(
@@ -218,21 +217,19 @@ def test_an_upload_larger_than_the_cap_is_refused(site: Portal) -> None:
     )
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     # Within the cap plus the form's overhead: read and refused as it arrives.
-    response = app.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    response = handle(app, "POST", "/packs/upload", headers, body)
     assert response.headers["location"] == "/?m=large"
     assert names(site) == []
-    # Far beyond: refused before a byte is read.
-    huge = BytesBody(b"x" * 70_000)
-    response = app.handle(portal.Request("POST", "/packs/upload", headers, huge), NOW)
-    assert response.status == 413 and response.close
-    assert huge.data.tell() == 0
+    # Far beyond: refused before a byte is read (none is sent: a read would fail as cut short).
+    response = handle(app, "POST", "/packs/upload", headers, b"", length=70_000)
+    assert response.status == 413
 
 
 def test_an_upload_without_room_on_the_disk_is_refused(site: Portal) -> None:
-    app = portal.App(dataclasses.replace(site.packs.config, min_free=10**18))
+    app = portal.create_app(dataclasses.replace(routes_of(site.packs).config, min_free=10**18))
     body, kind = multipart([("token", None, b"x")], [("file", "a.mrpack", modpack())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
-    response = app.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    response = handle(app, "POST", "/packs/upload", headers, body)
     assert response.headers["location"] == "/?m=space"
 
 
@@ -244,7 +241,7 @@ def test_an_upload_needs_the_token_before_the_file(site: Portal) -> None:
     body, kind = multipart([], [("file", "a.mrpack", modpack())])
     body = body.replace(b"--\r\n", b"\r\n") + b'Content-Disposition: form-data; name="token"\r\n\r\nx\r\n'
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
-    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    response = handle(site.packs, "POST", "/packs/upload", headers, body)
     assert response.headers["location"] == "/?m=token"
     assert names(site) == []
 
@@ -254,7 +251,7 @@ def test_an_upload_without_a_file_is_refused(site: Portal) -> None:
     token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "dawid", NOW)
     body, kind = multipart([("token", None, token.encode())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
-    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    response = handle(site.packs, "POST", "/packs/upload", headers, body)
     assert response.headers["location"] == "/?m=nofile"
 
 
@@ -272,9 +269,7 @@ def test_an_upload_or_a_deletion_from_another_site_is_refused(site: Portal) -> N
     current(site, None)
     cross = maintainer() | {"sec-fetch-site": "cross-site"}
     body, kind = multipart([("token", None, b"x")], [("file", "b.mrpack", modpack())])
-    response = site.packs.handle(
-        portal.Request("POST", "/packs/upload", cross | {"content-type": kind}, BytesBody(body)), NOW
-    )
+    response = handle(site.packs, "POST", "/packs/upload", cross | {"content-type": kind}, body)
     assert response.status == 403
     assert site.post("/packs/delete", cross, name="a.mrpack").status == 403
     assert names(site) == ["CURRENT.txt", "a.mrpack"]
@@ -286,7 +281,7 @@ def test_an_upload_or_a_deletion_from_another_site_is_refused(site: Portal) -> N
 )
 def test_an_upload_that_is_no_form_with_a_file_is_refused(site: Portal, kind: str) -> None:
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
-    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(b"x")), NOW)
+    response = handle(site.packs, "POST", "/packs/upload", headers, b"x")
     assert response.status == 415
 
 
@@ -294,9 +289,8 @@ def test_a_broken_body_leaves_nothing(site: Portal) -> None:
     token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "dawid", NOW)
     body, kind = multipart([("token", None, token.encode())], [("file", "a.mrpack", modpack())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
-    cut = BytesBody(body[: len(body) // 2])
-    cut.declared = len(body)  # a body that ends early
-    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, cut), NOW)
+    # A body that ends early.
+    response = handle(site.packs, "POST", "/packs/upload", headers, body[: len(body) // 2], length=len(body))
     assert response.status == 400
     assert names(site) == []
 
@@ -409,7 +403,7 @@ def test_a_missing_packs_folder_is_a_503(site: Portal) -> None:
 
 
 def test_one_upload_at_a_time(site: Portal) -> None:
-    with site.packs.uploading:
+    with routes_of(site.packs).uploading:
         assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=busy"
     assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=uploaded"
 
@@ -451,3 +445,10 @@ def test_a_placed_upload_is_reported_placed_even_if_tidying_fails(
     monkeypatch.setattr(packs.os, "unlink", unlink)
     assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=uploaded"
     assert (site.packs_dir / "a.mrpack").exists()
+
+
+def test_a_server_pack_no_longer_listed_is_shown_by_its_name_alone(site: Portal) -> None:
+    put(site, "b.mrpack")
+    current(site, "Gone.mrpack")
+    page = text(site.get("/", family()))
+    assert '<p class="pack">Gone.mrpack</p>' in page and "/packs/Gone.mrpack" not in page

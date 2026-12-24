@@ -1,6 +1,6 @@
-# The portal itself needs Python's standard library alone (3.14); these are the tools for its
-# tests, type checks and formatting (pinned, installed with `pip install --group dev`, pip >=
-# 25.1; Renovate proposes updates).
+# The portal runs on Flask and gunicorn (requirements.txt pins them and theirs, as the image
+# installs them); the dev group holds the tools for its tests, type checks and formatting (pinned,
+# `pip install -r requirements.txt --group dev`, pip >= 25.1; Renovate proposes updates).
 
 [project]
 name = "minecraft-portal"
@@ -10,7 +10,8 @@ description = "The web portal of a family's Minecraft server: the modpack page a
 requires-python = ">=3.14"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = []
+# Pinned in requirements.txt.
+dependencies = ["flask", "gunicorn"]
 
 [dependency-groups]
 dev = [

@@ -1,0 +1,27 @@
+{#- Every page: the header with the icon, the site's name and the two pages; a form's answer
+    (message, a key of ui.MESSAGES) above the page's own cards. -#}
+<!doctype html>
+<html lang="{{ t.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{ title }} · {{ site }}</title>
+<link rel="icon" href="/icon">
+<link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+<header>
+<img src="/icon" alt="" width="32" height="32"><span class="title">{{ site }}</span>
+<nav aria-label="{{ site }}">
+{%- for key, href in (("nav_pack", "/"), ("nav_join", "/join")) -%}
+<a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ t(key) }}</a>
+{%- endfor -%}
+</nav>
+</header>
+<main>
+{% if message %}<section class="card msg"><p role="status">{{ t("m_" + message) }}</p></section>{% endif %}
+{% block cards %}{% endblock %}
+</main>
+</body>
+</html>
