@@ -8,6 +8,12 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-24
+
+### Fixed
+
+- **ci:** run the tests as the test user with setpriv, not su
+
 ## 0.1.0 - 2026-12-24
 
 The first release: the web portal of the family's Minecraft server, in place of the HomeLab
