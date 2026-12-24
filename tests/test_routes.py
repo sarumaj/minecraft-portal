@@ -1,6 +1,6 @@
 """Every route of every mode: what each answers, what it leaves to the others (404), the
 redirects of the old addresses, the health check, the icon, the security headers on every answer
-and the languages."""
+and the texts."""
 
 # The test names say what each test checks.
 # pylint: disable=missing-function-docstring
@@ -11,7 +11,7 @@ import pytest
 from conftest import Portal, family, handle, maintainer, text
 
 from minecraft_portal import app as portal
-from minecraft_portal import branding, i18n, imports, ui
+from minecraft_portal import branding, imports, texts, ui
 
 
 @pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports"])
@@ -135,35 +135,16 @@ def test_a_link_or_a_huge_icon_falls_back(site: Portal) -> None:
     assert handle(site.view, "GET", "/icon").body == branding.FALLBACK
 
 
-@pytest.mark.parametrize(
-    ("header", "lang"),
-    [
-        ("", "en"),
-        ("de-DE,de;q=0.9,en;q=0.8", "de"),
-        ("pl", "pl"),
-        ("fr-FR,fr;q=0.9,pl;q=0.5,de;q=0.4", "pl"),
-        ("en;q=0.1,de;q=0.2", "de"),
-        ("fr", "en"),
-        ("de;q=x", "en"),
-        ("*", "en"),
-    ],
-)
-def test_the_language_is_the_browsers_choice(header: str, lang: str) -> None:
-    assert i18n.choose(header) == lang
-
-
-@pytest.mark.parametrize(("lang", "word"), [("en", "Download"), ("de", "Herunterladen"), ("pl", "Pobierz")])
-def test_the_pages_speak_english_german_and_polish(site: Portal, lang: str, word: str) -> None:
+@pytest.mark.parametrize("header", ["", "de-DE,de;q=0.9", "pl"])
+def test_the_pages_speak_english_whatever_the_browser_asks(site: Portal, header: str) -> None:
     (site.packs_dir / "a.mrpack").write_bytes(b"x")
-    page = text(handle(site.view, "GET", "/s/main/packs", family() | {"accept-language": lang}))
-    assert f'<html lang="{lang}">' in page and word in page
+    page = text(handle(site.view, "GET", "/s/main/packs", family() | {"accept-language": header}))
+    assert '<html lang="en">' in page and "Download" in page
+    assert "vary" not in handle(site.view, "GET", "/s/main/packs", family()).headers
 
 
-def test_every_text_has_all_three_languages_and_the_same_fields() -> None:
-    for key, texts in i18n.TEXTS.items():
-        assert len(texts) == 3 and all(texts), key
-        fields = [sorted(part.split("}")[0] for part in t.split("{")[1:]) for t in texts]
-        assert fields[0] == fields[1] == fields[2], key
+def test_every_text_is_a_plain_string() -> None:
+    assert all(isinstance(value, str) and value for value in texts.TEXTS.values())
 
 
 def test_every_refusal_has_a_message() -> None:
@@ -194,10 +175,9 @@ def test_the_time_and_size_as_the_pages_show_them() -> None:
     assert ui.when("2026-12-24T10:05:59Z") == "2026-12-24 10:05 UTC"
     assert ui.when("garbage") == "garbage"
     assert ui.when(0.0) == "1970-01-01 00:00 UTC"
-    assert ui.size(999, "en") == "999 B"
-    assert ui.size(1_500_000, "en") == "1.5 MB"
-    assert ui.size(1_500_000, "de") == "1,5 MB"
-    assert ui.size(3_000_000_000_000, "en") == "3000.0 GB"
+    assert ui.size(999) == "999 B"
+    assert ui.size(1_500_000) == "1.5 MB"
+    assert ui.size(3_000_000_000_000) == "3000.0 GB"
 
 
 @pytest.mark.parametrize("target", ["/join/admin", "/files/x", "/download"])
@@ -217,14 +197,14 @@ def test_doubled_slashes_are_not_merged_into_a_redirect(site: Portal, target: st
 
 def test_every_host_message_and_note_and_import_state_has_a_text() -> None:
     for key in imports.MESSAGES:
-        assert "is_" + key in i18n.TEXTS, key
+        assert "is_" + key in texts.TEXTS, key
     for key in imports.NOTES:
-        assert "in_" + key in i18n.TEXTS, key
+        assert "in_" + key in texts.TEXTS, key
     for key in imports.STATES:
-        assert "import_state_" + key in i18n.TEXTS, key
+        assert "import_state_" + key in texts.TEXTS, key
     for key in ("map", *imports.PARTS):
-        assert "part_" + key in i18n.TEXTS, key
-        assert "short_" + key in i18n.TEXTS, key
+        assert "part_" + key in texts.TEXTS, key
+        assert "short_" + key in texts.TEXTS, key
     assert [ui.import_state_class(state) for state in imports.STATES] == [
         "pending", "pending", "approved", "denied", "removed"
     ]  # fmt: skip

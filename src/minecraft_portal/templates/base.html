@@ -1,10 +1,13 @@
-{#- Every page: the header with the icon, the site's name and, on a server's pages (here: app.Here),
-    that server's pages (the import page for a maintainer, the backups page for its managers and
-    the maintainers) and the server switcher (a GET form, with more than one server); the server's
-    title, address and the person's role; the read-only notice (read_only); a form's answer
-    (message, a key of ui.MESSAGES) above the page's own cards. -#}
+{#- Every page (agent-notes' app chrome): the skip link; the top bar with the brand (the icon and
+    the site's name), the pages (on a server's pages, here: app.Here, that server's pages: the
+    import page for a maintainer, the backups page for its managers and the maintainers; the
+    current one marked), the server switcher (a GET form, with more than one server) and who is
+    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first
+    letter) with the sign-out link (sign_out_url, when set); the server's title, address and the
+    person's role; the read-only notice (read_only); a form's answer (message, a key of
+    ui.MESSAGES) above the page's own cards; the footer with the version and who is signed in. -#}
 <!doctype html>
-<html lang="{{ t.lang }}">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -14,9 +17,10 @@
 <link rel="stylesheet" href="/static/portal.css">
 </head>
 <body>
-<header>
-<img src="/icon" alt="" width="32" height="32"><span class="title">{{ site }}</span>
-<nav aria-label="{{ site }}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+<a class="brand" href="/"><img src="/icon" alt="" width="32" height="32"><span>{{ site }}</span></a>
+<nav class="nav" aria-label="{{ site }}">
 {%- set links = [("nav_servers", "/")] -%}
 {%- if here -%}
 {%- set links = links + [("nav_server", here.server.href()), ("nav_pack", here.server.href("packs")), ("nav_join", here.server.href("join"))] -%}
@@ -32,8 +36,14 @@
 {% for item in here.all.servers %}<option value="{{ item.id }}"{% if item.id == here.server.id %} selected{% endif %}>{{ item.title }}</option>{% endfor %}
 </select></label><button class="quiet">{{ t("switch_button") }}</button></form>
 {% endif %}
+{% if person_name or sign_out_url %}
+<div class="user">
+{%- if person_name %}<span class="chip" title="{{ person_user }}"><span class="avatar" aria-hidden="true">{{ initial }}</span><span class="name">{{ person_name }}</span></span>{% endif -%}
+{%- if sign_out_url %}<a class="sign-out" href="{{ sign_out_url }}">{{ t("sign_out") }}</a>{% endif -%}
+</div>
+{% endif %}
 </header>
-<main>
+<main id="main">
 {% if here %}<p class="where"><strong>{{ here.server.title }}</strong>{% if here.server.address %} · <code>{{ here.server.address }}</code>{% endif %}
 {% if here.role.name %} · {{ t("role_" + here.role.name) }}{% endif %}</p>
 {% if here.server.state != "active" %}<section class="card msg"><p>{{ t("server_registry_" + here.server.state) }}</p></section>{% endif %}
@@ -42,5 +52,9 @@
 {% if message %}<section class="card msg"><p role="status">{{ t("m_" + message) }}</p></section>{% endif %}
 {% block cards %}{% endblock %}
 </main>
+<footer class="footer">
+<span>minecraft-portal {{ version }}</span>
+{% if person_name %}<span>{{ t("signed_in_as", name=person_name) }}</span>{% endif %}
+</footer>
 </body>
 </html>

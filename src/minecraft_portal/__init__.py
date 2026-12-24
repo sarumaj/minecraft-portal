@@ -3,7 +3,7 @@ reports (servers-status), its server page, modpack page, sign-up page, world imp
 backups page.
 
 One program, run in one of five modes (MODE), each a container of its own behind a reverse
-proxy with forward authentication (Remote-User, Remote-Groups, Remote-Email):
+proxy with forward authentication (Remote-User, Remote-Groups, Remote-Email, Remote-Name):
 
     view     the pages, the downloads and the family's requests (writes <id>/requests.json only)
     decide   the decisions on requests by a server's managers and the maintainers (writes

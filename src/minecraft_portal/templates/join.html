@@ -1,6 +1,8 @@
 {#- The join page: for the family (request_token set) the form and their own requests; for a
     maintainer (decide_token set) also the requests waiting, the names let in and the recent
-    denials and removals (ui.decision_cards), with the buttons for what may follow. -#}
+    denials and removals (ui.decision_cards), with the buttons for what may follow. The note is
+    for a friend alone: shown (CSS, display:none otherwise) only while "for a friend" is chosen,
+    and signup.add_request drops one sent with "for me". -#}
 {% extends "base.html" %}
 {% set title = t("join_title") %}
 {% set current = "nav_join" %}
@@ -11,12 +13,12 @@
 {% if request_token %}
 <form method="post" action="/join"><input type="hidden" name="token" value="{{ request_token }}">{% include "ids.html" %}
 <div class="choice">
-<label><input type="radio" name="kind" value="self" checked> {{ t("for_me") }}</label>
-<label><input type="radio" name="kind" value="friend"> {{ t("for_friend") }}</label>
+<label><input type="radio" name="kind" value="self" id="kind-self" checked> {{ t("for_me") }}</label>
+<label><input type="radio" name="kind" value="friend" id="kind-friend"> {{ t("for_friend") }}</label>
 </div>
 <label>{{ t("name_label") }} <input type="text" name="name" required minlength="3" maxlength="16"
  pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-<label>{{ t("note_label") }} <input type="text" name="note" maxlength="{{ note_max }}"></label>
+<label class="friend-note">{{ t("note_label") }} <input type="text" name="note" maxlength="{{ note_max }}"></label>
 <button>{{ t("send") }}</button></form>
 {% endif %}
 </section>

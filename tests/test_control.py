@@ -31,7 +31,7 @@ from conftest import (
     text,
 )
 
-from minecraft_portal import control, i18n, ui
+from minecraft_portal import control, texts, ui
 from minecraft_portal.security import make_token
 
 STAMP = "2026-12-14T10:00:00Z"
@@ -521,18 +521,18 @@ def test_the_control_mode_answers_its_health_check_with_the_security_headers(sit
 
 def test_every_host_message_action_and_state_has_a_text() -> None:
     for key in control.MESSAGES:
-        assert "ctl_" + key in i18n.TEXTS, key
+        assert "ctl_" + key in texts.TEXTS, key
     for key in control.ACTIONS:
-        assert "action_" + key in i18n.TEXTS, key
+        assert "action_" + key in texts.TEXTS, key
     for key in (*control.STATES, "unknown"):
-        assert "server_state_" + key in i18n.TEXTS and "server_is_" + key in i18n.TEXTS, key
+        assert "server_state_" + key in texts.TEXTS and "server_is_" + key in texts.TEXTS, key
     for key in control.REQUEST_STATES:
-        assert "request_state_" + key in i18n.TEXTS, key
+        assert "request_state_" + key in texts.TEXTS, key
     for key, values in control.SETTINGS.items():
-        assert "setting_" + key in i18n.TEXTS, key
-        assert all("value_" + value in i18n.TEXTS for value in values if not value.isdigit()), key
+        assert "setting_" + key in texts.TEXTS, key
+        assert all("value_" + value in texts.TEXTS for value in values if not value.isdigit()), key
     for key in ("pack", "import", "restore", "manual", "replaced", "other"):
-        assert "backup_reason_" + key in i18n.TEXTS, key
+        assert "backup_reason_" + key in texts.TEXTS, key
     keys = {
         "start_asked", "stop_asked", "restart_asked", "settings_asked", "player_asked", "backup_asked",
         "restore_asked", "server_running", "start_waiting", "start_limit", "control_waiting", "settings_invalid",
@@ -597,7 +597,8 @@ def test_two_starts_at_once_leave_one_request(site: Portal, monkeypatch: pytest.
 @pytest.mark.parametrize("user", ["a" * 65, "anna smith", "ä"])
 def test_a_person_whose_name_cannot_be_written_asks_nothing(site: Portal, user: str) -> None:
     sleeping(site)
-    assert site.post("/server/start", family(user)).headers["location"] == "/s/main/?m=user"
+    response = site.post("/server/start", family(user))
+    assert response.status == 403 and "Your account name cannot be used here" in text(response)
     assert not requests(site)
 
 

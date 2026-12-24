@@ -189,7 +189,7 @@ def test_a_denied_or_removed_name_may_be_asked_for_again(site: Portal) -> None:
 
 def test_a_name_people_cannot_have_in_the_files_is_refused(site: Portal) -> None:
     response = site.post("/join", family("anna maria"), name="Bob_1", kind="self")
-    assert response.headers["location"] == "/s/main/join?m=user"
+    assert response.status == 403 and "Your account name cannot be used here" in text(response)
     assert not site.states()
 
 
