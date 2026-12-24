@@ -1,0 +1,93 @@
+"""The settings from the environment: defaults, and a refusal of anything unusable, so a
+container with a wrong setting stops at its start instead of running half-right."""
+
+# The test names say what each test checks.
+# pylint: disable=missing-function-docstring
+
+from __future__ import annotations
+
+import pathlib
+
+import pytest
+
+from minecraft_portal import __main__ as entry
+from minecraft_portal import health
+from minecraft_portal.config import MB, Config, ConfigError
+
+
+@pytest.fixture(name="secret")
+def fixture_secret(tmp_path: pathlib.Path) -> str:
+    path = tmp_path / "secret"
+    path.write_text("s" * 40 + "\n")
+    return str(path)
+
+
+def test_the_defaults(secret: str) -> None:
+    config = Config.from_env({"SECRET_FILE": secret})
+    assert config.mode == "view" and config.secret == b"s" * 40
+    assert config.requests_file == pathlib.Path("/data/requests/requests.json")
+    assert config.decisions_file == pathlib.Path("/data/decisions/decisions.json")
+    assert config.packs_dir == pathlib.Path("/data/packs") and config.applied_dir is None
+    assert (config.family_group, config.maintainer_group) == ("family", "maintainers")
+    assert (config.max_friends, config.max_per_day, config.max_upload) == (3, 5, 256 * MB)
+    assert config.port == 8080 and config.reserved == frozenset()
+
+
+def test_every_setting(secret: str) -> None:
+    config = Config.from_env(
+        {
+            "MODE": "packs",
+            "SECRET_FILE": secret,
+            "APPLIED_DIR": "/data/applied",
+            "FAMILY_GROUP": "fam",
+            "MAINTAINER_GROUP": "admins",
+            "RESERVED": "Steve, Alex,069a79f4-44e9-4726-a5be-fca90e38aaf5",
+            "MAX_FRIENDS": "0",
+            "MAX_PER_DAY": "2",
+            "MAX_UPLOAD_MB": "10",
+            "MIN_FREE_MB": "0",
+            "UPLOAD_SECONDS": "60",
+            "MAX_CONNECTIONS": "4",
+            "PORT": "9000",
+            "TITLE": "Our server",
+        }
+    )
+    assert config.mode == "packs" and config.applied_dir == pathlib.Path("/data/applied")
+    assert config.reserved == {"Steve", "Alex", "069a79f4-44e9-4726-a5be-fca90e38aaf5"}
+    assert (config.max_upload, config.min_free, config.port, config.title) == (10 * MB, 0, 9000, "Our server")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"MODE": "admin"},
+        {"SECRET_FILE": "/nonexistent/secret"},
+        {"FAMILY_GROUP": "a,b"},
+        {"MAINTAINER_GROUP": ""},
+        {"RESERVED": "not a name"},
+        {"MAX_PER_DAY": "0"},
+        {"MAX_UPLOAD_MB": "-1"},
+        {"PORT": "eighty"},
+    ],
+)
+def test_an_unusable_setting_is_refused(secret: str, changes: dict[str, str]) -> None:
+    with pytest.raises(ConfigError):
+        Config.from_env({"SECRET_FILE": secret} | changes)
+
+
+def test_a_short_secret_is_refused(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "secret").write_text("short")
+    with pytest.raises(ConfigError, match="32"):
+        Config.from_env({"SECRET_FILE": str(tmp_path / "secret")})
+
+
+def test_the_program_stops_on_a_wrong_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODE", "nonsense")
+    assert entry.main() == 2
+
+
+def test_the_health_check_fails_without_the_portal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PORT", "1")
+    assert health.main() == 1
+    monkeypatch.setenv("PORT", "x")
+    assert health.main() == 1

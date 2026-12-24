@@ -1,0 +1,29 @@
+[
+ {
+  "id": "0000000000000001",
+  "name": "Bob_1",
+  "kind": "self",
+  "note": "",
+  "requested_by": "anna",
+  "requested_by_email": "anna@example.org",
+  "created": "2026-12-14T10:00:00Z"
+ },
+ {
+  "id": "0000000000000002",
+  "name": "Carl",
+  "kind": "friend",
+  "note": "my cousin",
+  "requested_by": "anna",
+  "requested_by_email": "anna@example.org",
+  "created": "2026-12-14T10:01:00Z"
+ },
+ {
+  "id": "0000000000000003",
+  "name": "Dora",
+  "kind": "self",
+  "note": "",
+  "requested_by": "maciej",
+  "requested_by_email": "maciej@example.org",
+  "created": "2026-12-14T10:02:00Z"
+ }
+]

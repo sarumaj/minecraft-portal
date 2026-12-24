@@ -1,0 +1,101 @@
+"""The settings, from the environment (README.md, Environment)."""
+
+from __future__ import annotations
+
+import dataclasses
+import re
+from collections.abc import Mapping
+from pathlib import Path
+
+MODES = ("view", "decide", "packs")
+# The form secret's least length: it signs every form's token.
+SECRET_MIN = 32
+MB = 1_000_000
+GROUP = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
+
+
+class ConfigError(ValueError):
+    """A setting that is missing or not usable; the message names it."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Config:  # pylint: disable=too-many-instance-attributes  # the settings, one field each
+    """What the portal runs with."""
+
+    mode: str
+    secret: bytes
+    requests_file: Path
+    decisions_file: Path
+    status_file: Path
+    packs_dir: Path
+    applied_dir: Path | None
+    branding_dir: Path
+    family_group: str = "family"
+    maintainer_group: str = "maintainers"
+    reserved: frozenset[str] = frozenset()
+    max_friends: int = 3
+    max_per_day: int = 5
+    max_upload: int = 256 * MB
+    min_free: int = 512 * MB
+    upload_seconds: int = 1800
+    max_connections: int = 32
+    port: int = 8080
+    title: str = "Minecraft"
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str]) -> Config:
+        """The settings from the environment; ConfigError when one is wrong."""
+        mode = environ.get("MODE", "view")
+        if mode not in MODES:
+            raise ConfigError(f"MODE is one of {', '.join(MODES)}, not {mode!r}")
+        secret_file = Path(environ.get("SECRET_FILE", "/run/secrets/portal"))
+        try:
+            secret = secret_file.read_bytes().strip()
+        except OSError as error:
+            raise ConfigError(f"SECRET_FILE {secret_file} cannot be read: {error.strerror}") from error
+        if len(secret) < SECRET_MIN:
+            raise ConfigError(f"SECRET_FILE holds fewer than {SECRET_MIN} characters")
+        groups = {
+            "FAMILY_GROUP": environ.get("FAMILY_GROUP", "family"),
+            "MAINTAINER_GROUP": environ.get("MAINTAINER_GROUP", "maintainers"),
+        }
+        for key, value in groups.items():
+            if not GROUP.fullmatch(value):
+                raise ConfigError(f"{key} is no group name: {value!r}")
+        reserved = frozenset(name.strip() for name in environ.get("RESERVED", "").split(",") if name.strip())
+        for name in reserved:
+            if not RESERVED_NAME.fullmatch(name):
+                raise ConfigError(f"RESERVED holds no Minecraft name: {name!r}")
+        applied = environ.get("APPLIED_DIR", "")
+        return cls(
+            mode=mode,
+            secret=secret,
+            requests_file=Path(environ.get("REQUESTS_FILE", "/data/requests/requests.json")),
+            decisions_file=Path(environ.get("DECISIONS_FILE", "/data/decisions/decisions.json")),
+            status_file=Path(environ.get("STATUS_FILE", "/data/status/status.json")),
+            packs_dir=Path(environ.get("PACKS_DIR", "/data/packs")),
+            applied_dir=Path(applied) if applied else None,
+            branding_dir=Path(environ.get("BRANDING_DIR", "/branding")),
+            family_group=groups["FAMILY_GROUP"],
+            maintainer_group=groups["MAINTAINER_GROUP"],
+            reserved=reserved,
+            max_friends=number(environ, "MAX_FRIENDS", 3, 0),
+            max_per_day=number(environ, "MAX_PER_DAY", 5, 1),
+            max_upload=number(environ, "MAX_UPLOAD_MB", 256, 1) * MB,
+            min_free=number(environ, "MIN_FREE_MB", 512, 0) * MB,
+            upload_seconds=number(environ, "UPLOAD_SECONDS", 1800, 10),
+            max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
+            port=number(environ, "PORT", 8080, 1),
+            title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",
+        )
+
+
+def number(environ: Mapping[str, str], key: str, default: int, least: int) -> int:
+    """A whole number setting of at least least; ConfigError otherwise."""
+    text = environ.get(key, "")
+    if not text:
+        return default
+    if not (text.isascii() and text.isdigit()) or int(text) < least:
+        raise ConfigError(f"{key} is a whole number of at least {least}, not {text!r}")
+    return int(text)
