@@ -552,6 +552,374 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Es warten schon genug Importe; versuch es wieder, wenn sie fertig sind.",
         "Czeka już dość importów; spróbuj ponownie, gdy się zakończą.",
     ),
+    # The server page.
+    "nav_server": ("Server", "Server", "Serwer"),
+    "nav_backups": ("Backups", "Sicherungen", "Kopie"),
+    "server_title": ("The server", "Der Server", "Serwer"),
+    "server_state_online": ("online", "online", "działa"),
+    "server_state_starting": ("starting", "startet", "uruchamia się"),
+    "server_state_sleeping": ("sleeping", "schläft", "śpi"),
+    "server_state_stopped": ("stopped", "angehalten", "zatrzymany"),
+    "server_state_failed": ("failed", "gestört", "awaria"),
+    "server_state_busy": ("being changed", "wird geändert", "w trakcie zmian"),
+    "server_state_unknown": ("not known", "unbekannt", "nieznany"),
+    "server_is_online": (
+        "The server runs: join it in the Modrinth App.",
+        "Der Server läuft: tritt ihm in der Modrinth App bei.",
+        "Serwer działa: dołącz do niego w aplikacji Modrinth.",
+    ),
+    "server_is_starting": (
+        "The server is starting; it takes a few minutes.",
+        "Der Server startet; das dauert einige Minuten.",
+        "Serwer się uruchamia; to potrwa kilka minut.",
+    ),
+    "server_is_sleeping": (
+        "The server sleeps, as nobody was playing. Wake it up below; it takes a few minutes.",
+        "Der Server schläft, weil niemand gespielt hat. Weck ihn unten auf; das dauert einige Minuten.",
+        "Serwer śpi, bo nikt nie grał. Obudź go poniżej; to potrwa kilka minut.",
+    ),
+    "server_is_stopped": (
+        "The server is stopped. Start it below; it takes a few minutes.",
+        "Der Server ist angehalten. Starte ihn unten; das dauert einige Minuten.",
+        "Serwer jest zatrzymany. Uruchom go poniżej; to potrwa kilka minut.",
+    ),
+    "server_is_failed": (
+        "The server does not run as it should. Try starting it; if that does not help, tell a maintainer.",
+        "Der Server läuft nicht, wie er soll. Versuch ihn zu starten; hilft das nicht, sag einem Maintainer"
+        " Bescheid.",
+        "Serwer nie działa tak, jak powinien. Spróbuj go uruchomić; jeśli to nie pomoże, powiadom opiekuna.",
+    ),
+    "server_is_busy": (
+        "The server is being switched, backed up or restored; it comes back by itself.",
+        "Der Server wird gerade umgestellt, gesichert oder wiederhergestellt; er kommt von selbst zurück.",
+        "Serwer jest właśnie przełączany, zabezpieczany lub przywracany; wróci sam.",
+    ),
+    "server_is_unknown": (
+        "The server's state is not known yet; look again in a minute.",
+        "Der Stand des Servers ist noch nicht bekannt; schau in einer Minute wieder.",
+        "Stan serwera nie jest jeszcze znany; zajrzyj za minutę.",
+    ),
+    "server_players": (
+        "{online} of {most} players online",
+        "{online} von {most} Spielern online",
+        "Graczy online: {online} z {most}",
+    ),
+    "server_version": ("Minecraft {version}", "Minecraft {version}", "Minecraft {version}"),
+    "server_pack": ("Modpack: {pack}", "Modpack: {pack}", "Modpack: {pack}"),
+    "server_sleeps": (
+        "It goes to sleep after {minutes} minutes without players.",
+        "Er schläft nach {minutes} Minuten ohne Spieler ein.",
+        "Zasypia po {minutes} minutach bez graczy.",
+    ),
+    "server_updated": ("As of {date}.", "Stand {date}.", "Stan na {date}."),
+    "server_updated_old": (
+        "As of {date}: the state has not been updated since; tell a maintainer if that stays so.",
+        "Stand {date}: seitdem nicht mehr aktualisiert; sag einem Maintainer Bescheid, wenn das so bleibt.",
+        "Stan na {date}: od tego czasu nie był aktualizowany; powiadom opiekuna, jeśli tak zostanie.",
+    ),
+    "server_start": ("Start the server", "Server starten", "Uruchom serwer"),
+    "server_restart": ("Restart", "Neu starten", "Uruchom ponownie"),
+    "server_restart_confirm": ("Restart the server now", "Server jetzt neu starten", "Uruchom serwer ponownie teraz"),
+    "server_stop": ("Stop", "Anhalten", "Zatrzymaj"),
+    "server_stop_confirm": ("Stop the server now", "Server jetzt anhalten", "Zatrzymaj serwer teraz"),
+    "server_stop_hint": (
+        "The players online are told in the game first and the world is saved; anyone of the family can"
+        " start a stopped server again.",
+        "Die Spieler online erfahren es vorher im Spiel, und die Welt wird gesichert; jeder aus der Familie"
+        " kann einen angehaltenen Server wieder starten.",
+        "Gracze online dowiedzą się o tym najpierw w grze, a świat zostanie zapisany; każdy z rodziny może"
+        " ponownie uruchomić zatrzymany serwer.",
+    ),
+    "requests_heading": ("Recent actions", "Letzte Aktionen", "Ostatnie działania"),
+    "no_requests": ("Nothing yet.", "Noch nichts.", "Jeszcze nic."),
+    "request_meta": ("by {user}, {date}", "von {user}, {date}", "przez {user}, {date}"),
+    "request_state_queued": ("waiting", "wartet", "czeka"),
+    "request_state_running": ("running", "läuft", "trwa"),
+    "request_state_done": ("done", "fertig", "gotowe"),
+    "request_state_failed": ("failed", "fehlgeschlagen", "nieudane"),
+    "action_start": ("Start", "Start", "Uruchomienie"),
+    "action_stop": ("Stop", "Anhalten", "Zatrzymanie"),
+    "action_restart": ("Restart", "Neustart", "Ponowne uruchomienie"),
+    "action_backup": ("Backup", "Sicherung", "Kopia zapasowa"),
+    "action_restore": ("Restore", "Wiederherstellung", "Przywrócenie"),
+    "action_op": ("Operator rights given", "Operatorrechte gegeben", "Nadanie uprawnień operatora"),
+    "action_deop": ("Operator rights taken", "Operatorrechte entzogen", "Odebranie uprawnień operatora"),
+    "action_kick": ("Kick", "Hinauswurf", "Wyrzucenie"),
+    "action_ban": ("Ban", "Sperre", "Blokada"),
+    "action_pardon": ("Ban lifted", "Sperre aufgehoben", "Zdjęcie blokady"),
+    "action_settings": ("Settings", "Einstellungen", "Ustawienia"),
+    # The host's messages on a request (its status file).
+    "ctl_waiting": (
+        "Waiting for the server to take it.",
+        "Wartet darauf, dass der Server es übernimmt.",
+        "Czeka, aż serwer to przejmie.",
+    ),
+    "ctl_running": ("Under way.", "Läuft gerade.", "W toku."),
+    "ctl_done": ("Done.", "Erledigt.", "Zrobione."),
+    "ctl_next_start": (
+        "Saved; it applies at the server's next start.",
+        "Gespeichert; es gilt ab dem nächsten Start des Servers.",
+        "Zapisano; obowiązuje od następnego uruchomienia serwera.",
+    ),
+    "ctl_already_running": ("The server runs already.", "Der Server läuft schon.", "Serwer już działa."),
+    "ctl_not_running": (
+        "The server does not run; start it first.",
+        "Der Server läuft nicht; starte ihn zuerst.",
+        "Serwer nie działa; najpierw go uruchom.",
+    ),
+    "ctl_rate_limited": (
+        "The server was started often lately; try again later.",
+        "Der Server wurde zuletzt oft gestartet; versuch es später wieder.",
+        "Serwer był ostatnio często uruchamiany; spróbuj później.",
+    ),
+    "ctl_no_pack": (
+        "The server has no modpack yet: it cannot start.",
+        "Der Server hat noch kein Modpack: er kann nicht starten.",
+        "Serwer nie ma jeszcze modpacka: nie może się uruchomić.",
+    ),
+    "ctl_start_failed": (
+        "The server did not start as it should; tell a maintainer.",
+        "Der Server ist nicht richtig gestartet; sag einem Maintainer Bescheid.",
+        "Serwer nie uruchomił się poprawnie; powiadom opiekuna.",
+    ),
+    "ctl_stop_failed": (
+        "The server could not be stopped; tell an administrator.",
+        "Der Server ließ sich nicht anhalten; sag einem Administrator Bescheid.",
+        "Nie udało się zatrzymać serwera; powiadom administratora.",
+    ),
+    "ctl_unknown_backup": (
+        "There is no such backup.",
+        "Diese Sicherung gibt es nicht.",
+        "Nie ma takiej kopii zapasowej.",
+    ),
+    "ctl_bad_backup": (
+        "That backup cannot be restored: it is no world the server can take.",
+        "Diese Sicherung lässt sich nicht wiederherstellen: sie ist keine Welt, die der Server nehmen kann.",
+        "Tej kopii nie można przywrócić: nie jest światem, który serwer może przyjąć.",
+    ),
+    "ctl_too_new": (
+        "That backup's world is of a newer Minecraft than the modpack's; switch the modpack first.",
+        "Die Welt dieser Sicherung ist von einem neueren Minecraft als das Modpack; wechsle zuerst das Modpack.",
+        "Świat tej kopii pochodzi z nowszego Minecrafta niż modpack; najpierw zmień modpack.",
+    ),
+    "ctl_no_space": (
+        "There is not enough space on the server's disk; tell an administrator.",
+        "Auf der Platte des Servers ist nicht genug Platz; sag einem Administrator Bescheid.",
+        "Na dysku serwera brakuje miejsca; powiadom administratora.",
+    ),
+    "ctl_unhealthy": (
+        "The server did not start with that backup; the world before is back.",
+        "Der Server ist mit dieser Sicherung nicht gestartet; die Welt von vorher ist zurück.",
+        "Serwer nie uruchomił się z tą kopią; poprzedni świat wrócił.",
+    ),
+    "ctl_rollback_failed": (
+        "The restore failed and the world before did not come back by itself; tell an administrator now.",
+        "Die Wiederherstellung schlug fehl und die Welt von vorher kam nicht von selbst zurück; sag sofort"
+        " einem Administrator Bescheid.",
+        "Przywracanie nie powiodło się, a poprzedni świat nie wrócił sam; natychmiast powiadom administratora.",
+    ),
+    "ctl_locked": (
+        "The administrator sets that in the server's configuration; it stays as it is.",
+        "Das legt der Administrator in der Konfiguration des Servers fest; es bleibt, wie es ist.",
+        "To ustawia administrator w konfiguracji serwera; zostaje bez zmian.",
+    ),
+    "ctl_inventory_op": (
+        "The administrator gives that player operator rights; they stay.",
+        "Der Administrator gibt diesem Spieler Operatorrechte; sie bleiben.",
+        "Administrator nadaje temu graczowi uprawnienia operatora; zostają.",
+    ),
+    "ctl_bad_request": (
+        "The request could not be read; send it again.",
+        "Die Anfrage konnte nicht gelesen werden; sende sie noch einmal.",
+        "Nie można odczytać żądania; wyślij je ponownie.",
+    ),
+    "ctl_error": (
+        "It failed; tell an administrator.",
+        "Es schlug fehl; sag einem Administrator Bescheid.",
+        "Nie powiodło się; powiadom administratora.",
+    ),
+    # The players and the settings (maintainers).
+    "players_heading": ("Players", "Spieler", "Gracze"),
+    "players_hint": (
+        "Who may join at all is decided on the Join page. Operators may use the game's commands; a ban keeps"
+        " a player out until it is lifted.",
+        "Wer überhaupt beitreten darf, wird auf der Seite Beitreten entschieden. Operatoren dürfen die Befehle"
+        " des Spiels nutzen; eine Sperre hält einen Spieler fern, bis sie aufgehoben wird.",
+        "O tym, kto w ogóle może dołączyć, decyduje się na stronie Dołącz. Operatorzy mogą używać poleceń gry;"
+        " blokada trzyma gracza z dala, dopóki nie zostanie zdjęta.",
+    ),
+    "nobody_online": ("Nobody is online.", "Niemand ist online.", "Nikt nie jest online."),
+    "player_kick": ("Kick", "Hinauswerfen", "Wyrzuć"),
+    "player_op": ("Make operator", "Zum Operator machen", "Nadaj operatora"),
+    "player_deop": ("Take operator rights", "Operatorrechte entziehen", "Odbierz operatora"),
+    "player_ban": ("Ban", "Sperren", "Zablokuj"),
+    "player_ban_confirm": ("Ban this player", "Diesen Spieler sperren", "Zablokuj tego gracza"),
+    "player_pardon": ("Lift the ban", "Sperre aufheben", "Zdejmij blokadę"),
+    "ops_heading": ("Operators", "Operatoren", "Operatorzy"),
+    "op_inventory": (
+        "set by the administrator",
+        "vom Administrator festgelegt",
+        "ustawione przez administratora",
+    ),
+    "bans_heading": ("Banned", "Gesperrt", "Zablokowani"),
+    "nobody_banned": ("Nobody is banned.", "Niemand ist gesperrt.", "Nikt nie jest zablokowany."),
+    "settings_heading": ("Settings", "Einstellungen", "Ustawienia"),
+    "settings_hint": (
+        "The difficulty and the default game mode apply at once; the others at the server's next restart."
+        " What the administrator sets cannot be changed here.",
+        "Schwierigkeit und Standard-Spielmodus gelten sofort, die anderen ab dem nächsten Neustart des"
+        " Servers. Was der Administrator festlegt, lässt sich hier nicht ändern.",
+        "Poziom trudności i domyślny tryb gry obowiązują od razu, pozostałe od następnego ponownego"
+        " uruchomienia serwera. Tego, co ustawia administrator, nie można tu zmienić.",
+    ),
+    "settings_pending": (
+        "Changed settings apply at the next restart",
+        "Geänderte Einstellungen gelten ab dem nächsten Neustart",
+        "Zmienione ustawienia obowiązują od następnego uruchomienia",
+    ),
+    "setting_difficulty": ("Difficulty", "Schwierigkeit", "Poziom trudności"),
+    "setting_gamemode": ("Default game mode", "Standard-Spielmodus", "Domyślny tryb gry"),
+    "setting_pvp": (
+        "Players can hurt each other (PvP)",
+        "Spieler können einander verletzen (PvP)",
+        "Gracze mogą się nawzajem ranić (PvP)",
+    ),
+    "setting_view_distance": ("View distance (chunks)", "Sichtweite (Chunks)", "Zasięg widzenia (chunki)"),
+    "setting_simulation_distance": (
+        "Simulation distance (chunks)",
+        "Simulationsdistanz (Chunks)",
+        "Zasięg symulacji (chunki)",
+    ),
+    "setting_max_players": ("Most players at once", "Höchstens Spieler gleichzeitig", "Najwięcej graczy naraz"),
+    "setting_unknown": ("(not known)", "(unbekannt)", "(nieznane)"),
+    "setting_locked": (
+        "Set by the administrator.",
+        "Vom Administrator festgelegt.",
+        "Ustawione przez administratora.",
+    ),
+    "setting_now": ("Applies at once.", "Gilt sofort.", "Obowiązuje od razu."),
+    "setting_next_start": (
+        "Applies at the next restart.",
+        "Gilt ab dem nächsten Neustart.",
+        "Obowiązuje od następnego uruchomienia.",
+    ),
+    "value_peaceful": ("peaceful", "friedlich", "pokojowy"),
+    "value_easy": ("easy", "einfach", "łatwy"),
+    "value_normal": ("normal", "normal", "normalny"),
+    "value_hard": ("hard", "schwer", "trudny"),
+    "value_survival": ("survival", "Überleben", "przetrwanie"),
+    "value_creative": ("creative", "Kreativ", "kreatywny"),
+    "value_adventure": ("adventure", "Abenteuer", "przygoda"),
+    "value_true": ("yes", "ja", "tak"),
+    "value_false": ("no", "nein", "nie"),
+    "settings_button": ("Save the settings", "Einstellungen speichern", "Zapisz ustawienia"),
+    # The backups page (maintainers).
+    "backups_title": ("World backups", "Sicherungen der Welt", "Kopie zapasowe świata"),
+    "backups_intro": (
+        "The world is backed up before every modpack switch, import and restore, and whenever you back it up"
+        " here. A restore backs the world as it is up first, then puts the backup in place and starts the"
+        " server; if it does not start, the world before comes back. The modpack stays the one the server runs.",
+        "Die Welt wird vor jedem Modpack-Wechsel, Import und jeder Wiederherstellung gesichert, und wann immer"
+        " du sie hier sicherst. Eine Wiederherstellung sichert die Welt, wie sie ist, zuerst, setzt dann die"
+        " Sicherung ein und startet den Server; startet er nicht, kommt die Welt von vorher zurück. Das Modpack"
+        " bleibt das, mit dem der Server läuft.",
+        "Świat jest zabezpieczany przed każdą zmianą modpacka, importem i przywróceniem, a także zawsze, gdy"
+        " zrobisz to tutaj. Przywrócenie najpierw zabezpiecza świat w obecnym stanie, potem wstawia kopię i"
+        " uruchamia serwer; jeśli się nie uruchomi, wraca poprzedni świat. Modpack zostaje ten, na którym działa"
+        " serwer.",
+    ),
+    "backup_now": ("Back the world up now", "Welt jetzt sichern", "Zabezpiecz świat teraz"),
+    "backups_heading": ("Backups", "Sicherungen", "Kopie zapasowe"),
+    "no_backups": ("No backup yet.", "Noch keine Sicherung.", "Jeszcze brak kopii zapasowych."),
+    "backup_reason_pack": ("before a modpack switch", "vor einem Modpack-Wechsel", "przed zmianą modpacka"),
+    "backup_reason_import": ("before an import", "vor einem Import", "przed importem"),
+    "backup_reason_restore": ("before a restore", "vor einer Wiederherstellung", "przed przywróceniem"),
+    "backup_reason_manual": ("backed up by hand", "von Hand gesichert", "zabezpieczona ręcznie"),
+    "backup_reason_replaced": (
+        "the world a restore by an administrator replaced",
+        "die Welt, die eine Wiederherstellung durch einen Administrator ersetzte",
+        "świat zastąpiony przy przywróceniu przez administratora",
+    ),
+    "backup_reason_other": ("other", "andere", "inna"),
+    "backup_restore": ("Restore", "Wiederherstellen", "Przywróć"),
+    "backup_restore_confirm": (
+        "Replace the world with this backup",
+        "Welt durch diese Sicherung ersetzen",
+        "Zastąp świat tą kopią",
+    ),
+    # The messages after a control form.
+    "m_start_asked": (
+        "The server starts within a minute or two; this page shows when it is online.",
+        "Der Server startet in ein, zwei Minuten; diese Seite zeigt, wann er online ist.",
+        "Serwer uruchomi się w ciągu minuty lub dwóch; ta strona pokaże, kiedy będzie online.",
+    ),
+    "m_stop_asked": (
+        "The server stops shortly, after telling the players.",
+        "Der Server hält gleich an, nachdem er es den Spielern gesagt hat.",
+        "Serwer wkrótce się zatrzyma, po powiadomieniu graczy.",
+    ),
+    "m_restart_asked": (
+        "The server restarts shortly, after telling the players.",
+        "Der Server startet gleich neu, nachdem er es den Spielern gesagt hat.",
+        "Serwer wkrótce uruchomi się ponownie, po powiadomieniu graczy.",
+    ),
+    "m_settings_asked": (
+        "Sent; the recent actions show when it is done.",
+        "Gesendet; die letzten Aktionen zeigen, wann es erledigt ist.",
+        "Wysłano; ostatnie działania pokażą, kiedy zostanie wykonane.",
+    ),
+    "m_player_asked": (
+        "Sent; the recent actions show when it is done.",
+        "Gesendet; die letzten Aktionen zeigen, wann es erledigt ist.",
+        "Wysłano; ostatnie działania pokażą, kiedy zostanie wykonane.",
+    ),
+    "m_backup_asked": (
+        "The world is backed up within a minute or two; the backup then shows below.",
+        "Die Welt wird in ein, zwei Minuten gesichert; die Sicherung erscheint dann unten.",
+        "Świat zostanie zabezpieczony w ciągu minuty lub dwóch; kopia pojawi się wtedy poniżej.",
+    ),
+    "m_restore_asked": (
+        "The restore begins shortly; the server page shows how it went.",
+        "Die Wiederherstellung beginnt gleich; die Server-Seite zeigt, wie sie lief.",
+        "Przywracanie wkrótce się rozpocznie; strona serwera pokaże, jak poszło.",
+    ),
+    "m_server_running": (
+        "The server runs already, or is being changed.",
+        "Der Server läuft schon oder wird gerade geändert.",
+        "Serwer już działa lub jest właśnie zmieniany.",
+    ),
+    "m_start_waiting": (
+        "A start is under way already.",
+        "Ein Start läuft schon.",
+        "Uruchamianie już trwa.",
+    ),
+    "m_start_limit": (
+        "You have started the server often enough this hour; try again later.",
+        "Du hast den Server in dieser Stunde oft genug gestartet; versuch es später wieder.",
+        "Twój limit uruchomień serwera na tę godzinę się wyczerpał; spróbuj później.",
+    ),
+    "m_control_waiting": (
+        "Enough actions are waiting already; try again in a few minutes.",
+        "Es warten schon genug Aktionen; versuch es in einigen Minuten wieder.",
+        "Czeka już dość działań; spróbuj za kilka minut.",
+    ),
+    "m_settings_invalid": (
+        "A setting had a value it cannot take.",
+        "Eine Einstellung hatte einen Wert, den sie nicht annehmen kann.",
+        "Jedno z ustawień miało niedozwoloną wartość.",
+    ),
+    "m_settings_none": ("Nothing to change.", "Nichts zu ändern.", "Nic do zmiany."),
+    "m_player_action": ("No such action.", "Diese Aktion gibt es nicht.", "Nie ma takiego działania."),
+    "m_player_name": (
+        "That is no Minecraft name: 3 to 16 letters, digits or _.",
+        "Das ist kein Minecraft-Name: 3 bis 16 Buchstaben, Ziffern oder _.",
+        "To nie jest nazwa Minecraft: od 3 do 16 liter, cyfr lub _.",
+    ),
+    "m_backup_missing": (
+        "There is no such backup.",
+        "Diese Sicherung gibt es nicht.",
+        "Nie ma takiej kopii zapasowej.",
+    ),
 }
 
 

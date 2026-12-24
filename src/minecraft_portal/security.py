@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import stat
 import urllib.parse
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any, cast
 
 # A form's token holds this many hours.
 TOKEN_HOURS = 12
@@ -59,6 +61,16 @@ def same_site(headers: Mapping[str, str]) -> bool:
     if origin:
         return origin != "null" and urllib.parse.urlsplit(origin).netloc == headers.get("host", "")
     return True
+
+
+def read_object(path: Path, limit: int) -> dict[str, Any] | None:
+    """A JSON object of a file read with read_capped; None when it is missing, unreadable or no
+    object."""
+    try:
+        data: Any = json.loads(read_capped(path, limit) or b"null")
+    except Unreadable, ValueError, RecursionError:
+        return None
+    return cast(dict[str, Any], data) if isinstance(data, dict) else None
 
 
 def read_capped(path: Path, limit: int, dir_fd: int | None = None) -> bytes | None:

@@ -1,4 +1,4 @@
-"""Shared fixtures: the four modes on one set of folders, as the containers mount them, and
+"""Shared fixtures: the five modes on one set of folders, as the containers mount them, and
 requests made through Flask's test client at a fixed time."""
 
 # The test names say what each test checks.
@@ -57,13 +57,14 @@ def handle(  # pylint: disable=too-many-arguments,too-many-positional-arguments 
 
 @dataclasses.dataclass
 class Portal:
-    """The four modes on the same folders."""
+    """The five modes on the same folders."""
 
     root: pathlib.Path
     view: Flask
     decide: Flask
     packs: Flask
     imports: Flask
+    control: Flask
 
     @property
     def packs_dir(self) -> pathlib.Path:
@@ -77,6 +78,8 @@ class Portal:
             return self.packs
         if method == "POST" and path in ("/import/upload", "/import/cancel"):
             return self.imports
+        if method == "POST" and path in CONTROL_PATHS:
+            return self.control
         return self.view
 
     def get(self, target: str, headers: dict[str, str] | None = None, now: float = NOW) -> Reply:
@@ -91,9 +94,7 @@ class Portal:
         **form: str,
     ) -> Reply:
         """A form's POST with the person's token for the path's form (unless form has one)."""
-        purpose = purpose or {"/join": "request", "/join/decide": "decide", "/import/cancel": "import-cancel"}.get(
-            path, "packs"
-        )
+        purpose = purpose or PURPOSES.get(path, "packs")
         form.setdefault("token", make_token(SECRET, purpose, headers.get("remote-user", ""), now))
         body = urllib.parse.urlencode(form).encode()
         all_headers = {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"} | headers
@@ -127,6 +128,30 @@ class Portal:
 
     def states(self) -> list[dict[str, Any]]:
         return routes_of(self.view).states()
+
+
+# The control mode's paths (the proxy sends their POSTs there) and each form's token purpose.
+CONTROL_PATHS = (
+    "/server/start",
+    "/server/stop",
+    "/server/restart",
+    "/server/settings",
+    "/server/players",
+    "/backups/create",
+    "/backups/restore",
+)
+PURPOSES = {
+    "/join": "request",
+    "/join/decide": "decide",
+    "/import/cancel": "import-cancel",
+    "/server/start": "start",
+    "/server/stop": "server",
+    "/server/restart": "server",
+    "/server/settings": "settings",
+    "/server/players": "players",
+    "/backups/create": "backups",
+    "/backups/restore": "backups",
+}
 
 
 def routes_of(app: Flask) -> portal.Portal:
@@ -201,13 +226,17 @@ def make_config(root: pathlib.Path, mode: str, **changes: Any) -> Config:
         imports_dir=root / "imports",
         import_status_file=root / "import-status" / "status.json",
         max_import=3_000_000,
+        control_dir=root / "control",
+        control_status_file=root / "control-status" / "status.json",
+        backups_dir=root / "backups",
     )
     return dataclasses.replace(config, **changes)
 
 
 @pytest.fixture(name="site")
 def fixture_site(tmp_path: pathlib.Path) -> Portal:
-    for folder in ("requests", "decisions", "status", "packs", "applied", "branding", "imports", "import-status"):
+    folders = ("requests", "decisions", "status", "packs", "applied", "branding", "imports", "import-status")
+    for folder in (*folders, "control", "control-status", "backups"):
         (tmp_path / folder).mkdir()
     (tmp_path / "status" / "status.json").write_text(json.dumps({"accounts": {"alex_1": "0" * 32}}))
     return Portal(
@@ -216,6 +245,7 @@ def fixture_site(tmp_path: pathlib.Path) -> Portal:
         portal.create_app(make_config(tmp_path, "decide")),
         portal.create_app(make_config(tmp_path, "packs")),
         portal.create_app(make_config(tmp_path, "imports")),
+        portal.create_app(make_config(tmp_path, "control")),
     )
 
 

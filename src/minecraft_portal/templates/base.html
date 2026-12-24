@@ -1,5 +1,5 @@
-{#- Every page: the header with the icon, the site's name and the pages (the import page for a
-    maintainer, show_import); a form's answer
+{#- Every page: the header with the icon, the site's name and the pages (the import and the
+    backups pages for a maintainer, show_import); a form's answer
     (message, a key of ui.MESSAGES) above the page's own cards. -#}
 <!doctype html>
 <html lang="{{ t.lang }}">
@@ -15,7 +15,8 @@
 <header>
 <img src="/icon" alt="" width="32" height="32"><span class="title">{{ site }}</span>
 <nav aria-label="{{ site }}">
-{%- set links = (("nav_pack", "/"), ("nav_join", "/join")) + ((("nav_import", "/import"),) if show_import else ()) -%}
+{%- set links = (("nav_pack", "/"), ("nav_server", "/server"), ("nav_join", "/join"))
+    + ((("nav_import", "/import"), ("nav_backups", "/backups")) if show_import else ()) -%}
 {%- for key, href in links -%}
 <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ t(key) }}</a>
 {%- endfor -%}

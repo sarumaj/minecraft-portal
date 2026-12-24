@@ -1,11 +1,15 @@
-"""The web portal of a family's Minecraft server: the modpack page and the sign-up page.
+"""The web portal of a family's Minecraft server: the modpack page, the server page, the
+sign-up page, the world import page and the backups page.
 
-One program, run in one of three modes (MODE), each a container of its own behind a reverse
+One program, run in one of five modes (MODE), each a container of its own behind a reverse
 proxy with forward authentication (Remote-User, Remote-Groups, Remote-Email):
 
-    view    the pages, the downloads and the family's requests (writes requests.json only)
-    decide  the maintainers' decisions on requests (writes decisions.json only)
-    packs   the maintainers' uploads and deletions of modpacks (writes the packs folder only)
+    view     the pages, the downloads and the family's requests (writes requests.json only)
+    decide   the maintainers' decisions on requests (writes decisions.json only)
+    packs    the maintainers' uploads and deletions of modpacks (writes the packs folder only)
+    imports  the maintainers' world uploads and cancellations (writes the imports folder only)
+    control  the starts, and the maintainers' stops, restarts, players, settings, backups and
+             restores (writes the control folder only)
 
 See README.md for the routes, the mounts and the file contracts. Only the standard library.
 """

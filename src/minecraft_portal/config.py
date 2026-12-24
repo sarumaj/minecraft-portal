@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-MODES = ("view", "decide", "packs", "imports")
+MODES = ("view", "decide", "packs", "imports", "control")
 # The form secret's least length: it signs every form's token.
 SECRET_MIN = 32
 MB = 1_000_000
@@ -43,6 +43,10 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     upload_seconds: int = 1800
     max_import: int = 4096 * MB
     import_seconds: int = 7200
+    control_dir: Path = Path("/data/control")
+    control_status_file: Path = Path("/data/control-status/status.json")
+    backups_dir: Path = Path("/data/backups")
+    starts_per_hour: int = 3
     max_connections: int = 32
     port: int = 8080
     title: str = "Minecraft"
@@ -93,6 +97,10 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             upload_seconds=number(environ, "UPLOAD_SECONDS", 1800, 10),
             max_import=number(environ, "MAX_IMPORT_MB", 4096, 1) * MB,
             import_seconds=number(environ, "IMPORT_SECONDS", 7200, 10),
+            control_dir=Path(environ.get("CONTROL_DIR", "/data/control")),
+            control_status_file=Path(environ.get("CONTROL_STATUS_FILE", "/data/control-status/status.json")),
+            backups_dir=Path(environ.get("BACKUPS_DIR", "/data/backups")),
+            starts_per_hour=number(environ, "STARTS_PER_HOUR", 3, 1),
             max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
             port=number(environ, "PORT", 8080, 1),
             title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",

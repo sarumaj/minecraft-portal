@@ -260,10 +260,14 @@ def delete_pack(packs_dir: Path, name: str) -> None:
 def open_pack(packs_dir: Path, name: str) -> tuple[BinaryIO, int] | None:
     """A listed pack opened for its download, with its size; None when there is none."""
     pack = find_pack(packs_dir, name)
-    if pack is None:
-        return None
+    return None if pack is None else open_listed(packs_dir / pack.name)
+
+
+def open_listed(path: Path) -> tuple[BinaryIO, int] | None:
+    """A file a listing has (a pack, a backup) opened for its download, never through a link,
+    with its size; None when it is no longer a regular file there."""
     try:
-        handle = os.open(packs_dir / pack.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
         return None
     file = os.fdopen(handle, "rb")
