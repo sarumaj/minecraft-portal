@@ -8,6 +8,14 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **import:** singleplayer worlds and Realms' backups: an optional Minecraft name on the import
+  form (`player` in the request), whose account the host gives the world's own player
+  (`level.dat`'s `Player`); Bedrock worlds are refused with their own message
+  (`bedrock_world`, convert to Java first); the host's notes `player_written`,
+  `player_pending`, `player_unassigned`.
+
 ## 0.2.0 - 2026-12-24
 
 ### Added
