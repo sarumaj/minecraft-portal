@@ -1,43 +1,51 @@
 {#- The world import page, for the maintainers (imports.list_imports): the upload of a world's
     archive with what to bring (token first, the file last: the token is checked before the
-    file is written), and every import with the host's state, a waiting one with its cancel. -#}
+    file is written), and every import with the host's state, a waiting one with its cancel
+    (behind a confirmation). -#}
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% set title = t("import_title") %}
 {% set current = "nav_import" %}
 {% block cards %}
-<section class="card"><h1>{{ t("import_title") }}</h1><p>{{ t("import_intro") }}</p></section>
-<section class="card"><h2>{{ t("import_upload_heading") }}</h2>
+<section class="card" aria-labelledby="h-import">
+<div class="card-head">{{ icon("upload") }}<h1 id="h-import">{{ t("import_title") }}</h1></div>
+<p>{{ t("import_intro") }}</p></section>
+<section class="card" aria-labelledby="h-upload">
+<div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("import_upload_heading") }}</h2></div>
 <p class="muted">{{ t("import_hint", size=max_import) }}</p>
 {% if token %}
 <form method="post" action="/import/upload?{{ upload_query }}" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{ token }}">
 <fieldset><legend>{{ t("import_parts") }}</legend>
-<label><input type="checkbox" checked disabled> {{ t("part_map") }}</label>
+<label class="check"><input type="checkbox" checked disabled> {{ t("part_map") }}</label>
 {% for part in parts %}
-<label><input type="checkbox" name="part" value="{{ part }}"{% if part != "settings" %} checked{% endif %}> {{ t("part_" + part) }}</label>
+<label class="check"><input type="checkbox" name="part" value="{{ part }}"{% if part != "settings" %} checked{% endif %}> {{ t("part_" + part) }}</label>
 {% endfor %}
 </fieldset>
-<label>{{ t("import_player_label") }} <input type="text" name="player" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
- autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-<p class="muted">{{ t("import_player_hint") }}</p>
-<label>{{ t("import_file_label") }} <input type="file" name="file" accept=".zip,.tar.gz,.tgz" required></label>
-<button>{{ t("import_button") }}</button></form>
+<label for="import-player">{{ t("import_player_label") }}<small>{{ t("import_player_hint") }}</small></label>
+<input type="text" id="import-player" name="player" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
+ autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="import-file">{{ t("import_file_label") }}</label>
+<input type="file" id="import-file" name="file" accept=".zip,.tar.gz,.tgz" required>
+<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("import_button") }}</button></div></form>
 {% endif %}
 </section>
-<section class="card"><h2>{{ t("imports_heading") }}</h2>
+<section class="card" aria-labelledby="h-imports">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-imports">{{ t("imports_heading") }}</h2></div>
 {% if imports %}<ul class="items">
 {% for item in imports %}
-<li><span class="what">{{ item.name }}
+<li><span class="what"><strong>{{ item.name }}</strong>
 <small>{{ t("import_meta", size=size(item.size), user=item.by, date=when(item.created)) }}</small>
 <small>{{ t("import_brings") }} {% for part in item.parts %}{{ t("short_" + part) }}{% if not loop.last %}, {% endif %}{% endfor %}</small>
 <small>{{ t("is_" + item.message) if item.message else t("is_unknown") }}</small>
 {%- if item.cancel_asked and item.state == "queued" %}<small>{{ t("import_cancel_asked") }}</small>{% endif %}
 {%- for note in item.notes %}<small>{{ t("in_" + note) }}</small>{% endfor %}</span>
-<span class="badge {{ state_class(item.state) }}">{{ t("import_state_" + item.state) }}</span>
+<span class="badge {{ state_class(item.state) }}">{{ icon(badge_icon(state_class(item.state))) }}<span>{{ t("import_state_" + item.state) }}</span></span>
 {%- if item.cancellable and cancel_token %}
-<span class="actions"><details><summary>{{ t("import_cancel") }}</summary><form method="post" action="/import/cancel">
+<span class="actions"><details class="confirm"><summary><span class="when-closed">{{ t("import_cancel") }}…</span><span class="when-open">{{ t("import_cancel_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("import_cancel_what") }}</p><form method="post" action="/import/cancel">
 <input type="hidden" name="token" value="{{ cancel_token }}">{% include "ids.html" %}<input type="hidden" name="id" value="{{ item.id }}">
-<button class="danger">{{ t("import_cancel_confirm") }}</button></form></details></span>
+<button class="danger">{{ t("import_cancel_confirm") }}</button></form></div></details></span>
 {%- endif %}</li>
 {% endfor %}
 </ul>

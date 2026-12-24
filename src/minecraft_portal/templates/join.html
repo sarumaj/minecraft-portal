@@ -1,54 +1,78 @@
 {#- The join page: for the family (request_token set) the form and their own requests; for a
-    maintainer (decide_token set) also the requests waiting, the names let in and the recent
-    denials and removals (ui.decision_cards), with the buttons for what may follow. The note is
-    for a friend alone: shown (CSS, display:none otherwise) only while "for a friend" is chosen,
-    and signup.add_request drops one sent with "for me". -#}
+    maintainer (decide_token set), below "For the maintainers", also the requests waiting, the
+    names let in and the recent denials and removals (ui.decision_cards), with the buttons for
+    what may follow (a removal behind a confirmation). The note is for a friend alone: shown
+    unless "For me" is chosen (CSS :has; a browser without it shows it always), and
+    signup.add_request drops one sent with "for me". -#}
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% set title = t("join_title") %}
 {% set current = "nav_join" %}
 {% block cards %}
 {% if family %}
-<section class="card"><h1>{{ t("join_title") }}</h1>
+<section class="card" aria-labelledby="h-join">
+<div class="card-head">{{ icon("door") }}<h1 id="h-join">{{ t("join_title") }}</h1></div>
 <p>{{ t("join_intro") }}</p>
 {% if request_token %}
 <form method="post" action="/join"><input type="hidden" name="token" value="{{ request_token }}">{% include "ids.html" %}
-<div class="choice">
-<label><input type="radio" name="kind" value="self" id="kind-self" checked> {{ t("for_me") }}</label>
-<label><input type="radio" name="kind" value="friend" id="kind-friend"> {{ t("for_friend") }}</label>
+<fieldset><legend>{{ t("who_for") }}</legend>
+<div class="tiles">
+<label class="tile"><input type="radio" name="kind" value="self" id="kind-self" checked><span>{{ icon("person") }} {{ t("for_me") }}</span></label>
+<label class="tile"><input type="radio" name="kind" value="friend" id="kind-friend"><span>{{ icon("friends") }} {{ t("for_friend") }}</span></label>
+</div></fieldset>
+<label for="join-name">{{ t("name_label") }}<small>{{ t("name_hint") }}</small></label>
+<input type="text" id="join-name" name="name" required minlength="3" maxlength="16"
+ pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="friend-note">
+<label for="join-note">{{ t("note_label") }}<small>{{ t("note_hint", most=note_max) }}</small></label>
+<input type="text" id="join-note" name="note" maxlength="{{ note_max }}">
 </div>
-<label>{{ t("name_label") }} <input type="text" name="name" required minlength="3" maxlength="16"
- pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-<label class="friend-note">{{ t("note_label") }} <input type="text" name="note" maxlength="{{ note_max }}"></label>
-<button>{{ t("send") }}</button></form>
+<div class="form-actions"><button class="go">{{ icon("door") }} {{ t("send") }}</button></div></form>
 {% endif %}
 </section>
 {% if mine %}
-<section class="card"><h2>{{ t("your_requests") }}</h2><ul class="items">
+<section class="card" aria-labelledby="h-mine">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-mine">{{ t("your_requests") }}</h2></div>
+<ul class="items">
 {% for s in mine %}
-<li><span class="what">{{ s.name }}<small>{{ t("mine_friend" if s.kind == "friend" else "mine_self", date=when(s.created)) }}</small></span>
-<span class="badge {{ state_class(s.status) }}">{{ t(state_text(s.status)) }}</span></li>
+{% set initials, colour = face(s.name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ s.name }}</strong><small>{{ t("mine_friend" if s.kind == "friend" else "mine_self", date=when(s.created)) }}</small></span></span>
+<span class="badge {{ state_class(s.status) }}">{{ icon(badge_icon(state_class(s.status))) }}<span>{{ t(state_text(s.status)) }}</span></span></li>
 {% endfor %}
 </ul></section>
 {% endif %}
 {% endif %}
+{% if cards %}
+<p class="zone">{{ t("zone") }}</p>
+{% endif %}
 {% for card in cards %}
 {% set level = 1 if loop.first and not family else 2 %}
-<section class="card"><h{{ level }}>{{ card.title }}</h{{ level }}>
+<section class="card" aria-labelledby="h-card-{{ loop.index }}">
+<div class="card-head">{{ icon("clock") }}<h{{ level }} id="h-card-{{ loop.index }}">{{ card.title }}</h{{ level }}></div>
 {% if loop.first %}<p class="muted">{{ t("maint_intro") }}</p>{% endif %}
 {% if card.rows %}<ul class="items">
 {% for row in card.rows %}
 {% set s = row.state %}
-<li><span class="what">{{ s.name }}
+{% set initials, colour = face(s.name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ s.name }}</strong>
 <small>{{ t("who_friend" if s.kind == "friend" else "who_self", user=s.requested_by) }}</small>
 {%- if s.kind == "friend" and s.note %}<small>{{ s.note }}</small>{% endif %}
 {%- if row.account %}<small>{{ t("account", account=row.account) }}</small>{% endif %}
-<small>{{ row.last }}</small></span>
-<span class="badge {{ state_class(s.status) }}">{{ t(state_text(s.status)) }}</span>
+<small>{{ row.last }}</small></span></span>
+<span class="badge {{ state_class(s.status) }}">{{ icon(badge_icon(state_class(s.status))) }}<span>{{ t(state_text(s.status)) }}</span></span>
 <span class="actions">
 {%- for action in (row.actions if decide_token else []) %}
+{% if action == "remove" %}
+<details class="confirm"><summary><span class="when-closed">{{ t("remove") }}…</span><span class="when-open">{{ t("remove_keep", name=s.name) }}</span></summary>
+<div class="confirm-body"><p>{{ t("remove_what", name=s.name) }}</p>
 <form method="post" action="/join/decide"><input type="hidden" name="token" value="{{ decide_token }}">{% include "ids.html" %}
 <input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="name" value="{{ s.name }}">
-<button name="action" value="{{ action }}"{% if action == "deny" %} class="quiet"{% elif action == "remove" %} class="danger"{% endif %}>{{ t(action) }}</button></form>
+<button name="action" value="remove" class="danger">{{ t("remove_name", name=s.name) }}</button></form></div></details>
+{% else %}
+<form method="post" action="/join/decide"><input type="hidden" name="token" value="{{ decide_token }}">{% include "ids.html" %}
+<input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="name" value="{{ s.name }}">
+<button name="action" value="{{ action }}" class="{{ 'go small' if action == 'approve' else 'quiet small' }}">{{ icon("check" if action == "approve" else "cross") }} {{ t(action) }}</button></form>
+{% endif %}
 {%- endfor %}</span></li>
 {% endfor %}
 </ul>

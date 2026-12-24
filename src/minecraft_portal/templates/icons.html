@@ -1,0 +1,35 @@
+{#- The 8x8 pixel icons of the mockup (agent-notes/minecraft/ui-mockup), drawn in currentColor;
+    decorative everywhere (aria-hidden): the text beside them says what they mean. icon(name), one
+    of PATHS; block(), the grass block; lamp(), the redstone lamp of the status scene (lit or dark
+    by the card's is-<state> class, portal.css). Inline SVG needs no CSP source: its attributes are
+    no style. -#}
+{%- set PATHS = {
+  "bed": "M0 1h1v1h-1zM0 2h1v1h-1zM2 2h2v1h-2zM0 3h8v1h-8zM0 4h8v1h-8zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1z",
+  "book": "M1 0h6v1h-6zM0 1h1v1h-1zM6 1h2v1h-2zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h2v1h-2zM0 3h1v1h-1zM6 3h2v1h-2zM0 4h1v1h-1zM2 4h2v1h-2zM6 4h2v1h-2zM0 5h1v1h-1zM6 5h2v1h-2zM0 6h8v1h-8zM1 7h6v1h-6z",
+  "check": "M7 1h1v1h-1zM6 2h2v1h-2zM0 3h1v1h-1zM5 3h2v1h-2zM0 4h2v1h-2zM4 4h2v1h-2zM1 5h4v1h-4zM2 6h2v1h-2z",
+  "chest": "M0 0h8v1h-8zM0 1h1v1h-1zM7 1h1v1h-1zM0 2h1v1h-1zM7 2h1v1h-1zM0 3h8v1h-8zM0 4h1v1h-1zM3 4h2v1h-2zM7 4h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM0 7h8v1h-8z",
+  "clock": "M2 0h4v1h-4zM1 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM7 2h1v1h-1zM0 3h1v1h-1zM4 3h2v1h-2zM7 3h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM2 7h4v1h-4z",
+  "cross": "M1 1h1v1h-1zM6 1h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM3 3h2v1h-2zM3 4h2v1h-2zM2 5h1v1h-1zM5 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1z",
+  "door": "M1 0h6v1h-6zM1 1h1v1h-1zM6 1h1v1h-1zM1 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM1 4h1v1h-1zM6 4h1v1h-1zM1 5h1v1h-1zM6 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM0 7h8v1h-8z",
+  "download": "M3 0h2v1h-2zM3 1h2v1h-2zM3 2h2v1h-2zM1 3h6v1h-6zM2 4h4v1h-4zM3 5h2v1h-2zM0 7h8v1h-8z",
+  "friends": "M1 0h2v1h-2zM5 0h2v1h-2zM1 1h2v1h-2zM5 1h2v1h-2zM2 2h1v1h-1zM6 2h1v1h-1zM0 3h8v1h-8zM0 4h1v1h-1zM2 4h2v1h-2zM5 4h2v1h-2zM2 5h1v1h-1zM5 5h1v1h-1zM1 6h2v1h-2zM4 6h2v1h-2z",
+  "gear": "M3 0h2v1h-2zM1 1h6v1h-6zM1 2h2v1h-2zM5 2h2v1h-2zM0 3h2v1h-2zM6 3h2v1h-2zM0 4h2v1h-2zM6 4h2v1h-2zM1 5h2v1h-2zM5 5h2v1h-2zM1 6h6v1h-6zM3 7h2v1h-2z",
+  "grid": "M0 0h3v1h-3zM4 0h3v1h-3zM0 1h3v1h-3zM4 1h3v1h-3zM0 2h3v1h-3zM4 2h3v1h-3zM0 4h3v1h-3zM4 4h3v1h-3zM0 5h3v1h-3zM4 5h3v1h-3zM0 6h3v1h-3zM4 6h3v1h-3z",
+  "key": "M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h4v1h-4zM0 3h1v1h-1zM4 3h1v1h-1zM6 3h2v1h-2zM1 4h3v1h-3zM6 4h1v1h-1z",
+  "lock": "M2 0h4v1h-4zM1 1h1v1h-1zM6 1h1v1h-1zM1 2h1v1h-1zM6 2h1v1h-1zM0 3h8v1h-8zM0 4h3v1h-3zM5 4h3v1h-3zM0 5h3v1h-3zM5 5h3v1h-3zM0 6h8v1h-8zM0 7h8v1h-8z",
+  "map": "M0 0h2v1h-2zM4 0h2v1h-2zM0 1h1v1h-1zM2 1h2v1h-2zM5 1h3v1h-3zM0 2h1v1h-1zM3 2h1v1h-1zM6 2h2v1h-2zM0 3h1v1h-1zM3 3h1v1h-1zM6 3h2v1h-2zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h2v1h-2zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h2v1h-2zM0 6h3v1h-3zM4 6h2v1h-2zM7 6h1v1h-1zM2 7h2v1h-2zM6 7h2v1h-2z",
+  "person": "M2 0h4v1h-4zM2 1h4v1h-4zM2 2h4v1h-4zM3 3h2v1h-2zM1 4h6v1h-6zM0 5h1v1h-1zM2 5h4v1h-4zM7 5h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM2 7h1v1h-1zM5 7h1v1h-1z",
+  "play": "M1 0h1v1h-1zM1 1h2v1h-2zM1 2h3v1h-3zM1 3h4v1h-4zM1 4h4v1h-4zM1 5h3v1h-3zM1 6h2v1h-2zM1 7h1v1h-1z",
+  "restart": "M2 0h4v1h-4zM7 0h1v1h-1zM1 1h1v1h-1zM6 1h2v1h-2zM0 2h1v1h-1zM5 2h3v1h-3zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM2 7h4v1h-4z",
+  "stop": "M1 1h6v1h-6zM1 2h6v1h-6zM1 3h6v1h-6zM1 4h6v1h-6zM1 5h6v1h-6zM1 6h6v1h-6z",
+  "upload": "M3 0h2v1h-2zM2 1h4v1h-4zM1 2h6v1h-6zM3 3h2v1h-2zM3 4h2v1h-2zM3 5h2v1h-2zM0 7h8v1h-8z"
+} -%}
+{%- macro icon(name) -%}
+<svg class="px i-{{ name }}" viewBox="0 0 8 8" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><path d="{{ PATHS[name] }}"/></svg>
+{%- endmacro -%}
+{%- macro block() -%}
+<svg class="block" viewBox="0 0 8 8" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><path class="g1" d="M0 0h2v1h-2zM3 0h3v1h-3zM7 0h1v1h-1zM0 1h1v1h-1zM2 1h2v1h-2zM5 1h3v1h-3zM1 2h1v1h-1zM6 2h1v1h-1z"/><path class="g2" d="M2 0h1v1h-1zM6 0h1v1h-1zM1 1h1v1h-1zM4 1h1v1h-1zM3 2h1v1h-1z"/><path class="d1" d="M0 2h1v1h-1zM2 2h1v1h-1zM4 2h2v1h-2zM7 2h1v1h-1zM0 3h3v1h-3zM4 3h4v1h-4zM0 4h1v1h-1zM2 4h4v1h-4zM7 4h1v1h-1zM0 5h4v1h-4zM5 5h3v1h-3zM0 6h2v1h-2zM3 6h5v1h-5zM1 7h5v1h-5zM7 7h1v1h-1z"/><path class="d2" d="M3 3h1v1h-1zM1 4h1v1h-1zM6 4h1v1h-1zM4 5h1v1h-1zM2 6h1v1h-1zM0 7h1v1h-1zM6 7h1v1h-1z"/></svg>
+{%- endmacro -%}
+{%- macro lamp() -%}
+<svg class="lamp" viewBox="0 0 10 10" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><path class="lf" d="M0 0h10v1h-10zM0 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM9 3h1v1h-1zM0 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM9 5h1v1h-1zM0 6h1v1h-1zM9 6h1v1h-1zM0 7h1v1h-1zM9 7h1v1h-1zM0 8h1v1h-1zM9 8h1v1h-1zM0 9h10v1h-10z"/><path class="lc" d="M1 1h2v1h-2zM4 1h2v1h-2zM7 1h2v1h-2zM1 2h1v1h-1zM4 2h2v1h-2zM8 2h1v1h-1zM3 3h4v1h-4zM1 4h3v1h-3zM6 4h3v1h-3zM1 5h3v1h-3zM6 5h3v1h-3zM3 6h4v1h-4zM1 7h1v1h-1zM4 7h2v1h-2zM8 7h1v1h-1zM1 8h2v1h-2zM4 8h2v1h-2zM7 8h2v1h-2z"/><path class="lh" d="M3 1h1v1h-1zM6 1h1v1h-1zM2 2h2v1h-2zM6 2h2v1h-2zM1 3h2v1h-2zM7 3h2v1h-2zM4 4h2v1h-2zM4 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM2 7h2v1h-2zM6 7h2v1h-2zM3 8h1v1h-1zM6 8h1v1h-1z"/></svg>
+{%- endmacro -%}

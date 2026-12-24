@@ -4,8 +4,11 @@ The web portal of a family's Minecraft servers, at one address behind a reverse 
 forward authentication (Traefik and Authelia). The host reports its servers (`servers-status`,
 [File contracts](#file-contracts)); each has its own pages under `/s/<id>/`:
 
-- **`/` the servers**: every server with its title, its address for the Minecraft client, its
-  state, its owner and the person's role on it.
+- **`/` the public front page** (no sign-in): what the portal is, every active server with its
+  title, address, state and the number of players online (never a name, an owner or a manager),
+  how to join, and Sign in (`/signin`, behind the proxy's sign-in, then `/servers`).
+- **`/servers` the servers**: every server with its title, its address for the Minecraft client, its
+  state, how many play, its owner and the person's role on it.
 - **`/s/<id>/` the server page**: the server's state (online, starting, sleeping, stopped,
   failed, being changed), who is online, its Minecraft version and modpack, its owner and
   managers, for everyone signed in; the players on its whitelist, its managers and the
@@ -49,9 +52,14 @@ names in and sends the mails, `minecraft-import` checks an uploaded world and pu
 and reports its state, `minecraft-servers` reports the servers).
 
 Flask with Jinja templates under gunicorn (Python 3.14), no JavaScript, no external asset;
-English only (`<html lang="en">`); light and dark. Every page has the same frame: a skip link,
-the top bar (the icon and the site's name, the pages, who is signed in and the sign-out link
-when `SIGN_OUT_URL` is set) and the footer (`minecraft-portal <version>`, who is signed in).
+English only (`<html lang="en">`); light and dark (`prefers-color-scheme`), phone first, WCAG AA
+contrast in both, no motion under `prefers-reduced-motion`. The look is Minecraft's own interface:
+square pixel borders, bevelled buttons, grass and dirt bands, 8×8 pixel icons (inline SVG), a
+status scene per server state, players as blocky faces; every destructive action (stop, restart,
+ban, remove, delete, restore, an import's cancel) opens a confirmation first (`details`, no
+script). Every page has the same frame: a skip link, the top bar (the icon and the site's name,
+the pages, who is signed in and the sign-out link when `SIGN_OUT_URL` is set; Sign in on the
+front page) and the footer (`minecraft-portal <version>`, who is signed in).
 
 ## Modes
 
@@ -86,7 +94,9 @@ still answer).
 
 | Method | Path                                                                                                       | Mode      | What                                                                                                       |
 |--------|------------------------------------------------------------------------------------------------------------|-----------|------------------------------------------------------------------------------------------------------------|
-| GET    | `/`                                                                                                        | `view`    | the servers (family, maintainers)                                                                          |
+| GET    | `/`                                                                                                        | `view`    | the public front page, for anybody: never reads the proxy's headers (Public front page)                    |
+| GET    | `/servers`                                                                                                 | `view`    | the servers (family, maintainers)                                                                          |
+| GET    | `/signin`                                                                                                  | `view`    | 303 to `/servers` (family, maintainers; behind the proxy's sign-in, which sends a visitor to sign in)      |
 | GET    | `/s?id=<id>`                                                                                               | `view`    | 303 to `/s/<id>/` (the header's server switcher, a GET form)                                               |
 | GET    | `/s/<id>/`                                                                                                 | `view`    | the server page (family, maintainers)                                                                      |
 | GET    | `/s/<id>/packs`                                                                                            | `view`    | the modpack page (family, maintainers)                                                                     |
@@ -98,6 +108,7 @@ still answer).
 | GET    | `/s/<id>/backups/<name>`                                                                                   | `view`    | a world backup's download, as an attachment (managers, maintainers)                                        |
 | GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                            |
 | GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                   |
+| GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                       |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (File Browser's and the old download page's)                                        |
 | POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                             |
@@ -128,6 +139,72 @@ client's copies), are those of 0.4 (the uploads' query does not change a `Path` 
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
 | `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/backups/restore`)) `` (the 7 paths) | `control` |
 | `` Host(…) ``                                                                               | `view`    |
+
+### Public front page
+
+The owner's decision (2026-12-24): `/` opens without sign-in. It shows the active servers'
+titles, addresses, states and player counts, how to join and Sign in, and nothing about people:
+no player's, owner's or manager's name. It answers the same for everybody: on the open paths
+(`/`, the style, the font, the icon, `/favicon.ico`, `/healthz`) the portal never reads
+`Remote-*` (a visitor's forged headers there change nothing), so the page is made at most once
+every 15 seconds for everyone (`Cache-Control: public, max-age=15`), and answers at most 60
+requests a minute per client (the proxy's `X-Real-Ip`, else the peer; then 429 with
+`Retry-After: 60`). Every other route needs a person exactly as before (403 without one; the old
+addresses and a writer's path's GET still redirect, showing nothing).
+
+A signed-in member's start page is `/servers`; Sign in (`/signin`) goes through the proxy's
+sign-in and on to `/servers`. `/` itself is served without the proxy's sign-in, so it never sees
+who is signed in.
+
+**The proxy's route for it (HomeLab contract)**: these exact paths, and nothing broader, may
+reach `view` without the forward authentication:
+
+| Path                               | What                   |
+|------------------------------------|------------------------|
+| `/`                                | the front page         |
+| `/static/portal.css`               | its style              |
+| `/static/fonts/PixelifySans.woff2` | its font               |
+| `/icon`                            | the icon (brand, tab)  |
+| `/favicon.ico`                     | the icon (browsers)    |
+
+- Exact `Path` rules only: no `PathPrefix(`/static`)`, no regular expression, no other path
+  (`/signin`, `/servers`, `/s/…`, `/join` and every writer's path stay behind the forward
+  authentication). `/healthz` needs no route (the container's own health check).
+- The route must **strip every client-sent `Remote-*` header** (`Remote-User`, `Remote-Groups`,
+  `Remote-Email`, `Remote-Name`) before `view`: the portal does not read them on these paths,
+  but the contract keeps a forged identity from ever reaching it without the sign-in.
+- GET and HEAD only (the portal answers 405 to anything else anyway), and a per-client rate limit
+  at the proxy (the portal's own limit is a fallback).
+
+With Traefik (the `minecraft` role's dynamic configuration), next to the five routers above:
+
+```yaml
+http:
+  middlewares:
+    homelab-minecraft-public-headers:
+      headers:
+        customRequestHeaders:       # an empty value removes the visitor's header
+          Remote-User: ""
+          Remote-Groups: ""
+          Remote-Email: ""
+          Remote-Name: ""
+    homelab-minecraft-public-limit:
+      rateLimit: {average: 2, period: 1s, burst: 30}   # per client address
+  routers:
+    homelab-minecraft-public:
+      entryPoints: [https]
+      rule: >-
+        Host(`<minecraft_domain>`) && (Method(`GET`) || Method(`HEAD`)) && (Path(`/`)
+        || Path(`/static/portal.css`) || Path(`/static/fonts/PixelifySans.woff2`)
+        || Path(`/icon`) || Path(`/favicon.ico`))
+      middlewares: [homelab-minecraft-public-headers, homelab-minecraft-public-limit]
+      service: homelab-minecraft-portal
+      tls: {certresolver: letsencrypt}
+```
+
+Its rule is longer than the `view` router's `Host(…)` and so wins by Traefik's default priority
+(set `priority` explicitly if the routers get priorities). Without this router everything keeps
+working behind the sign-in: `/` then shows the front page to the signed-in too.
 
 ## Mounts
 
@@ -436,8 +513,8 @@ maintainers alone), else other.
 - **The person** (`Remote-User`): its copies (gunicorn joins a header sent more than once with
   commas), each without the whitespace around it, must all be alike, and the name, after
   `@<USER_DOMAIN>` is taken off, must be of `[A-Za-z0-9._-]{1,64}`. Anything else is refused in
-  every mode (403, "Your account name cannot be used here") but `/healthz`, the style and the
-  icon, and described on stderr without the value (`refused: a Remote-User the portal cannot use:
+  every mode (403, "Your account name cannot be used here") but the open paths (the front page,
+  `/healthz`, the style, its font and the icon, which never read it), and described on stderr without the value (`refused: a Remote-User the portal cannot use:
   copies=… parts=… length=… classes=… comma=… space=… at=…`). `Remote-Name` (optional) is only shown:
   valid UTF-8, printable, at most 64 characters, else the name is shown.
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for
@@ -464,8 +541,10 @@ maintainers alone), else other.
   an hour, each socket read and write within 30 seconds; at most `MAX_CONNECTIONS` at once
   (gunicorn, one process with a thread each). The proxy sends the request line and headers whole.
 - **Pages**: everything shown is escaped (Jinja's autoescape); a strict CSP (`default-src
-  'none'`, the style the portal's own file, images from the portal, forms to the portal, no
-  frames, no scripts, nothing inline), `nosniff`, `no-referrer`, `no-store`.
+  'none'`, the style and its font the portal's own files (`style-src 'self'`, `font-src
+  'self'`), images from the portal, forms to the portal, no frames, no scripts, nothing inline),
+  `nosniff`, `no-referrer`, `no-store` (but the public front page, the style, the font and the
+  icon, which hold nobody's data).
 - **Files read** are capped (the request files 2 MB, the statuses 1 MB, an import's and a
   control request 4 KB, the icon 1 MB) and never
   followed through a link.
@@ -630,3 +709,12 @@ pull request that changes it; without it, the section is made from the commits.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+The headings' font, `src/minecraft_portal/static/fonts/PixelifySans.woff2`, is **Pixelify Sans**
+by Stefie Justprince (Copyright 2021 The Pixelify Sans Project Authors), licensed under the
+**SIL Open Font License 1.1** ([its text](src/minecraft_portal/static/fonts/OFL.txt), shipped
+beside it). Source: Google Fonts' repository,
+`https://github.com/google/fonts/raw/main/ofl/pixelifysans/PixelifySans%5Bwght%5D.ttf` and
+`OFL.txt` (commit `0bedc6c6c759146230b4ccf176ae6e2054dd5ea2`; upstream
+`https://github.com/eifetx/Pixelify-Sans`), version 1.000, the variable weights 400 to 700 and every
+glyph (Latin, Latin Extended, Cyrillic), converted unchanged to WOFF2 with fontTools.

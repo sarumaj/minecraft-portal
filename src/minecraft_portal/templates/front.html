@@ -1,0 +1,43 @@
+{#- The public front page (no person; app.Portal.front_page): what the portal is, the servers
+    (ui.PublicCard: title, address, state and how many play, nothing about people), how to join,
+    and Sign in (/signin, behind the proxy's sign-in). Nothing here depends on who asks. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon, block, lamp %}
+{% set title = site %}
+{% block cards %}
+<section class="card hero is-online" aria-labelledby="h-front">
+<div class="scene" aria-hidden="true"><div class="blocks">{{ block() }}<span class="stack">{{ lamp() }}{{ block() }}</span>{{ block() }}</div></div>
+<h1 id="h-front">{{ site }}</h1>
+<p>{{ t("front_intro") }}</p>
+<a class="button go big" href="/signin">{{ icon("key") }} {{ t("sign_in") }}</a>
+<p class="hint">{{ t("front_sign_in_hint") }}</p>
+</section>
+{% if cards %}
+<h2>{{ t("front_servers") }}</h2>
+<div class="grid">
+{% for card in cards %}
+{% set state = scene(card.state) %}
+<section class="card server-card is-{{ state }}" aria-labelledby="front-{{ loop.index }}">
+<div class="scene sm" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
+<h3 id="front-{{ loop.index }}">{{ card.title }}</h3>
+<div class="badges"><span class="badge {{ state_class(card.state) }}">{{ icon(state_icon(card.state)) }}<span>{{ t("server_state_" + state) }}</span></span></div>
+{% if card.address %}<p class="address"><span class="sr-only">{{ t("address") }}:</span><code class="addr">{{ card.address }}</code></p>{% endif %}
+{% if card.state in ("online", "starting") %}
+<p>{{ t("server_players", online=card.players, most=card.max_players or "?") }}</p>
+<span class="xp {{ xp(card.players, card.max_players) }}" aria-hidden="true"><span></span></span>
+{% elif card.state in ("sleeping", "stopped") %}
+<p>{{ t("front_nobody") }}</p>
+{% endif %}
+</section>
+{% endfor %}
+</div>
+{% endif %}
+<section class="card" aria-labelledby="h-how">
+<div class="card-head">{{ icon("map") }}<h2 id="h-how">{{ t("how_heading") }}</h2></div>
+<ol class="steps">
+{% for key in ("how_get", "how_ask", "how_play") %}
+<li><span><strong>{{ t(key) }}</strong>{{ t(key + "_text") }}</span></li>
+{% endfor %}
+</ol>
+</section>
+{% endblock %}

@@ -162,7 +162,7 @@ def test_the_owners_login_starts_the_server_with_the_user_domain(site: Portal) -
 
 
 def test_the_header_shows_who_is_signed_in_and_the_footer_the_version(site: Portal) -> None:
-    page = text(handle(site.view, "GET", "/", family() | {"remote-name": "<Anna & Co>"}))
+    page = text(handle(site.view, "GET", "/servers", family() | {"remote-name": "<Anna & Co>"}))
     assert '<span class="avatar" aria-hidden="true">&lt;</span><span class="name">&lt;Anna &amp; Co&gt;</span>' in page
     assert "Signed in as &lt;Anna &amp; Co&gt;" in page and "<Anna" not in page
     assert f"<span>minecraft-portal {__version__}</span>" in page
@@ -177,17 +177,19 @@ def test_the_sign_out_link_is_shown_when_set(tmp_path: pathlib.Path, site: Porta
     view = portal.create_app(make_config(site.root, "view", sign_out_url=url))
     page = text(handle(view, "GET", "/s/main/", family()))
     assert f'<a class="sign-out" href="{url.replace("&", "&amp;")}">Sign out</a>' in page
-    nobody = text(handle(view, "GET", "/", {"host": "mc.example.org"}))
+    nobody = text(handle(view, "GET", "/nothing", {"host": "mc.example.org"}))
     assert "Sign out" in nobody and "Signed in as" not in nobody and 'class="avatar"' not in nobody
 
 
 def test_the_friend_note_is_shown_only_for_a_friend(site: Portal) -> None:
     page = text(handle(site.view, "GET", "/s/main/join", family()))
     assert '<input type="radio" name="kind" value="friend" id="kind-friend">' in page
-    assert '<label class="friend-note">' in page and 'name="note"' in page
+    assert '<input type="radio" name="kind" value="self" id="kind-self" checked>' in page
+    assert '<div class="friend-note">' in page and 'name="note"' in page
+    # Shown unless "For me" is chosen: a browser without :has() shows it always.
     style = handle(site.view, "GET", "/static/portal.css").body.decode()
-    assert ".friend-note{display:none}" in style
-    assert "form:has(#kind-friend:checked) .friend-note{display:block}" in style
+    assert "form:has(#kind-self:checked) .friend-note{display:none}" in style
+    assert ".friend-note{display:block}" not in style
 
 
 def test_the_files_still_refuse_a_name_outside_the_allowlist() -> None:
@@ -197,9 +199,15 @@ def test_the_files_still_refuse_a_name_outside_the_allowlist() -> None:
 
 
 def test_the_servers_page_and_the_switcher_have_the_same_frame(site: Portal) -> None:
-    for target in ("/", "/s/creative/packs"):
+    for target in ("/servers", "/s/creative/packs"):
         shown = text(site.get(target, family() | {"remote-name": "Anna"}))
         assert '<a class="skip" href="#main">Skip to content</a>' in shown and '<main id="main">' in shown
         assert '<span class="name">Anna</span>' in shown and "<span>Signed in as Anna</span>" in shown
     shown = text(site.get("/s/creative/packs", family()))
-    assert shown.index('<form class="switch"') < shown.index('<div class="user">') < shown.index("</header>")
+    # The switcher is in the server strip, below the top bar.
+    assert shown.index('<div class="user">') < shown.index("</header>") < shown.index('<div class="where">')
+    assert (
+        shown.index('<div class="where">')
+        < shown.index('<form class="switch"')
+        < shown.index("</div>", shown.index('<form class="switch"'))
+    )
