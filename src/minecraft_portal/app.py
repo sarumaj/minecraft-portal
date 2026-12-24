@@ -177,9 +177,12 @@ class App:
                 return plain(405, "method not allowed\n", allow="GET")
             data, kind = branding.icon(self.config.branding_dir)
             return Response(200, {"content-type": kind, "cache-control": "private, max-age=86400"}, data)
+        old = any(path == prefix or path.startswith(prefix + "/") for prefix in OLD_PREFIXES)
+        if (path == "/join/admin" or old) and method != "GET":
+            return plain(405, "method not allowed\n", allow="GET")
         if path == "/join/admin":
             return see_other("/join")
-        if any(path == prefix or path.startswith(prefix + "/") for prefix in OLD_PREFIXES):
+        if old:
             return Response(301, {"location": "/", "content-type": "text/plain; charset=utf-8"})
         if path not in ("/", "/join") and not path.startswith("/packs/"):
             return self.page_error(words, 404, "not_found")
@@ -329,7 +332,7 @@ class App:
                     signup.request_states(own, signup.read_decisions(self.config.decisions_file)),
                     user=user,
                     email=headers.get("remote-email", ""),
-                    kind="friend" if form.get("kind") == "friend" else "self",
+                    kind=form.get("kind", "self"),
                     name=form.get("name", "").strip(),
                     note=form.get("note", ""),
                     reserved=self.config.reserved,
@@ -400,9 +403,9 @@ class App:
 
     def upload(self, request: Request, boundary: str, now: float) -> Response:
         """post_upload's work, one at a time."""
+        packs.remove_stale(self.config.packs_dir, now)
         if packs.free_bytes(self.config.packs_dir) - request.body.length < self.config.min_free:
             return see_other("/?m=space", close=not drain(request.body))
-        packs.remove_stale(self.config.packs_dir, now)
         holder: list[packs.Incoming] = []
         try:
             name = self.receive(request, boundary, now, holder)

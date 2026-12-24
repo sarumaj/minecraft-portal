@@ -167,3 +167,8 @@ def test_the_time_and_size_as_the_pages_show_them() -> None:
     assert ui.size(1_500_000, "en") == "1.5 MB"
     assert ui.size(1_500_000, "de") == "1,5 MB"
     assert ui.size(3_000_000_000_000, "en") == "3000.0 GB"
+
+
+@pytest.mark.parametrize("target", ["/join/admin", "/files/x", "/download"])
+def test_the_old_addresses_are_for_get_alone(site: Portal, target: str) -> None:
+    assert handle(site.view, "POST", target, maintainer()).status == 405

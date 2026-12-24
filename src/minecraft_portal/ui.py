@@ -183,13 +183,14 @@ def pack_page(  # pylint: disable=too-many-arguments,too-many-locals  # what the
     server did not become healthy with (minecraft-pack's marker), or ""."""
     lang = words.lang
     newest = packs[0] if packs else None
-    by_name = {pack.name: pack for pack in packs}
+    by_name = {pack.name.casefold(): pack for pack in packs}
+    key = current.casefold() if current else ""
     if current is None:
         top = f'<p class="muted">{words("unknown_current")}</p>'
-    elif not current or current not in by_name:
+    elif not current or key not in by_name:
         top = f'<p class="muted">{words("no_current")}</p>' if not current else f'<p class="pack">{esc(current)}</p>'
     else:
-        pack = by_name[current]
+        pack = by_name[key]
         top = (
             f'<p class="pack">{esc(pack.name)}</p>'
             f'<p class="muted">{words("pack_meta", size=size(pack.size, lang), date=when(pack.mtime))}</p>'
@@ -197,17 +198,17 @@ def pack_page(  # pylint: disable=too-many-arguments,too-many-locals  # what the
         )
     body = card(words("pack_title"), f"<p>{words('pack_intro')}</p>", level=1)
     body += card(words("current_heading"), top)
-    upcoming = newest is not None and current is not None and newest.name != current
+    upcoming = newest is not None and current is not None and newest.name.casefold() != key
     is_failed = upcoming and newest is not None and failed and safe_name(newest.name) == failed
     rows: list[str] = []
     for pack in packs:
         badges = ""
-        if pack.name == current:
+        if current and pack.name.casefold() == key:
             badges = badge("approved", words("badge_current"))
         elif pack is newest and upcoming:
             badges = badge("denied", words("badge_failed")) if is_failed else badge("pending", words("badge_next"))
         actions = f'<a class="button quiet" href="{esc(download_href(pack.name))}" download>{words("download")}</a>'
-        if maintainer and current is not None and pack.name != current:
+        if maintainer and current is not None and pack.name.casefold() != key:
             actions += (
                 f'<details><summary>{words("delete")}</summary><form method="post" action="/packs/delete">'
                 f'{hidden("token", maintainer)}{hidden("name", pack.name)}'

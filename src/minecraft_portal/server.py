@@ -10,6 +10,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.parse
 from typing import Any, cast
 
 from .app import App, BodyError, Request, Response
@@ -39,7 +40,7 @@ class SocketBody:
 
     def read(self, size: int) -> bytes:
         """Up to size bytes of what is left; BodyError when the client stops or is too slow."""
-        if self.left <= 0:
+        if size <= 0 or self.left <= 0:
             return b""
         if time.monotonic() > self.deadline:
             raise BodyError("too slow")
@@ -140,12 +141,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """The body, Content-Length bytes (ASCII digits; none without); None (answered) for
         chunked encoding or a length that is no number."""
         length_text = self.headers.get("content-length") or "0"
-        if not (length_text.isascii() and length_text.isdigit()) or self.headers.get("transfer-encoding"):
+        if (
+            not (length_text.isascii() and length_text.isdigit())
+            or len(length_text) > 18
+            or self.headers.get("transfer-encoding")
+        ):
             self.send_error(400)
             return None
         length = int(length_text)
         seconds = REQUEST_SECONDS
-        if self.command == "POST" and self.path.split("?")[0] == "/packs/upload":
+        if self.command == "POST" and (urllib.parse.urlsplit(self.path).path.rstrip("/") or "/") == "/packs/upload":
             seconds = cast(Server, self.server).app.config.upload_seconds
             self.arm(seconds)
         return SocketBody(self.rfile, length, time.monotonic() + seconds)
@@ -183,8 +188,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("content-length", str(length))
             self.send_header("connection", "close")
             self.end_headers()
-            if self.command == "HEAD":
-                return
             if response.file is None:
                 self.wfile.write(response.body)
                 return

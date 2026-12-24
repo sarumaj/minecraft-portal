@@ -344,3 +344,21 @@ def test_a_broken_status_file_hides_the_accounts_only(site: Portal) -> None:
         assert site.view.accounts() == {}
     ask(site, "Bob_1")
     assert site.get("/join", maintainer()).status == 200
+
+
+def test_a_request_of_an_unknown_kind_is_refused(site: Portal) -> None:
+    assert ask(site, "Bob_1", kind="admin").headers["location"] == "/join?m=unknown"
+    assert not site.states()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '[{"id": "aaaaaaaaaaaaaaaa", "name": "Bob_1", "action": [], "by": "dawid", "at": "2026-12-14T11:00:00Z"}]',
+        '[{"id": 1234567890123456, "name": "Bob_1", "action": "deny", "by": "dawid", "at": "2026-12-14T11:00:00Z"}]',
+        "[" * 100_000 + "]" * 100_000,
+    ],
+)
+def test_entries_of_the_wrong_type_or_too_deep_make_the_page_unreadable(site: Portal, content: str) -> None:
+    (site.root / "decisions" / "decisions.json").write_text(content)
+    assert site.get("/join", family()).status == 503

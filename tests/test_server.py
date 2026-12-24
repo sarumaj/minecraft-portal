@@ -75,7 +75,13 @@ def test_a_form_is_posted_over_the_socket(serve: dict[str, server.Server], site:
 
 @pytest.mark.parametrize(
     "extra",
-    ["Transfer-Encoding: chunked\r\n", "Content-Length: -1\r\n", "Content-Length: 1e3\r\n", "Content-Length: ١\r\n"],
+    [
+        "Transfer-Encoding: chunked\r\n",
+        "Content-Length: -1\r\n",
+        "Content-Length: 1e3\r\n",
+        "Content-Length: ١\r\n",
+        "Content-Length: " + "9" * 5000 + "\r\n",
+    ],
 )
 def test_a_body_without_an_exact_length_is_refused(serve: dict[str, server.Server], extra: str) -> None:
     data = exchange(serve["view"], f"POST /join HTTP/1.1\r\n{head()}{extra}\r\n".encode())

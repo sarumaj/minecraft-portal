@@ -16,6 +16,7 @@ import re
 import secrets
 import stat
 import zipfile
+import zlib
 from collections.abc import Generator
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, cast
@@ -128,13 +129,13 @@ def check_modpack(path: Path) -> str:  # pylint: disable=too-many-return-stateme
                 return "index"
             with archive.open(info) as file:
                 data = file.read(INDEX_MAX + 1)
-    except zipfile.BadZipFile, zipfile.LargeZipFile, OSError, RuntimeError, NotImplementedError, EOFError:
+    except zipfile.BadZipFile, zipfile.LargeZipFile, OSError, RuntimeError, NotImplementedError, EOFError, zlib.error:
         return "zip"
     if len(data) > INDEX_MAX:
         return "index"
     try:
         index: Any = json.loads(data)
-    except ValueError:
+    except ValueError, RecursionError:
         return "index"
     if not isinstance(index, dict):
         return "index"
@@ -142,7 +143,8 @@ def check_modpack(path: Path) -> str:  # pylint: disable=too-many-return-stateme
     if fields.get("game") != "minecraft" or not isinstance(fields.get("files", []), list):
         return "index"
     for item in cast(list[Any], fields.get("files", [])):
-        if not isinstance(item, dict) or not safe_path(str(cast(dict[str, Any], item).get("path", ""))):
+        path_value: Any = cast(dict[str, Any], item).get("path") if isinstance(item, dict) else None
+        if not isinstance(path_value, str) or not safe_path(path_value):
             return "traversal"
     return ""
 
@@ -222,8 +224,10 @@ class Incoming:
                 os.link(self.path.name, name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
             except FileExistsError as error:
                 raise PackRefused("exists") from error
-            os.unlink(self.path.name, dir_fd=folder)
-            os.fsync(folder)
+            # Placed: what follows is tidying, which must not report the upload as failed.
+            with contextlib.suppress(OSError):
+                os.unlink(self.path.name, dir_fd=folder)
+                os.fsync(folder)
 
     def discard(self) -> None:
         """Removes the file (when it was not placed)."""

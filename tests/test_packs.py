@@ -282,7 +282,7 @@ def test_an_upload_or_a_deletion_from_another_site_is_refused(site: Portal) -> N
 
 @pytest.mark.parametrize(
     "kind",
-    ["text/plain", "multipart/form-data", "multipart/form-data; boundary=", 'multipart/form-data; boundary="a b"'],
+    ["text/plain", "multipart/form-data", "multipart/form-data; boundary="],
 )
 def test_an_upload_that_is_no_form_with_a_file_is_refused(site: Portal, kind: str) -> None:
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
@@ -412,3 +412,42 @@ def test_one_upload_at_a_time(site: Portal) -> None:
     with site.packs.uploading:
         assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=busy"
     assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=uploaded"
+
+
+@pytest.mark.parametrize("path", [None, 5, True, ["mods/x.jar"]])
+def test_an_index_path_that_is_no_text_is_refused(tmp_path: pathlib.Path, path: object) -> None:
+    pack = tmp_path / "x.mrpack"
+    pack.write_bytes(modpack(index={"game": "minecraft", "files": [{"path": path}]}))
+    assert packs.check_modpack(pack) == "traversal"
+
+
+def test_a_broken_compressed_index_or_a_deeply_nested_one_is_refused(tmp_path: pathlib.Path) -> None:
+    import io  # pylint: disable=import-outside-toplevel
+    import zipfile  # pylint: disable=import-outside-toplevel
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("modrinth.index.json", json.dumps({"game": "minecraft", "pad": "x" * 5000}))
+    data = bytearray(buffer.getvalue())
+    start = data.index(b"modrinth.index.json") + len("modrinth.index.json")
+    data[start + 10 : start + 40] = b"\xff" * 30
+    pack = tmp_path / "broken.mrpack"
+    pack.write_bytes(bytes(data))
+    assert packs.check_modpack(pack) in ("zip", "index")
+    pack.write_bytes(modpack(index="[" * 100_000 + "]" * 100_000))
+    assert packs.check_modpack(pack) == "index"
+
+
+def test_a_placed_upload_is_reported_placed_even_if_tidying_fails(
+    site: Portal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_unlink = os.unlink
+
+    def unlink(path: object, *args: object, **kwargs: object) -> None:
+        if kwargs.get("dir_fd") is not None:
+            raise PermissionError("tidying fails")
+        real_unlink(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(packs.os, "unlink", unlink)
+    assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=uploaded"
+    assert (site.packs_dir / "a.mrpack").exists()

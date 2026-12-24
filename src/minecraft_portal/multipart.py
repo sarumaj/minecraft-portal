@@ -9,8 +9,8 @@ import email.policy
 import re
 from collections.abc import Callable, Iterator
 
-# A boundary as RFC 2046 allows it (1 to 70 characters of its set).
-BOUNDARY = re.compile(r"^[0-9A-Za-z'()+_,./:=?-]{1,70}$")
+# A boundary as RFC 2046 allows it (1 to 70 characters of its set, a space not last).
+BOUNDARY = re.compile(r"^[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]$")
 HEADERS_MAX = 8192
 MAX_PARTS = 8
 CHUNK = 1 << 16
@@ -94,7 +94,8 @@ class MultipartReader:
     def headers(self) -> tuple[str, str | None]:
         """A part's headers: the field's name and file name (Content-Disposition)."""
         while b"\r\n\r\n" not in self.buffer:
-            if len(self.buffer) > HEADERS_MAX:
+            # Room for a separator that arrives in pieces; the headers' own size is checked below.
+            if len(self.buffer) > HEADERS_MAX + 3:
                 raise MultipartError("a part's headers are too long")
             chunk = self.read(CHUNK)
             if not chunk:

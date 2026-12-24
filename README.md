@@ -131,6 +131,9 @@ Both are written under a lock, to a file beside them and renamed into place, at 
 name 3 to 16 of `A-Za-z0-9_`, a person's name 1 to 64 of `A-Za-z0-9._-`, …): a person whose
 name does not is refused rather than written. Each mode reads the other's file as untrusted (no
 link, regular, capped, every entry checked) and answers 503 when it is not as it should be.
+Each mode locks only its own file (no folder is shared writable): a request and an approval of
+an earlier denied request for the same name, at the same moment, can leave that name approved
+once and pending once; the pending one cannot be approved then (the name is taken) and is denied.
 `tests/golden/` holds the files of a scenario byte for byte, and `tests/whitelist_contract.py`
 the host's own reading of them, copied from the role.
 
@@ -151,9 +154,9 @@ once and complete. Leftovers of a broken-off upload are removed after a day. **`
   `Remote-Groups`, which only the proxy can set: each container is on a network with the proxy
   alone). Pages and downloads: family or maintainers. A request: family. Decisions, uploads,
   deletions: maintainers.
-- **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid 12
-  hours); a POST with `Sec-Fetch-Site` other than `same-origin`/`none`, or an `Origin` other than
-  the `Host`, is refused; forms must be `application/x-www-form-urlencoded` (uploads
+- **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for
+  the hour it was made and the 11 after); a POST with `Sec-Fetch-Site` other than
+  `same-origin`/`none`, or an `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded` (uploads
   `multipart/form-data`) with an exact `Content-Length` (no chunked bodies), at most 4 KB.
 - **Uploads**: read as they arrive (never whole in memory), the token before the file, the
   file's name from an allowlist (`[A-Za-z0-9][A-Za-z0-9 ._+-]{0,95}.mrpack`, no `..`), the size

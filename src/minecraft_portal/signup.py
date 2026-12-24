@@ -183,7 +183,7 @@ def read_list(path: Path) -> list[Json]:
         return []
     try:
         items: Any = json.loads(data)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise Unreadable(f"{path} is no JSON") from error
     if not isinstance(items, list):
         raise Unreadable(f"{path} is no list")
@@ -197,17 +197,22 @@ ID = re.compile(r"^[0-9a-f]{16}$")
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
+def matches(pattern: re.Pattern[str], value: Any) -> bool:
+    """Whether the value is a string the pattern matches whole."""
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
 def read_requests(path: Path) -> list[Json]:
     """The requests, each as minecraft-whitelist accepts it (no id twice); Unreadable when one
     is not, as minecraft-whitelist refuses such a file whole."""
     entries = read_list(path)
     for entry in entries:
         if not (
-            ID.fullmatch(str(entry.get("id", "")))
-            and NAME.fullmatch(str(entry.get("name", "")))
+            matches(ID, entry.get("id"))
+            and matches(NAME, entry.get("name"))
             and entry.get("kind") in ("self", "friend")
-            and USER.fullmatch(str(entry.get("requested_by", "")))
-            and STAMP.fullmatch(str(entry.get("created", "")))
+            and matches(USER, entry.get("requested_by"))
+            and matches(STAMP, entry.get("created"))
             and isinstance(entry.get("note", ""), str)
         ):
             raise Unreadable(f"{path} has an entry that is no request")
@@ -221,11 +226,12 @@ def read_decisions(path: Path) -> list[Json]:
     entries = read_list(path)
     for entry in entries:
         if not (
-            ID.fullmatch(str(entry.get("id", "")))
-            and NAME.fullmatch(str(entry.get("name", "")))
-            and entry.get("action") in DECISIONS
-            and USER.fullmatch(str(entry.get("by", "")))
-            and STAMP.fullmatch(str(entry.get("at", "")))
+            matches(ID, entry.get("id"))
+            and matches(NAME, entry.get("name"))
+            and isinstance(entry.get("action"), str)
+            and entry["action"] in DECISIONS
+            and matches(USER, entry.get("by"))
+            and matches(STAMP, entry.get("at"))
         ):
             raise Unreadable(f"{path} has an entry that is no decision")
     return entries

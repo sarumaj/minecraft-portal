@@ -91,3 +91,11 @@ def test_too_many_parts_are_refused() -> None:
 )
 def test_the_boundary_of_a_content_type(content_type: str, boundary: str | None) -> None:
     assert boundary_of(content_type) == boundary
+
+
+def test_headers_of_the_full_size_pass_whatever_the_pieces() -> None:
+    header = b'Content-Disposition: form-data; name="a"\r\nX-Pad: ' + b"p" * 8000
+    header = header[:8192]
+    body = b"------WebKitFormBoundaryX3abcDEF\r\n" + header + b"\r\n\r\nv\r\n------WebKitFormBoundaryX3abcDEF--\r\n"
+    for piece in (1, 3, 8192 + 35, 1 << 20):
+        assert parts(body, piece)[0][2] == b"v"
