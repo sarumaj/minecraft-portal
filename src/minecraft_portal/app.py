@@ -1,36 +1,38 @@
 """The portal as a Flask application in one mode (Config.mode); server.py serves it.
 
-Every mode checks the person's groups itself on every request (the proxy's headers), refuses a
-POST from another site and one without its form's token, and answers only its own routes:
+Every mode checks the person's groups and their role on the server itself on every request (the
+proxy's headers, the host's servers-status, people.json), refuses a POST from another site and
+one without its form's token, and answers only its own routes:
 
-    view    GET  /                  the pack page                          (family or maintainers)
-            GET  /packs/<name>      a pack's download                      (family or maintainers)
-            GET  /join              the join page                          (family or maintainers)
-            POST /join              a request                              (family)
-            GET  /import            the world import page                  (maintainers)
-            GET  /server            the server page: its state, who is online, the controls
-                                                                           (family or maintainers)
-            GET  /backups           the world backups page                 (maintainers)
-            GET  /backups/<name>    a world backup's download              (maintainers)
-            GET  /icon, /favicon.ico  the icon
-            GET  /static/portal.css   the pages' style
-            GET  /join/admin        303 to /join (the maintainers' page of before)
-            GET  /files[/...], /download[/...]  301 to / (File Browser's pages of before)
-    decide  POST /join/decide       a decision, then 303 to /join          (maintainers)
-    packs   POST /packs/upload      an upload, then 303 to /              (maintainers)
-            POST /packs/delete      a deletion, then 303 to /             (maintainers)
-    imports POST /import/upload     a world's archive, then 303 to /import  (maintainers)
-            POST /import/cancel     a waiting import cancelled, then 303 to /import  (maintainers)
-    control POST /server/start      a start of the sleeping or stopped server, then 303 to /server
-                                                                           (family or maintainers)
-            POST /server/stop, /server/restart, /server/settings, /server/players
-                                    the maintainers' controls, then 303 to /server  (maintainers)
-            POST /backups/create, /backups/restore
-                                    a backup now, a restore, then 303 to /backups   (maintainers)
-    all     GET  /healthz           the health check
+    view    GET  /                       the servers                       (family or maintainers)
+            GET  /s?id=<id>              303 to /s/<id>/ (the header's server switcher)
+            GET  /s/<id>/                a server's page: its state, who is online, the controls
+            GET  /s/<id>/packs           its modpacks                      (family or maintainers)
+            GET  /s/<id>/packs/<name>    a pack's download                 (family or maintainers)
+            GET  /s/<id>/join            its sign-up page                  (family or maintainers)
+            GET  /s/<id>/import          its world import page             (maintainers)
+            GET  /s/<id>/backups         its world backups page            (maintainers, managers)
+            GET  /s/<id>/backups/<name>  a world backup's download         (maintainers, managers)
+            POST /join                   a request, then 303 to /s/<id>/join  (family)
+            GET  /icon, /favicon.ico     the icon
+            GET  /static/portal.css      the pages' style
+            GET  /server, /join, /join/admin, /import, /backups[/<name>], /packs/<name>,
+                 /files[/...], /download[/...]   301 to main's page (the addresses of before)
+    decide  POST /join/decide            a decision                        (maintainers, managers)
+    packs   POST /packs/upload, /packs/delete   an upload, a deletion      (maintainers)
+    imports POST /import/upload, /import/cancel a world's archive, a cancellation  (maintainers)
+    control POST /server/start           a start (the server's whitelisted players, its managers,
+                                         the maintainers)
+            POST /server/stop, /server/restart, /server/settings, /server/players,
+                 /backups/create, /backups/restore   the controls          (maintainers, managers)
+    all     GET  /healthz                the health check
 
-A GET of a writer's path (in whichever mode it reaches) is sent to its page (303).
+A form names its server and instance (hidden fields; an upload's in its address, so they are
+checked before the file is read), and its answer is a 303 to the server's page. A GET of a
+writer's path (in whichever mode it reaches) is sent to main's page (303).
 """
+
+# pylint: disable=too-many-lines  # a method per route and check, and the upload's reader
 
 from __future__ import annotations
 
@@ -44,6 +46,7 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any, BinaryIO, Protocol, cast
 
 from flask import Flask, Response, g, redirect, render_template, request
@@ -51,7 +54,7 @@ from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTo
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import branding, control, i18n, imports, packs, signup, ui
+from . import branding, control, i18n, imports, packs, servers, signup, ui
 from .config import Config
 from .security import Unreadable, in_group, make_token, read_capped, same_site, token_valid
 
@@ -84,24 +87,27 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 STYLE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+# The writers' paths, each with its page of a server (Server.href).
 WRITER_PATHS = {
-    "/join/decide": "/join",
-    "/packs/upload": "/",
-    "/packs/delete": "/",
-    "/import/upload": "/import",
-    "/import/cancel": "/import",
-    "/server/start": "/server",
-    "/server/stop": "/server",
-    "/server/restart": "/server",
-    "/server/settings": "/server",
-    "/server/players": "/server",
-    "/backups/create": "/backups",
-    "/backups/restore": "/backups",
+    "/join/decide": "join",
+    "/packs/upload": "packs",
+    "/packs/delete": "packs",
+    "/import/upload": "import",
+    "/import/cancel": "import",
+    "/server/start": "",
+    "/server/stop": "",
+    "/server/restart": "",
+    "/server/settings": "",
+    "/server/players": "",
+    "/backups/create": "backups",
+    "/backups/restore": "backups",
 }
+# The addresses of the single server's pages (0.4), now main's (301, for good: old mails).
+LEGACY = {"/server": "", "/join": "join", "/join/admin": "join", "/import": "import", "/backups": "backups"}
 PURPOSE_REQUEST, PURPOSE_DECIDE, PURPOSE_PACKS = "request", "decide", "packs"
 PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
-# The control forms: a start (the family's too), the maintainers' stop and restart, the
-# settings, the players, the backups.
+# The control forms: a start (the family's too), the stop and restart, the settings, the
+# players, the backups.
 PURPOSE_START, PURPOSE_SERVER, PURPOSE_SETTINGS = "start", "server", "settings"
 PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 # Deadlines: a request's form within REQUEST_SECONDS, an upload within Config.upload_seconds (a
@@ -143,6 +149,53 @@ class Upload:
     name: str = ""
     sinks: list[Sink] = dataclasses.field(default_factory=list[Sink])
     values: dict[str, list[str]] = dataclasses.field(default_factory=dict[str, list[str]])
+
+
+@dataclasses.dataclass(frozen=True)
+class Paths:  # pylint: disable=too-many-instance-attributes  # a path each
+    """A server's files and folders: its folder in each per-function folder."""
+
+    requests: Path
+    decisions: Path
+    accounts: Path
+    packs: Path
+    applied: Path | None
+    imports: Path
+    import_status: Path
+    backups: Path
+
+
+def paths_of(config: Config, server_id: str) -> Paths:
+    """A server's paths (server_id: a listed server's, servers.ID: no path made of what a
+    person sent)."""
+    return Paths(
+        requests=config.requests_dir / server_id / "requests.json",
+        decisions=config.decisions_dir / server_id / "decisions.json",
+        accounts=config.signup_status_dir / server_id / "status.json",
+        packs=config.packs_dir / server_id,
+        applied=None if config.applied_dir is None else config.applied_dir / server_id,
+        imports=config.imports_dir / server_id,
+        import_status=config.import_status_dir / server_id / "status.json",
+        backups=config.backups_dir / server_id,
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class Here:
+    """A request's server: every server, the one asked for, the person (Remote-User) and their
+    role on it, people.json, and whether the portal may write (not READ_ONLY, a fresh status)."""
+
+    all: servers.Servers
+    server: servers.Server
+    user: str
+    role: servers.Role
+    people: dict[str, servers.Person] | None
+    writable: bool
+
+    @property
+    def open(self) -> bool:
+        """Whether requests for the server may be made now: writable, the server active."""
+        return self.writable and self.server.active
 
 
 def plain(status: int, text: str, **headers: str) -> Response:
@@ -195,11 +248,9 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
     def __init__(self, config: Config, clock: Callable[[], float] = time.time) -> None:
         self.config = config
         self.clock = clock
-        self.requests = signup.Store(config.requests_file, signup.read_requests)
-        self.decisions = signup.Store(config.decisions_file, signup.read_decisions)
         self.uploading = threading.Lock()
 
-    # Who may do what.
+    # Who may do what, on which server.
 
     def member(self, headers: dict[str, str]) -> bool:
         """Whether the person may use the portal at all (family or maintainers)."""
@@ -209,58 +260,168 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         """Whether the person is a maintainer."""
         return in_group(headers, self.config.maintainer_group)
 
+    def servers(self) -> servers.Servers:
+        """The host's servers (SERVERS while its status is missing); Unreadable, UpdatePending."""
+        return servers.read_servers(self.config.servers_status_file, self.clock(), self.config.servers)
+
+    def here(self, server_id: str, every: servers.Servers | None = None) -> Here | None:
+        """The request's server and the person's role on it; None when no such server is listed."""
+        every = every if every is not None else self.servers()
+        server = every.get(server_id)
+        if server is None:
+            return None
+        headers = person()
+        people = servers.read_people(self.config.people_file)
+        user = headers.get("remote-user", "")
+        role = servers.role_of(
+            server,
+            user,
+            family=in_group(headers, self.config.family_group),
+            maintainer=self.maintainer(headers),
+            people=people,
+            groups=(self.config.family_group, self.config.maintainer_group),
+        )
+        return Here(every, server, user, role, people, not self.config.read_only and every.fresh)
+
+    def paths(self, here: Here) -> Paths:
+        """The server's paths."""
+        return paths_of(self.config, here.server.id)
+
+    def states(self, here: Here) -> list[signup.Json]:
+        """Every sign-up request of the server with its state."""
+        files = self.paths(here)
+        return signup.request_states(signup.read_requests(files.requests), signup.read_decisions(files.decisions))
+
+    def reserved(self, here: Here) -> frozenset[str]:
+        """The inventory's names (RESERVED), main's alone (owner decision 3)."""
+        return self.config.reserved if here.server.id == servers.MAIN else frozenset()
+
+    def may_start(self, here: Here) -> bool:
+        """Whether the person may start the server (owner decision 4): a maintainer, its
+        manager, or a family member on its whitelist."""
+        if here.role.manages:
+            return True
+        return here.role.family and servers.whitelisted(here.user, self.states(here), here.people, self.reserved(here))
+
     # Pages.
 
-    def page(self, template: str, status: int = 200, **context: Any) -> Response:
-        """A page in the person's language (the import page in the header for a maintainer)."""
-        show_import = self.maintainer(person())
-        html = render_template(template, t=words(), site=self.config.title, show_import=show_import, **context)
+    def page(self, template: str, status: int = 200, here: Here | None = None, **context: Any) -> Response:
+        """A page in the person's language, with the server's pages in the header when it is
+        one of a server's (here)."""
+        context.setdefault("read_only", here is not None and not here.writable)
+        html = render_template(
+            template,
+            t=words(),
+            site=self.config.title,
+            here=here,
+            owner=servers.owner_shown(here.server, here.people, self.config.maintainer_group) if here else "",
+            **context,
+        )
         return Response(html, status, content_type="text/html; charset=utf-8")
 
-    def page_error(self, status: int, key: str) -> Response:
+    def page_error(self, status: int, key: str, here: Here | None = None) -> Response:
         """An error page with a fixed text."""
-        return self.page("error.html", status, key=key)
+        return self.page("error.html", status, here, key=key, read_only=False)
 
     def message(self) -> str:
         """The message a form's answer names (?m=), when it is one of ui.MESSAGES."""
         key = request.args.get("m", "")
         return key if key in ui.MESSAGES else ""
 
-    def pack_page(self) -> Response:
-        """The pack page for this person."""
+    def token(self, here: Here, purpose: str, allowed: bool = True) -> str:
+        """A form's token for the person, "" when the form is not to be shown (not allowed, or
+        no request may be made for the server now)."""
+        return make_token(self.config.secret, purpose, here.user, self.clock()) if allowed and here.open else ""
+
+    def visit(self, server_id: str, allowed: Callable[[servers.Role], bool] | None = None) -> Here | Response:
+        """A server's page's checks: a member, a listed server, and allowed (else 403
+        managers_only, or maintainers_only when only maintainers are)."""
         headers = person()
         if not self.member(headers):
             return self.page_error(403, "forbidden")
-        maintainer = self.maintainer(headers)
-        token = make_token(self.config.secret, PURPOSE_PACKS, headers["remote-user"], self.clock())
+        here = self.here(server_id)
+        if here is None:
+            return self.page_error(404, "not_found")
+        if allowed is not None and not allowed(here.role):
+            only = "managers_only" if allowed(servers.Role(member=True, manager=True)) else "maintainers_only"
+            return self.page_error(403, only, here)
+        return here
+
+    def servers_page(self) -> Response:
+        """The servers: each with its title, address, state, owner and the person's role."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        every = self.servers()
+        cards: list[ui.ServerCard] = []
+        for server in every.servers:
+            here = cast(Here, self.here(server.id, every))
+            status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+            cards.append(
+                ui.ServerCard(
+                    server,
+                    status.state,
+                    here.role.name,
+                    servers.owner_shown(server, here.people, self.config.maintainer_group),
+                )
+            )
+        read_only = self.config.read_only or not every.fresh
+        return self.page(
+            "servers.html",
+            cards=cards,
+            read_only=read_only,
+            state_class=ui.server_state_class,
+            message=self.message(),
+        )
+
+    def switch(self) -> Response:
+        """The header's server switcher (a GET form): 303 to the server's page."""
+        server_id = request.args.get("id", "")
+        return see_other(f"/s/{server_id}/" if servers.ID.fullmatch(server_id) else "/")
+
+    def pack_page(self, server_id: str) -> Response:
+        """A server's pack page for this person."""
+        here = self.visit(server_id)
+        if isinstance(here, Response):
+            return here
+        files = self.paths(here)
         content = ui.pack_page(
             words(),
-            packs.list_packs(self.config.packs_dir),
-            packs.current_pack(self.config.packs_dir),
-            packs.failed_pack(self.config.applied_dir),
-            maintainer,
+            here.server,
+            packs.list_packs(files.packs),
+            packs.current_pack(files.packs),
+            packs.failed_pack(files.applied),
+            here.role.maintainer and here.open,
         )
         max_upload = ui.size(self.config.max_upload, words().lang)
-        token = token if maintainer else ""
-        return self.page("pack.html", page=content, token=token, max_upload=max_upload, message=self.message())
+        token = self.token(here, PURPOSE_PACKS, here.role.maintainer)
+        return self.page(
+            "pack.html",
+            here=here,
+            page=content,
+            token=token,
+            upload_query=upload_query(here.server),
+            max_upload=max_upload,
+            message=self.message(),
+        )
 
-    def join_page(self) -> Response:
-        """The join page for this person (GET), or their request (POST)."""
-        if request.method == "POST":
-            return self.post_request()
-        headers = person()
-        if not self.member(headers):
-            return self.page_error(403, "forbidden")
-        user, secret, now = headers["remote-user"], self.config.secret, self.clock()
-        family = in_group(headers, self.config.family_group)
-        maintainer = self.maintainer(headers)
-        states = self.states()
+    def join_page(self, server_id: str) -> Response:
+        """A server's join page for this person: their requests, and the decisions for its
+        managers and the maintainers."""
+        here = self.visit(server_id)
+        if isinstance(here, Response):
+            return here
+        now = self.clock()
+        states = self.states(here)
+        manages = here.role.manages
         return self.page(
             "join.html",
-            request_token=make_token(secret, PURPOSE_REQUEST, user, now) if family else "",
-            decide_token=make_token(secret, PURPOSE_DECIDE, user, now) if maintainer else "",
-            mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == user] if family else [],
-            cards=ui.decision_cards(words(), states, self.accounts(), now) if maintainer else [],
+            here=here,
+            family=here.role.family,
+            request_token=self.token(here, PURPOSE_REQUEST, here.role.family),
+            decide_token=self.token(here, PURPOSE_DECIDE, manages),
+            mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == here.user],
+            cards=ui.decision_cards(words(), states, self.accounts(here), now) if manages else [],
             note_max=signup.NOTE_MAX,
             when=ui.when,
             state_class=ui.state_class,
@@ -268,20 +429,20 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             message=self.message(),
         )
 
-    def import_page(self) -> Response:
-        """The world import page, for the maintainers: the upload with what to bring, and every
-        import with its state (the host's status file)."""
-        headers = person()
-        if not self.member(headers):
-            return self.page_error(403, "forbidden")
-        if not self.maintainer(headers):
-            return self.page_error(403, "maintainers_only")
-        found = imports.list_imports(self.config.imports_dir, self.config.import_status_file)
+    def import_page(self, server_id: str) -> Response:
+        """A server's world import page, for the maintainers: the upload with what to bring, and
+        every import with its state (the host's status file)."""
+        here = self.visit(server_id, lambda role: role.maintainer)
+        if isinstance(here, Response):
+            return here
+        files = self.paths(here)
         return self.page(
             "import.html",
-            imports=found,
-            token=make_token(self.config.secret, PURPOSE_IMPORT, headers["remote-user"], self.clock()),
-            cancel_token=make_token(self.config.secret, PURPOSE_CANCEL, headers["remote-user"], self.clock()),
+            here=here,
+            imports=imports.list_imports(files.imports, files.import_status),
+            token=self.token(here, PURPOSE_IMPORT),
+            cancel_token=self.token(here, PURPOSE_CANCEL),
+            upload_query=upload_query(here.server),
             max_import=ui.size(self.config.max_import, words().lang),
             parts=imports.PARTS,
             size=functools.partial(ui.size, lang=words().lang),
@@ -290,31 +451,34 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             message=self.message(),
         )
 
-    def server_page(self) -> Response:
-        """The server page: its state, who is online, its version and modpack for everyone, the
-        start while it sleeps or is stopped; for the maintainers also the stop and restart, the
-        recent requests, the players (operators, kick, ban, pardon) and the settings."""
-        headers = person()
-        if not self.member(headers):
-            return self.page_error(403, "forbidden")
-        server_id = request.args.get("server", control.MAIN)
-        if server_id not in self.config.servers:
-            return self.page_error(404, "not_found")
-        user, secret, now = headers["remote-user"], self.config.secret, self.clock()
-        maintainer = self.maintainer(headers)
-        status = control.read_status(self.config.control_status_file, now, server_id)
-
-        def token(purpose: str) -> str:
-            return make_token(secret, purpose, user, now) if maintainer else ""
-
+    def server_page(self, server_id: str) -> Response:
+        """A server's page: its state, who is online, its version and modpack, owner and
+        managers for everyone, the start while it sleeps or is stopped for those who may; for its
+        managers and the maintainers also the stop and restart, the recent requests, the players
+        (operators, kick, ban, pardon) and the settings."""
+        here = self.visit(server_id)
+        if isinstance(here, Response):
+            return here
+        server = here.server
+        status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+        try:
+            may_start = self.may_start(here)
+        except Unreadable:
+            may_start = False
+        controls = here.role.manages and here.open
+        running = here.all.get(here.all.running) if here.all.running != server.id else None
         return self.page(
             "server.html",
+            here=here,
             server=status,
-            maintainer=maintainer,
-            start_token=make_token(secret, PURPOSE_START, user, now),
-            server_token=token(PURPOSE_SERVER),
-            settings_token=token(PURPOSE_SETTINGS),
-            players_token=token(PURPOSE_PLAYERS),
+            manages=here.role.manages,
+            controls=controls,
+            may_start=may_start,
+            other=running,
+            start_token=self.token(here, PURPOSE_START, may_start and status.startable),
+            server_token=self.token(here, PURPOSE_SERVER, controls),
+            settings_token=self.token(here, PURPOSE_SETTINGS, controls),
+            players_token=self.token(here, PURPOSE_PLAYERS, controls),
             settings=control.SETTINGS,
             live_settings=control.LIVE_SETTINGS,
             shown=status.requests[: control.SHOWN_MAX],
@@ -324,48 +488,45 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             message=self.message(),
         )
 
-    def backups_page(self) -> Response:
-        """The world backups page, for the maintainers: every backup with its time, why it was
-        made and its size, its download and its restore; a backup now."""
-        headers = person()
-        if not self.member(headers):
-            return self.page_error(403, "forbidden")
-        if not self.maintainer(headers):
-            return self.page_error(403, "maintainers_only")
-        now = self.clock()
+    def backups(self, here: Here) -> list[control.Backup]:
+        """The server's world backups the person may see: a final one (before a deletion) for
+        the maintainers alone."""
+        found = control.list_backups(self.paths(here).backups)
+        return [item for item in found if here.role.maintainer or item.reason != "final"]
+
+    def backups_page(self, server_id: str) -> Response:
+        """A server's world backups page, for its managers and the maintainers: every backup
+        with its time, why it was made and its size, its download and its restore; a backup now."""
+        here = self.visit(server_id, lambda role: role.manages)
+        if isinstance(here, Response):
+            return here
         return self.page(
             "backups.html",
-            backups=control.list_backups(self.config.backups_dir),
-            token=make_token(self.config.secret, PURPOSE_BACKUPS, headers["remote-user"], now),
+            here=here,
+            backups=self.backups(here),
+            token=self.token(here, PURPOSE_BACKUPS),
             size=functools.partial(ui.size, lang=words().lang),
             when=ui.when,
-            href=ui.backup_href,
+            href=functools.partial(ui.backup_href, here.server),
             message=self.message(),
         )
 
-    def backup_download(self, name: str) -> Response:
-        """A world backup, as a file to save (maintainers alone), streamed until DOWNLOAD_SECONDS
-        are up."""
-        headers = person()
-        if not self.member(headers):
-            return self.page_error(403, "forbidden")
-        if not self.maintainer(headers):
-            return self.page_error(403, "maintainers_only")
-        opened = control.open_backup(self.config.backups_dir, name)
+    def backup_download(self, server_id: str, name: str) -> Response:
+        """A world backup, as a file to save (the server's managers and the maintainers; a final
+        one the maintainers alone), streamed until DOWNLOAD_SECONDS are up."""
+        here = self.visit(server_id, lambda role: role.manages)
+        if isinstance(here, Response):
+            return here
+        backup = next((item for item in self.backups(here) if item.name == name), None)
+        opened = None if backup is None else packs.open_listed(self.paths(here).backups / backup.name)
         if opened is None:
-            return self.page_error(404, "not_found")
+            return self.page_error(404, "not_found", here)
         return attachment(opened, name, "application/gzip")
 
-    def states(self) -> list[signup.Json]:
-        """Every request with its state."""
-        return signup.request_states(
-            signup.read_requests(self.config.requests_file), signup.read_decisions(self.config.decisions_file)
-        )
-
-    def accounts(self) -> signup.Json:
+    def accounts(self, here: Here) -> signup.Json:
         """The names' Minecraft accounts, from minecraft-whitelist's status (a hint only)."""
         try:
-            data: Any = json.loads(read_capped(self.config.status_file, STATUS_MAX) or b"{}")
+            data: Any = json.loads(read_capped(self.paths(here).accounts, STATUS_MAX) or b"{}")
         except Unreadable, ValueError:
             return {}
         found: Any = cast(dict[str, Any], data).get("accounts") if isinstance(data, dict) else None
@@ -374,13 +535,14 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         items = cast(dict[Any, Any], found).items()
         return {str(key): str(value) for key, value in items if ACCOUNT.fullmatch(str(value))}
 
-    def download(self, name: str) -> Response:
-        """A pack, as a file to save, streamed until DOWNLOAD_SECONDS are up."""
-        if not self.member(person()):
-            return self.page_error(403, "forbidden")
-        opened = packs.open_pack(self.config.packs_dir, name)
+    def download(self, server_id: str, name: str) -> Response:
+        """A server's pack, as a file to save, streamed until DOWNLOAD_SECONDS are up."""
+        here = self.visit(server_id)
+        if isinstance(here, Response):
+            return here
+        opened = packs.open_pack(self.paths(here).packs, name)
         if opened is None:
-            return self.page_error(404, "not_found")
+            return self.page_error(404, "not_found", here)
         return attachment(opened, name, "application/x-modrinth-modpack+zip")
 
     def icon(self) -> Response:
@@ -389,15 +551,6 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         return Response(data, 200, {"Cache-Control": "private, max-age=86400"}, content_type=kind)
 
     # Forms.
-
-    def refused(self, allowed: bool) -> Response | None:
-        """The answer to a POST the person may not send, or that comes from another site; None
-        when it may go on."""
-        if not allowed:
-            return self.page_error(403, "forbidden")
-        if not same_site(person()):
-            return plain(403, "refused\n")
-        return None
 
     def form(self) -> dict[str, str] | Response:
         """A form's fields (the first of each name), or the answer to a body that is none."""
@@ -419,9 +572,9 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         return {key: values[0] for key, values in fields.items()}
 
     def writer(self, path: str) -> Response:
-        """A writer's path: its form in its own mode, 404 in the others, a GET sent to its page."""
+        """A writer's path: its form in its own mode, 404 in the others, a GET sent to main's page."""
         if request.method != "POST":
-            return see_other(WRITER_PATHS[path])
+            return see_other(servers.Server(servers.MAIN).href(WRITER_PATHS[path]))
         posts: dict[tuple[str, str], Callable[[], Response]] = {
             ("decide", "/join/decide"): self.post_decision,
             ("packs", "/packs/upload"): self.post_upload,
@@ -439,138 +592,185 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         handler = posts.get((self.config.mode, path))
         return handler() if handler else self.page_error(404, "not_found")
 
-    def checked_form(self, allowed: bool, purpose: str, page: str) -> dict[str, str] | Response:
-        """A writer's form when the person may send it, it comes from the page and its token is
-        theirs; else the answer."""
-        refusal = self.refused(allowed)
-        if refusal is not None:
-            return refusal
+    def target(  # pylint: disable=too-many-return-statements  # one per check
+        self, fields: dict[str, str], page: str, allowed: Callable[[servers.Role], bool]
+    ) -> Here | Response:
+        """The server a form names (server, instance) when the person may send it there, and a
+        request may be made for it now; else the answer (403 for a person not allowed, else
+        303 to the page with the message: server_unknown, user, read_only, stale_instance,
+        server_unavailable)."""
+        here = self.here(fields.get("server", ""))
+        if here is None:
+            return see_other("/?m=server_unknown")
+        if not allowed(here.role):
+            return self.page_error(403, "forbidden", here)
+        back_to = here.server.href(page)
+        if not control.USER.fullmatch(here.user):
+            # No file may hold it (the host would refuse the whole file).
+            return see_other(f"{back_to}?m=user")
+        if not here.writable:
+            return see_other(f"{back_to}?m=read_only")
+        if fields.get("instance", "") != here.server.instance:
+            return see_other(f"{back_to}?m=stale_instance")
+        if not here.server.active:
+            return see_other(f"{back_to}?m=server_unavailable")
+        return here
+
+    def checked_form(
+        self, purpose: str, page: str, allowed: Callable[[servers.Role], bool]
+    ) -> tuple[dict[str, str], Here] | Response:
+        """A writer's form and its server when the person may send it (a member, allowed on the
+        server it names), it comes from the page, its token is theirs, and a request may be made
+        for the server now; else the answer."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        if not same_site(headers):
+            return plain(403, "refused\n")
         form = self.form()
         if isinstance(form, Response):
             return form
-        if not token_valid(self.config.secret, purpose, person()["remote-user"], form.get("token", ""), self.clock()):
-            return see_other(f"{page}?m=token")
-        return form
+        here = self.target(form, page, allowed)
+        if isinstance(here, Response):
+            return here
+        if not token_valid(self.config.secret, purpose, here.user, form.get("token", ""), self.clock()):
+            return see_other(f"{here.server.href(page)}?m=token")
+        return form, here
 
     def post_request(self) -> Response:
-        """A family member's request (view)."""
-        headers = person()
-        form = self.checked_form(in_group(headers, self.config.family_group), PURPOSE_REQUEST, "/join")
-        if isinstance(form, Response):
-            return form
+        """A family member's sign-up request for a server (view)."""
+        checked = self.checked_form(PURPOSE_REQUEST, "join", lambda role: role.family)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        files = self.paths(here)
         try:
-            with self.requests.changing() as own:
+            with signup.Store(files.requests, signup.read_requests).changing() as own:
                 signup.add_request(
                     own,
-                    signup.request_states(own, signup.read_decisions(self.config.decisions_file)),
-                    user=headers["remote-user"],
-                    email=headers.get("remote-email", ""),
+                    signup.request_states(own, signup.read_decisions(files.decisions)),
+                    user=here.user,
+                    email=person().get("remote-email", ""),
                     kind=form.get("kind", "self"),
                     name=form.get("name", "").strip(),
                     note=form.get("note", ""),
-                    reserved=self.config.reserved,
+                    reserved=self.reserved(here),
                     max_friends=self.config.max_friends,
                     max_per_day=self.config.max_per_day,
                     now=self.clock(),
+                    instance=here.server.instance,
                 )
         except signup.Refused as refusal_key:
-            return see_other(f"/join?m={refusal_key}")
-        return see_other("/join?m=requested")
+            return back(here, "join", str(refusal_key))
+        return back(here, "join", "requested")
 
     def post_decision(self) -> Response:
-        """A maintainer's decision (decide)."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_DECIDE, "/join")
-        if isinstance(form, Response):
-            return form
+        """A decision on a server's sign-up request by its manager or a maintainer (decide)."""
+        checked = self.checked_form(PURPOSE_DECIDE, "join", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        files = self.paths(here)
         try:
-            with self.decisions.changing() as own:
-                states = signup.request_states(signup.read_requests(self.config.requests_file), own)
-                user = person()["remote-user"]
+            with signup.Store(files.decisions, signup.read_decisions).changing() as own:
+                states = signup.request_states(signup.read_requests(files.requests), own)
                 signup.decide(
-                    own, states, form.get("id", ""), form.get("name", ""), form.get("action", ""), user, self.clock()
+                    own,
+                    states,
+                    form.get("id", ""),
+                    form.get("name", ""),
+                    form.get("action", ""),
+                    here.user,
+                    self.clock(),
+                    here.server.instance,
                 )
         except signup.Refused as refusal_key:
-            return see_other(f"/join?m={refusal_key}")
-        return see_other("/join?m=decided")
+            return back(here, "join", str(refusal_key))
+        return back(here, "join", "decided")
 
     def post_delete(self) -> Response:
-        """A maintainer's deletion of a pack (packs)."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_PACKS, "/")
-        if isinstance(form, Response):
-            return form
+        """A maintainer's deletion of a server's pack (packs)."""
+        checked = self.checked_form(PURPOSE_PACKS, "packs", lambda role: role.maintainer)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
         try:
-            packs.delete_pack(self.config.packs_dir, form.get("name", ""))
+            packs.delete_pack(self.paths(here).packs, form.get("name", ""))
         except packs.PackRefused as refusal_key:
-            return see_other(f"/?m={refusal_key}")
-        return see_other("/?m=deleted")
+            return back(here, "packs", str(refusal_key))
+        return back(here, "packs", "deleted")
 
     def post_cancel(self) -> Response:
-        """A maintainer's cancellation of a waiting import (imports)."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_CANCEL, "/import")
-        if isinstance(form, Response):
-            return form
+        """A maintainer's cancellation of a server's waiting import (imports)."""
+        checked = self.checked_form(PURPOSE_CANCEL, "import", lambda role: role.maintainer)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        files = self.paths(here)
         try:
-            imports.cancel(self.config.imports_dir, self.config.import_status_file, form.get("id", ""))
+            imports.cancel(files.imports, files.import_status, form.get("id", ""))
         except imports.ImportRefused as refusal_key:
-            return see_other(f"/import?m={refusal_key}")
-        return see_other("/import?m=import_cancelled")
+            return back(here, "import", str(refusal_key))
+        return back(here, "import", "import_cancelled")
 
     def control_request(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a request's parts
         self,
+        here: Here,
         page: str,
-        form: dict[str, str],
         fields: dict[str, Any],
         done: str,
         check: Callable[[control.Status], None] | None = None,
     ) -> Response:
-        """Leaves a control request (with who asked, for the server the form names: one of
-        SERVERS, "main" when it names none) for the host, then 303 to the page; the checks (check,
-        the requests not finished) and the write under the folder's lock, so two at once cannot
-        both pass them."""
-        server_id = form.get("server", control.MAIN)
-        if server_id not in self.config.servers:
-            return see_other(f"{page}?m=server_unknown")
-        user, now = person()["remote-user"], self.clock()
-        if not control.USER.fullmatch(user):
-            return see_other(back(page, server_id, "user"))
+        """Leaves a control request (with who asked, for the server and instance) for the host,
+        then 303 to the server's page; the checks (check, the requests not finished) and the
+        write under the folder's lock, so two at once cannot both pass them."""
+        now = self.clock()
+        server = here.server
         try:
             with packs.locked(self.config.control_dir):
-                status = control.read_status(self.config.control_status_file, now, server_id)
+                status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
                 if check is not None:
                     check(status)
-                control.write_request(self.config.control_dir, {**fields, "by": user}, status, now)
+                control.write_request(
+                    self.config.control_dir, {**fields, "by": here.user}, status, now, server.instance
+                )
         except control.ControlRefused as refusal_key:
-            return see_other(back(page, server_id, str(refusal_key)))
-        return see_other(back(page, server_id, done))
+            return back(here, page, str(refusal_key))
+        return back(here, page, done)
 
     def post_start(self) -> Response:
-        """A start of the sleeping or stopped server (control): anyone of the family or the
-        maintainers, while it neither runs nor is being changed, once at a time and at most
-        STARTS_PER_HOUR times an hour each."""
-        form = self.checked_form(self.member(person()), PURPOSE_START, "/server")
-        if isinstance(form, Response):
-            return form
-        user, now = person()["remote-user"], self.clock()
+        """A start of a sleeping or stopped server (control): its whitelisted players, its
+        managers and the maintainers, while it neither runs nor is being changed, once at a time
+        and at most STARTS_PER_HOUR times an hour each."""
+        checked = self.checked_form(PURPOSE_START, "", lambda role: role.member)
+        if isinstance(checked, Response):
+            return checked
+        _, here = checked
+        if not self.may_start(here):
+            return back(here, "", "start_whitelist")
+        now = self.clock()
 
         def check(status: control.Status) -> None:
             requests = control.list_requests(self.config.control_dir)
-            control.check_start(requests, status, user, now, self.config.starts_per_hour)
+            control.check_start(requests, status, here.user, now, self.config.starts_per_hour)
 
-        return self.control_request("/server", form, {"action": "start"}, "start_asked", check)
+        return self.control_request(here, "", {"action": "start"}, "start_asked", check)
 
     def post_server(self, action: str) -> Response:
-        """A maintainer's stop or restart (control): announced in the game, saved first."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_SERVER, "/server")
-        if isinstance(form, Response):
-            return form
-        return self.control_request("/server", form, {"action": action}, f"{action}_asked")
+        """A stop or restart by the server's manager or a maintainer (control): announced in the
+        game, saved first."""
+        checked = self.checked_form(PURPOSE_SERVER, "", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        return self.control_request(checked[1], "", {"action": action}, f"{action}_asked")
 
     def post_settings(self) -> Response:
-        """A maintainer's settings (control): the ones the form gives that the inventory does not
-        set, each one of its values."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_SETTINGS, "/server")
-        if isinstance(form, Response):
-            return form
+        """The settings by the server's manager or a maintainer (control): the ones the form
+        gives that the inventory does not set, each one of its values."""
+        checked = self.checked_form(PURPOSE_SETTINGS, "", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
         chosen: dict[str, str] = {}
 
         def check(status: control.Status) -> None:
@@ -578,96 +778,117 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
 
         # Checked against the status read under the lock: check fills chosen before the write.
         fields = {"action": "settings", "settings": chosen}
-        return self.control_request("/server", form, fields, "settings_asked", check)
+        return self.control_request(here, "", fields, "settings_asked", check)
 
     def post_players(self) -> Response:
-        """A maintainer's op, deop, kick, ban or pardon of a Minecraft name (control)."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_PLAYERS, "/server")
-        if isinstance(form, Response):
-            return form
+        """An op, deop, kick, ban or pardon of a Minecraft name by the server's manager or a
+        maintainer (control)."""
+        checked = self.checked_form(PURPOSE_PLAYERS, "", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
         action, player = form.get("action", ""), form.get("player", "").strip()
         if action not in control.PLAYER_ACTIONS:
-            return see_other("/server?m=player_action")
+            return back(here, "", "player_action")
         if not control.PLAYER.fullmatch(player):
-            return see_other("/server?m=player_name")
-        return self.control_request("/server", form, {"action": action, "player": player}, "player_asked")
+            return back(here, "", "player_name")
+        return self.control_request(here, "", {"action": action, "player": player}, "player_asked")
 
     def post_backup(self) -> Response:
-        """A maintainer's backup of the world now (control)."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_BACKUPS, "/backups")
-        if isinstance(form, Response):
-            return form
-        return self.control_request("/backups", form, {"action": "backup"}, "backup_asked")
+        """A backup of the server's world now, by its manager or a maintainer (control)."""
+        checked = self.checked_form(PURPOSE_BACKUPS, "backups", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        return self.control_request(checked[1], "backups", {"action": "backup"}, "backup_asked")
 
     def post_restore(self) -> Response:
-        """A maintainer's restore of a world backup (control), by its name: the host checks it is
-        one of its backups."""
-        form = self.checked_form(self.maintainer(person()), PURPOSE_BACKUPS, "/backups")
-        if isinstance(form, Response):
-            return form
+        """A restore of a world backup by the server's manager or a maintainer (control), by its
+        name: the host checks it is one of its backups. A final one (before a deletion): the
+        maintainers alone."""
+        checked = self.checked_form(PURPOSE_BACKUPS, "backups", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
         name = form.get("backup", "")
         if not control.BACKUP.fullmatch(name):
-            return see_other("/backups?m=backup_missing")
-        return self.control_request("/backups", form, {"action": "restore", "backup": name}, "restore_asked")
+            return back(here, "backups", "backup_missing")
+        if control.reason_of(name) == "final" and not here.role.maintainer:
+            return back(here, "backups", "backup_final")
+        return self.control_request(here, "backups", {"action": "restore", "backup": name}, "restore_asked")
 
     def post_upload(self) -> Response:
-        """A maintainer's upload of a pack (packs)."""
-        return self.multipart("/", self.config.max_upload, self.upload)
+        """A maintainer's upload of a pack for a server (packs)."""
+        return self.multipart("packs", self.config.max_upload, self.upload)
 
     def post_import(self) -> Response:
-        """A maintainer's upload of a world's archive (imports)."""
-        return self.multipart("/import", self.config.max_import, self.import_upload)
+        """A maintainer's upload of a world's archive for a server (imports)."""
+        return self.multipart("import", self.config.max_import, self.import_upload)
 
-    def multipart(self, page: str, limit: int, work: Callable[[bytes], Response]) -> Response:
-        """An upload's checks before its body is read (who, from where, a form with a boundary,
-        its size), then work on its boundary, one upload at a time: read as it arrives, the token
-        before the file."""
-        refusal = self.refused(self.maintainer(person()))
-        if refusal is not None:
-            return refusal
+    def multipart(  # pylint: disable=too-many-return-statements  # one per check
+        self, page: str, limit: int, work: Callable[[Here, bytes], Response]
+    ) -> Response:
+        """An upload's checks before its body is read (who, from where, the server its address
+        names, a form with a boundary, its size), then work on its boundary, one upload at a
+        time: read as it arrives, the token before the file."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        if not same_site(headers):
+            return plain(403, "refused\n")
         kind, options = parse_options_header(request.headers.get("Content-Type", ""))
         boundary = options.get("boundary", "")
         if kind.lower() != "multipart/form-data" or not BOUNDARY.fullmatch(boundary):
             return plain(415, "unsupported media type\n")
         if (request.content_length or 0) > limit + UPLOAD_OVERHEAD:
             return self.page_error(413, "m_large")
+        here = self.target(request.args.to_dict(), page, lambda role: role.maintainer)
+        if isinstance(here, Response):
+            if here.status_code == 303:
+                drain()
+            return here
         # One upload at a time: the free space is checked for it alone.
         if not self.uploading.acquire(blocking=False):  # pylint: disable=consider-using-with  # released below
             drain()
-            return see_other(f"{page}?m=busy")
+            return back(here, page, "busy")
         try:
-            return work(boundary.encode("ascii"))
+            return work(here, boundary.encode("ascii"))
         finally:
             self.uploading.release()
 
-    def upload(self, boundary: bytes) -> Response:
+    def upload(self, here: Here, boundary: bytes) -> Response:
         """post_upload's work, one at a time."""
         now = self.clock()
-        packs.remove_stale(self.config.packs_dir, now)
-        if packs.free_bytes(self.config.packs_dir) - (request.content_length or 0) < self.config.min_free:
+        folder = self.paths(here).packs
+        packs.remove_stale(folder, now)
+        if packs.free_bytes(folder) - (request.content_length or 0) < self.config.min_free:
             drain()
-            return see_other("/?m=space")
+            return back(here, "packs", "space")
 
         def open_pack(name: str) -> Sink:
             if not packs.UPLOAD_NAME.fullmatch(name):
                 raise packs.PackRefused("filename")
-            return packs.Incoming(self.config.packs_dir, self.config.max_upload)
+            return packs.Incoming(folder, self.config.max_upload)
 
         form = Upload(PURPOSE_PACKS, open_pack, "nofile")
-        return self.received("/", boundary, now, form, lambda: cast(packs.Incoming, form.sinks[0]).place(form.name))
 
-    def import_upload(self, boundary: bytes) -> Response:
+        def place() -> None:
+            cast(packs.Incoming, form.sinks[0]).place(form.name)
+
+        return self.received(here, "packs", boundary, now, form, place)
+
+    def import_upload(self, here: Here, boundary: bytes) -> Response:
         """post_import's work, one at a time: the archive and the parts chosen, then the request
-        beside it. Refused while WAITING_MAX imports are not finished."""
+        beside it. Refused while WAITING_MAX of the server's imports are not finished."""
         now = self.clock()
-        folder, status_file = self.config.imports_dir, self.config.import_status_file
+        files = self.paths(here)
+        folder, status_file = files.imports, files.import_status
         imports.remove_stale(folder, now)
         if not imports.has_room(folder, request.content_length or 0, self.config.min_free):
             drain()
-            return see_other("/import?m=space")
+            return back(here, "import", "space")
         if imports.waiting(folder, status_file) >= imports.WAITING_MAX:
             drain()
-            return see_other("/import?m=import_waiting")
+            return back(here, "import", "import_waiting")
 
         def open_archive(name: str) -> Sink:
             if not imports.UPLOAD_NAME.fullmatch(name):
@@ -685,21 +906,23 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                 raise imports.ImportRefused("import_player")
             request_data = {
                 "id": import_id,
+                "server": here.server.id,
+                "instance": here.server.instance,
                 "archive": import_id + imports.SUFFIXES[archive.kind],
                 "format": archive.kind,
                 "name": form.name,
                 "size": archive.size,
                 "parts": ["map", *(part for part in imports.PARTS if part in chosen)],
                 "player": player,
-                "by": person()["remote-user"],
+                "by": here.user,
                 "created": imports.stamp(now),
             }
             archive.place(import_id, request_data)
 
-        return self.received("/import", boundary, now, form, place)
+        return self.received(here, "import", boundary, now, form, place)
 
     def received(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # an upload's parts
-        self, page: str, boundary: bytes, now: float, form: Upload, place: Callable[[], None]
+        self, here: Here, page: str, boundary: bytes, now: float, form: Upload, place: Callable[[], None]
     ) -> Response:
         """Reads the form, then places its file; whatever goes wrong, nothing of it stays."""
         placed = False
@@ -709,14 +932,14 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             placed = True
         except packs.PackRefused as refusal_key:
             drain()
-            return see_other(f"{page}?m={refusal_key}")
+            return back(here, page, str(refusal_key))
         except BodyError:
             return plain(400, "bad request\n")
         finally:
             if not placed:
                 for sink in form.sinks:
                     sink.discard()
-        return see_other(f"{page}?m=uploaded" if page == "/" else f"{page}?m=import_uploaded")
+        return back(here, page, "uploaded" if page == "packs" else "import_uploaded")
 
     def receive(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements  # one per kind of part
         self, boundary: bytes, now: float, form: Upload
@@ -783,10 +1006,15 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
-def back(page: str, server_id: str, key: str) -> str:
-    """A control form's answer: its page with the message key, and the server when it is not the
-    main one (both checked: fixed keys, a server id of SERVERS)."""
-    return f"{page}?m={key}" + ("" if server_id == control.MAIN else f"&server={server_id}")
+def back(here: Here, page: str, key: str) -> Response:
+    """A form's answer: 303 to the server's page with the message key (both checked: a listed
+    server's id, a fixed key)."""
+    return see_other(f"{here.server.href(page)}?m={key}")
+
+
+def upload_query(server: servers.Server) -> str:
+    """An upload's address's query: the server and its instance (checked before the body is read)."""
+    return urllib.parse.urlencode({"server": server.id, "instance": server.instance})
 
 
 def attachment(opened: tuple[BinaryIO, int], name: str, kind: str) -> Response:
@@ -807,12 +1035,32 @@ def stream(file: BinaryIO) -> Iterator[bytes]:
             yield chunk
 
 
-def moved(**_: str) -> Response:
-    """File Browser's pages of before: the pack page, for good."""
-    return cast(Response, redirect("/", 301))
+def moved(location: str) -> Response:
+    """An address of before, for good (301)."""
+    return cast(Response, redirect(location, 301))
 
 
-def create_app(  # pylint: disable=too-many-locals  # the handlers are its locals
+def legacy(page: str) -> Callable[..., Response]:
+    """A single server's page of before (0.4): main's, for good; /server?server=<id> that server's."""
+
+    def answer(**_: str) -> Response:
+        server_id = request.args.get("server", servers.MAIN) if page == "" else servers.MAIN
+        server_id = server_id if servers.ID.fullmatch(server_id) else servers.MAIN
+        return moved(servers.Server(server_id).href(page))
+
+    return answer
+
+
+def legacy_file(page: str) -> Callable[..., Response]:
+    """A download's address of before (/packs/<name>, /backups/<name>): main's, for good."""
+
+    def answer(name: str) -> Response:
+        return moved(servers.Server(servers.MAIN).href(f"{page}/{urllib.parse.quote(name, safe='')}"))
+
+    return answer
+
+
+def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the handlers are its locals
     config: Config, clock: Callable[[], float] = time.time
 ) -> Flask:
     """The portal in the configured mode: its routes alone, every answer with the security
@@ -828,7 +1076,7 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
     inner = app.wsgi_app
 
     def trimmed(environ: dict[str, Any], start_response: Any) -> Any:
-        # /join/ is /join: the paths are matched without a trailing slash.
+        # /join/ is /join, /s/main/ is /s/main: the paths are matched without a trailing slash.
         environ["PATH_INFO"] = str(environ.get("PATH_INFO", "")).rstrip("/") or "/"
         return inner(environ, start_response)
 
@@ -841,20 +1089,28 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
     for path in WRITER_PATHS:
         route(path, path, functools.partial(portal.writer, path), ("GET", "POST"))
     if view:
-        route("/", "pack_page", portal.pack_page)
-        route("/join", "join_page", portal.join_page, ("GET", "POST"))
-        route("/import", "import_page", portal.import_page)
-        route("/server", "server_page", portal.server_page)
-        route("/backups", "backups_page", portal.backups_page)
-        route("/backups/<name>", "backup_download", portal.backup_download)
-        route("/packs/<name>", "download", portal.download)
+        route("/", "servers_page", portal.servers_page)
+        route("/s", "switch", portal.switch)
+        route("/s/<server_id>", "server_page", portal.server_page)
+        route("/s/<server_id>/packs", "pack_page", portal.pack_page)
+        route("/s/<server_id>/packs/<name>", "download", portal.download)
+        route("/s/<server_id>/join", "join_page", portal.join_page)
+        route("/s/<server_id>/import", "import_page", portal.import_page)
+        route("/s/<server_id>/backups", "backups_page", portal.backups_page)
+        route("/s/<server_id>/backups/<name>", "backup_download", portal.backup_download)
         route("/icon", "icon", portal.icon)
         route("/favicon.ico", "favicon", portal.icon)
         route("/static/portal.css", "style", lambda: Response(style, 200, STYLE_HEADERS, content_type="text/css"))
-        route("/join/admin", "admin", lambda: see_other("/join"))
+        join = legacy("join")
+        route("/join", "join", lambda: portal.post_request() if request.method == "POST" else join(), ("GET", "POST"))
+        for old, page in LEGACY.items():
+            if old != "/join":
+                route(old, old, legacy(page))
+        route("/packs/<name>", "/packs/", legacy_file("packs"))
+        route("/backups/<name>", "/backups/", legacy_file("backups"))
         for old in ("/files", "/download"):
-            route(old, old, moved)
-            route(old + "/<path:_rest>", old + "/", moved)
+            route(old, old, legacy("packs"))
+            route(old + "/<path:_rest>", old + "/", legacy("packs"))
 
     @app.before_request
     def deadline() -> Response | None:
@@ -881,6 +1137,10 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
     @app.errorhandler(Unreadable)
     def unreadable(_: Unreadable) -> Response:
         return portal.page_error(503, "unreadable")
+
+    @app.errorhandler(servers.UpdatePending)
+    def update_pending(_: servers.UpdatePending) -> Response:
+        return portal.page_error(503, "update_pending")
 
     @app.errorhandler(HTTPException)
     def http_error(error: HTTPException) -> Response:

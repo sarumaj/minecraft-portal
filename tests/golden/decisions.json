@@ -4,27 +4,31 @@
   "name": "Bob_1",
   "action": "approve",
   "by": "dawid",
-  "at": "2026-12-14T10:05:00Z"
+  "at": "2026-12-14T10:05:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  },
  {
   "id": "0000000000000002",
   "name": "Carl",
   "action": "deny",
   "by": "dawid",
-  "at": "2026-12-14T10:06:00Z"
+  "at": "2026-12-14T10:06:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  },
  {
   "id": "0000000000000003",
   "name": "Dora",
   "action": "approve",
   "by": "dawid",
-  "at": "2026-12-14T10:07:00Z"
+  "at": "2026-12-14T10:07:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  },
  {
   "id": "0000000000000003",
   "name": "Dora",
   "action": "remove",
   "by": "maciej",
-  "at": "2026-12-14T10:08:00Z"
+  "at": "2026-12-14T10:08:00Z",
+  "instance": "0123456789abcdef0123456789abcdef"
  }
 ]

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 
 import pytest
-from conftest import NOW, SECRET, Portal, handle, maintainer, modpack, multipart, routes_of
+from conftest import upload_path, NOW, SECRET, Portal, handle, maintainer, modpack, multipart, routes_of
 
 from minecraft_portal import app as portal
 from minecraft_portal.security import make_token
@@ -29,7 +29,7 @@ def token() -> bytes:
 
 def send(site: Portal, body: bytes, kind: str = KIND) -> tuple[int, str]:
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
-    response = handle(site.packs, "POST", "/packs/upload", headers, body)
+    response = handle(site.packs, "POST", upload_path("/packs/upload", "main"), headers, body)
     return response.status, response.headers.get("location", "")
 
 
@@ -43,19 +43,19 @@ def test_the_parts_whatever_the_pieces(site: Portal, monkeypatch: pytest.MonkeyP
     # A file whose data looks like a boundary in places, and fields the portal does not know.
     content = modpack(extra={"overrides/x.bin": os.urandom(3000) + b"\r\n--\r\n" + B[:-4]})
     body, _ = multipart([("token", None, token()), ("empty", None, b"")], [("file", "a b.mrpack", content)])
-    assert send(site, body) == (303, "/?m=uploaded")
+    assert send(site, body) == (303, "/s/main/packs?m=uploaded")
     assert (site.packs_dir / "a b.mrpack").read_bytes() == content
 
 
 def test_a_token_too_long_is_no_token(site: Portal) -> None:
     body, _ = multipart([("token", None, token() + b"x" * 5000)], [("file", "a.mrpack", modpack())])
-    assert send(site, body) == (303, "/?m=token")
+    assert send(site, body) == (303, "/s/main/packs?m=token")
     assert not files(site)
 
 
 def test_only_the_first_file_counts(site: Portal) -> None:
     body, _ = multipart([("token", None, token())], [("file", "a.mrpack", modpack()), ("file", "b.mrpack", b"x")])
-    assert send(site, body) == (303, "/?m=uploaded")
+    assert send(site, body) == (303, "/s/main/packs?m=uploaded")
     assert files(site) == ["a.mrpack"]
 
 
@@ -104,13 +104,16 @@ def test_an_upload_without_a_usable_boundary_is_refused(site: Portal, kind: str)
 
 def test_a_quoted_boundary_in_any_case_is_read(site: Portal) -> None:
     body, _ = multipart([("token", None, token())], [("file", "a.mrpack", modpack())])
-    assert send(site, body, 'Multipart/Form-Data; boundary="----WebKitFormBoundaryX3abcDEF"') == (303, "/?m=uploaded")
+    assert send(site, body, 'Multipart/Form-Data; boundary="----WebKitFormBoundaryX3abcDEF"') == (
+        303,
+        "/s/main/packs?m=uploaded",
+    )
 
 
 def test_a_second_token_field_is_not_added_to_the_first(site: Portal) -> None:
     good = token()
     body, _ = multipart([("token", None, good[:10]), ("token", None, good[10:])], [("file", "a.mrpack", modpack())])
-    assert send(site, body) == (303, "/?m=token")
+    assert send(site, body) == (303, "/s/main/packs?m=token")
     assert not files(site)
 
 
@@ -123,10 +126,12 @@ def test_a_busy_upload_whose_body_breaks_off_is_still_answered(site: Portal) -> 
     body, _ = multipart([("token", None, token())], [("file", "a.mrpack", modpack())])
     headers = maintainer() | {"content-type": KIND, "sec-fetch-site": "same-origin"}
     with routes_of(site.packs).uploading:
-        response = handle(site.packs, "POST", "/packs/upload", headers, body[:100], length=len(body))
-    assert response.headers["location"] == "/?m=busy"
+        response = handle(
+            site.packs, "POST", upload_path("/packs/upload", "main"), headers, body[:100], length=len(body)
+        )
+    assert response.headers["location"] == "/s/main/packs?m=busy"
 
 
 def test_a_body_in_chunks_is_refused(site: Portal) -> None:
     headers = maintainer() | {"content-type": KIND, "transfer-encoding": "chunked"}
-    assert handle(site.packs, "POST", "/packs/upload", headers, b"0\r\n\r\n").status == 400
+    assert handle(site.packs, "POST", upload_path("/packs/upload", "main"), headers, b"0\r\n\r\n").status == 400

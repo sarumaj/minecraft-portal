@@ -1,34 +1,52 @@
 # minecraft-portal
 
-The web portal of a family's Minecraft server, at one address behind a reverse proxy with
-forward authentication (Traefik and Authelia):
+The web portal of a family's Minecraft servers, at one address behind a reverse proxy with
+forward authentication (Traefik and Authelia). The host reports its servers (`servers-status`,
+[File contracts](#file-contracts)); each has its own pages under `/s/<id>/`:
 
-- **`/` the modpack page**: the Modrinth modpack (`.mrpack`) the server runs, every uploaded
-  pack with its size and date, downloads for the family; for the maintainers the upload of a
-  new pack and the deletion of an old one (never the one the server runs).
-- **`/server` the server page**: the server's state (online, starting, sleeping, stopped,
-  failed, being changed), who is online, its Minecraft version and modpack, for everyone signed
-  in; any family member may start it while it does not run (sleeping, stopped, failed or its
-  state not known: the Aternos model); the
-  maintainers also stop and restart it, give and take operator rights, kick, ban and pardon, and
-  change a few safe settings.
-- **`/join` the sign-up page**: a family member asks for a Minecraft name to be whitelisted,
-  their own or a friend's, and sees their requests' states; a maintainer also sees the
-  requests waiting and the recent decisions, and approves, denies or removes.
-- **`/import` the world import page** (maintainers): a world from another Minecraft Java server,
-  uploaded as its folder's or its backup's archive (`.zip`, `.tar.gz`), with what to bring
+- **`/` the servers**: every server with its title, its address for the Minecraft client, its
+  state, its owner and the person's role on it.
+- **`/s/<id>/` the server page**: the server's state (online, starting, sleeping, stopped,
+  failed, being changed), who is online, its Minecraft version and modpack, its owner and
+  managers, for everyone signed in; the players on its whitelist, its managers and the
+  maintainers may start it while it does not run (sleeping, stopped, failed or its state not
+  known: the Aternos model); its managers and the maintainers also stop and restart it, give and
+  take operator rights, kick, ban and pardon, and change a few safe settings.
+- **`/s/<id>/packs` the modpack page**: the Modrinth modpack (`.mrpack`) the server runs, every
+  uploaded pack with its size and date, downloads for the family; for the maintainers the upload
+  of a new pack and the deletion of an old one (never the one the server runs).
+- **`/s/<id>/join` the sign-up page**: a family member asks for a Minecraft name to be
+  whitelisted on the server, their own or a friend's, and sees their requests' states; its
+  managers and the maintainers also see the requests waiting and the recent decisions, and
+  approve, deny or remove.
+- **`/s/<id>/import` the world import page** (maintainers): a world from another Minecraft Java
+  server, uploaded as its folder's or its backup's archive (`.zip`, `.tar.gz`), with what to bring
   besides the map (the players' data, the Nether and the End, the mods' data, the settings); the
   imports with the state the host reports, and the cancellation of one that waits. As often as
   wanted: each import replaces the world.
-- **`/backups` the world backups page** (maintainers): every world backup with its time, why it
-  was made and its size, its download, its restore, and a backup now.
+- **`/s/<id>/backups` the world backups page** (its managers and the maintainers): every world
+  backup with its time, why it was made and its size, its download, its restore, and a backup
+  now. The last backup before a deletion (`-final`): the maintainers alone.
+
+The roles (per server, from the host's `servers-status` and the role's `people.json`):
+
+| Role       | Who                                                                                                                  | May                                                                                                  |
+|------------|----------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| maintainer | `MAINTAINER_GROUP` (the proxy's `Remote-Groups`)                                                                     | everything on every server                                                                           |
+| owner      | the server's `owner`, while a maintainer (and in `people.json`'s maintainers)                                        | as a maintainer (shown on the pages; without one: "no owner, any maintainer")                        |
+| manager    | one of the server's `managers`, while in `FAMILY_GROUP` (headers and `people.json`), the grant not in `stale_grants` | start, stop, restart, settings, players, sign-up decisions, backups, restores (no packs, no imports) |
+| player     | `FAMILY_GROUP`                                                                                                       | see every server, download its packs, sign up; start it while on its whitelist                       |
+
+A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is
+approved there, or a Minecraft name `people.json` gives them is approved there or (main alone)
+is one of the inventory's names (`RESERVED`).
 
 It replaces the File Browser pack page and the sign-up page of the HomeLab's `minecraft` role.
-The server itself is never touched: the host's own scripts read what the portal writes
-(`minecraft-pack` puts the server on the newest pack, `minecraft-whitelist` lets the approved
+The servers themselves are never touched: the host's own scripts read what the portal writes
+(`minecraft-pack` puts a server on its newest pack, `minecraft-whitelist` lets the approved
 names in and sends the mails, `minecraft-import` checks an uploaded world and puts it in place,
-`minecraft-control` starts, stops and backs up the server, puts it to sleep when nobody plays,
-and reports its state).
+`minecraft-control` starts, stops and backs up a server, puts it to sleep when nobody plays,
+and reports its state, `minecraft-servers` reports the servers).
 
 Flask with Jinja templates under gunicorn (Python 3.14), no JavaScript, no external asset;
 English, German and Polish by the browser's `Accept-Language`; light and dark.
@@ -37,53 +55,68 @@ English, German and Polish by the browser's `Accept-Language`; light and dark.
 
 One image, run as five containers, each with only the mounts it needs, so the one the family
 reaches with every page view can never approve a name, change a pack, import a world or act on
-the server:
+a server:
 
-| `MODE`    | Answers                                         | Writes                  | Group checked                 |
-|-----------|-------------------------------------------------|-------------------------|-------------------------------|
-| `view`    | the pages, the downloads, the family's requests | `requests.json` only    | family (maintainers see more) |
-| `decide`  | the maintainers' decisions                      | `decisions.json` only   | maintainers                   |
-| `packs`   | the maintainers' uploads and deletions          | the packs folder only   | maintainers                   |
-| `imports` | the maintainers' world uploads and cancels      | the imports folder only | maintainers                   |
-| `control` | the starts, the maintainers' server controls    | the control folder only | family starts, maintainers    |
+| `MODE`    | Answers                                         | Writes                           | Role checked                                       |
+|-----------|-------------------------------------------------|----------------------------------|----------------------------------------------------|
+| `view`    | the pages, the downloads, the family's requests | `<id>/requests.json` only        | family (more for managers and maintainers)         |
+| `decide`  | the sign-up decisions                           | `<id>/decisions.json` only       | the server's managers, maintainers                 |
+| `packs`   | the maintainers' uploads and deletions          | the packs' `<id>` folders only   | maintainers                                        |
+| `imports` | the maintainers' world uploads and cancels      | the imports' `<id>` folders only | maintainers                                        |
+| `control` | the starts, the server controls                 | the control folder only          | whitelisted players' starts, managers, maintainers |
 
 The privileged forms on the pages post to paths no page is at; the proxy sends those paths to
-the writer containers, which answer with a redirect (303) back to the page.
+the writer containers, which answer with a redirect (303) back to the server's page. Every form
+names its server and instance (`server`, `instance`: hidden fields; an upload's in its address's
+query, `?server=<id>&instance=<32 hex>`, so they are checked before its body is read). A writer
+takes a form only for a server the host lists as `active`, of the same instance (else
+`stale_instance`: the server was deleted and made again since the page was shown), while the
+portal is not read-only.
+
+**Read-only**: with `READ_ONLY=1`, a `servers-status` older than five minutes, or none (see
+`SERVERS`), every page says so and shows no form, and every writer answers `?m=read_only`
+without writing. A `servers-status` or `people.json` of another contract version (`"v"`) is
+answered 503 "update pending" on every page and form (the health check, the icon and the style
+still answer).
 
 ## Routes
 
-| Method | Path                          | Mode      | What                                                        |
-|--------|-------------------------------|-----------|-------------------------------------------------------------|
-| GET    | `/`                           | `view`    | the modpack page (family, maintainers)                      |
-| GET    | `/packs/<name>`               | `view`    | a pack's download, as an attachment (family, maintainers)   |
-| GET    | `/join`                       | `view`    | the sign-up page (family, maintainers)                      |
-| POST   | `/join`                       | `view`    | a request (family), then 303 to `/join`                     |
-| GET    | `/import`                     | `view`    | the world import page (maintainers)                         |
-| GET    | `/server[?server=<id>]`       | `view`    | the server page (family, maintainers)                       |
-| GET    | `/backups`                    | `view`    | the world backups page (maintainers)                        |
-| GET    | `/backups/<name>`             | `view`    | a world backup's download, as an attachment (maintainers)   |
-| GET    | `/icon`, `/favicon.ico`       | `view`    | the icon (the deployment's, else a neutral one)             |
-| GET    | `/static/portal.css`          | `view`    | the pages' style (every page, also the writers' answers)    |
-| GET    | `/join/admin`                 | `view`    | 303 to `/join` (the old maintainers' page, linked in mails) |
-| GET    | `/files[/…]`, `/download[/…]` | `view`    | 301 to `/` (File Browser's and the old download page's)     |
-| POST   | `/join/decide`                | `decide`  | a decision (maintainers), then 303 to `/join`               |
-| POST   | `/packs/upload`               | `packs`   | an upload (maintainers), then 303 to `/`                    |
-| POST   | `/packs/delete`               | `packs`   | a deletion (maintainers), then 303 to `/`                   |
-| POST   | `/import/upload`              | `imports` | a world's archive (maintainers), then 303 to `/import`      |
-| POST   | `/import/cancel`              | `imports` | a waiting import cancelled (maintainers), then 303 back     |
-| POST   | `/server/start`               | `control` | a start (family, maintainers), then 303 to `/server`        |
-| POST   | `/server/stop`, `/restart`    | `control` | a stop, a restart (maintainers), then 303 to `/server`      |
-| POST   | `/server/players`             | `control` | op, deop, kick, ban, pardon (maintainers), then 303 back    |
-| POST   | `/server/settings`            | `control` | the settings (maintainers), then 303 to `/server`           |
-| POST   | `/backups/create`, `/restore` | `control` | a backup now, a restore (maintainers), then 303 back        |
-| GET    | the writers' paths above      | any       | 303 to their page                                           |
-| GET    | `/healthz`                    | any       | `ok` (the image's health check)                             |
+| Method | Path                                                                                                       | Mode      | What                                                                                                       |
+|--------|------------------------------------------------------------------------------------------------------------|-----------|------------------------------------------------------------------------------------------------------------|
+| GET    | `/`                                                                                                        | `view`    | the servers (family, maintainers)                                                                          |
+| GET    | `/s?id=<id>`                                                                                               | `view`    | 303 to `/s/<id>/` (the header's server switcher, a GET form)                                               |
+| GET    | `/s/<id>/`                                                                                                 | `view`    | the server page (family, maintainers)                                                                      |
+| GET    | `/s/<id>/packs`                                                                                            | `view`    | the modpack page (family, maintainers)                                                                     |
+| GET    | `/s/<id>/packs/<name>`                                                                                     | `view`    | a pack's download, as an attachment (family, maintainers)                                                  |
+| GET    | `/s/<id>/join`                                                                                             | `view`    | the sign-up page (family, maintainers)                                                                     |
+| POST   | `/join`                                                                                                    | `view`    | a request (family), then 303 to `/s/<id>/join`                                                             |
+| GET    | `/s/<id>/import`                                                                                           | `view`    | the world import page (maintainers)                                                                        |
+| GET    | `/s/<id>/backups`                                                                                          | `view`    | the world backups page (managers, maintainers)                                                             |
+| GET    | `/s/<id>/backups/<name>`                                                                                   | `view`    | a world backup's download, as an attachment (managers, maintainers)                                        |
+| GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                            |
+| GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                   |
+| GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good |
+| GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (File Browser's and the old download page's)                                        |
+| POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                             |
+| POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`                                                       |
+| POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                      |
+| POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`                                              |
+| POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                    |
+| POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                               |
+| POST   | `/server/stop`, `/restart`                                                                                 | `control` | a stop, a restart (managers, maintainers), then 303 to `/s/<id>/`                                          |
+| POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers), then 303 back                                         |
+| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/`                                               |
+| POST   | `/backups/create`, `/restore`                                                                              | `control` | a backup now, a restore (managers, maintainers), then 303 back                                             |
+| GET    | the writers' paths above                                                                                   | any       | 303 to main's page                                                                                         |
+| GET    | `/healthz`                                                                                                 | any       | `ok` (the image's health check)                                                                            |
 
-Every other path is 404 in every mode, and each mode answers 404 for the others' routes. A
-form's answer names a fixed message (`?m=<key>`); nothing a person typed is ever reflected.
+Every other path is 404 in every mode (also `/s/<id>/…` of a server the host does not list), and
+each mode answers 404 for the others' routes. A form's answer names a fixed message (`?m=<key>`);
+nothing a person typed is ever reflected.
 
 The proxy's routes, all behind the same forward authentication (which must pass
-`Remote-User`, `Remote-Groups` and `Remote-Email` and strip the client's copies):
+`Remote-User`, `Remote-Groups` and `Remote-Email` and strip the client's copies), are those of
+0.4 (the uploads' query does not change a `Path` rule):
 
 | Rule                                                                                        | Container |
 |---------------------------------------------------------------------------------------------|-----------|
@@ -96,85 +129,145 @@ The proxy's routes, all behind the same forward authentication (which must pass
 ## Mounts
 
 The container paths are the defaults of the environment below; the HomeLab paths are the role's
-(`minecraft_data_dir` = `/data/apps/minecraft`, `minecraft_project_dir` = `/opt/minecraft`).
+(`minecraft_data_dir` = `<data>` = `/data/apps/minecraft`, `minecraft_project_dir` = `<project>` =
+`/opt/minecraft`). Each per-function folder holds a folder per server (`<folder>/<id>/`: layout
+v2), which the host makes (root-owned parents, 0755; the `<id>` folders the portal writes belong
+to its user); the portal never makes, renames or removes a server's folder, and builds a path
+only from a server id the host lists.
 
-| Container path         | HomeLab path                | `view` | `decide` | `packs` | `imports` | `control` |
-|------------------------|-----------------------------|--------|----------|---------|-----------|-----------|
-| `/run/secrets/portal`  | the form secret (a file)    | ro     | ro       | ro      | ro        | ro        |
-| `/data/requests`       | `<data>/signup`             | **rw** | ro       | –       | –         | –         |
-| `/data/decisions`      | `<data>/signup-decisions`   | ro     | **rw**   | –       | –         | –         |
-| `/data/status`         | `<data>/signup-status`      | ro     | –        | –       | –         | –         |
-| `/data/packs`          | `<data>/packs`              | ro     | –        | **rw**  | –         | –         |
-| `/data/applied`        | `<data>/applied` (optional) | ro     | –        | –       | –         | –         |
-| `/data/imports`        | `<data>/imports`            | ro     | –        | –       | **rw**    | –         |
-| `/data/import-status`  | `<data>/import-status`      | ro     | –        | –       | ro        | –         |
-| `/data/control`        | `<data>/control`            | –      | –        | –       | –         | **rw**    |
-| `/data/control-status` | `<data>/control-status`     | ro     | –        | –       | –         | ro        |
-| `/data/backups`        | `<data>/world-backups`      | ro     | –        | –       | –         | –         |
-| `/branding`            | `<project>/branding`        | ro     | –        | –       | –         | –         |
+| Container path         | HomeLab path                   | `view` | `decide` | `packs` | `imports` | `control` |
+|------------------------|--------------------------------|--------|----------|---------|-----------|-----------|
+| `/run/secrets/portal`  | the form secret (a file)       | ro     | ro       | ro      | ro        | ro        |
+| `/data/servers-status` | `<data>/servers-status`        | ro     | ro       | ro      | ro        | ro        |
+| `/data/people`         | `<project>/people` (a folder)  | ro     | ro       | –       | –         | ro        |
+| `/data/requests`       | `<data>/signup`                | **rw** | ro       | –       | –         | ro        |
+| `/data/decisions`      | `<data>/signup-decisions`      | ro     | **rw**   | –       | –         | ro        |
+| `/data/status`         | `<data>/signup-status`         | ro     | –        | –       | –         | –         |
+| `/data/packs`          | `<data>/packs`                 | ro     | –        | **rw**  | –         | –         |
+| `/data/applied`        | `<data>/applied` (optional)    | ro     | –        | –       | –         | –         |
+| `/data/imports`        | `<data>/imports`               | ro     | –        | –       | **rw**    | –         |
+| `/data/import-status`  | `<data>/import-status`         | ro     | –        | –       | ro        | –         |
+| `/data/control`        | `<data>/control` (flat)        | –      | –        | –       | –         | **rw**    |
+| `/data/control-status` | `<data>/control-status` (flat) | ro     | –        | –       | –         | ro        |
+| `/data/backups`        | `<data>/world-backups`         | ro     | –        | –       | –         | –         |
+| `/branding`            | `<project>/branding`           | ro     | –        | –       | –         | –         |
 
-`decide` reads the requests (to decide on what the page showed); `packs` reads `CURRENT.txt` in
-the packs folder (to never delete the server's pack); `imports` reads the host's status (to
-cancel only an import that waits, and to count those not finished); `control` reads the host's
-control status (to start only a server that does not run, and to count the requests not
-finished). The statuses are the host's alone, in folders of their own that no container writes:
-none can report an import done or a server online. `view` reads the world backups for their
-download (the host makes them readable by the portal's user). The
-folders a mode writes must belong to the user it runs as (the role's `minecraft_uid`, 25565, the
-image's default), as they do today.
+**rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
+parent. Every mode reads `servers-status` (which servers there are, their instances, owners and
+managers, whether the portal may write); `view`, `decide` and `control` read `people.json` (the
+managers' and owners' groups; packs and imports are the maintainers' alone, by the headers).
+`decide` reads the requests (to decide on what the page showed); `control` reads the sign-ups
+(who is on a server's whitelist, owner decision 4); `packs` reads `CURRENT.txt` in the server's
+packs folder (to never delete the server's pack); `imports` reads the host's status (to cancel
+only an import that waits, and to count those not finished); `control` reads the host's control
+status (to start only a server that does not run, and to count the requests not finished). The
+statuses are the host's alone, in folders of their own that no container writes: none can report
+an import done or a server online. `view` reads the world backups for their download (the host
+makes them readable by the portal's user). `people.json` is mounted as its folder, so the
+role's atomic replace of the file is seen without a restart. The folders a mode writes must
+belong to the user it runs as (the role's `minecraft_uid`, 25565, the image's default).
 The root file system can be read-only (`read_only: true`); nothing else is written, no `/tmp`
 needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a network with the proxy alone.
 
 ## Environment
 
-| Variable              | Default                            | What                                                               |
-|-----------------------|------------------------------------|--------------------------------------------------------------------|
-| `MODE`                | `view`                             | `view`, `decide`, `packs`, `imports` or `control`                  |
-| `SECRET_FILE`         | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all five     |
-| `REQUESTS_FILE`       | `/data/requests/requests.json`     | the requests (`view` writes)                                       |
-| `DECISIONS_FILE`      | `/data/decisions/decisions.json`   | the decisions (`decide` writes)                                    |
-| `STATUS_FILE`         | `/data/status/status.json`         | `minecraft-whitelist`'s status: the names' Minecraft accounts      |
-| `PACKS_DIR`           | `/data/packs`                      | the uploaded packs and `CURRENT.txt`                               |
-| `APPLIED_DIR`         | (none)                             | `minecraft-pack`'s applied folder, for its `.failed` marker        |
-| `IMPORTS_DIR`         | `/data/imports`                    | the world archives and their requests (`imports` writes)           |
-| `IMPORT_STATUS_FILE`  | `/data/import-status/status.json`  | `minecraft-import`'s status: each import's state                   |
-| `CONTROL_DIR`         | `/data/control`                    | the control requests (`control` writes)                            |
-| `CONTROL_STATUS_FILE` | `/data/control-status/status.json` | `minecraft-control`'s status: the server, players, requests        |
-| `BACKUPS_DIR`         | `/data/backups`                    | the world backups (`view` lists and serves them)                   |
-| `STARTS_PER_HOUR`     | `3`                                | starts a person may ask for an hour                                |
-| `SERVERS`             | `main`                             | the servers' ids the control forms may name, comma-separated       |
-| `BRANDING_DIR`        | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there |
-| `FAMILY_GROUP`        | `family`                           | the group that uses the portal and asks                            |
-| `MAINTAINER_GROUP`    | `maintainers`                      | the group that decides, uploads and deletes                        |
-| `RESERVED`            | (none)                             | names always let in (the inventory's), comma-separated             |
-| `MAX_FRIENDS`         | `3`                                | pending requests for friends a person may have                     |
-| `MAX_PER_DAY`         | `5`                                | requests a person may make a day                                   |
-| `MAX_UPLOAD_MB`       | `256`                              | a pack's largest size (MB, 10^6 bytes)                             |
-| `MIN_FREE_MB`         | `512`                              | the space an upload must leave free on its folder's disk           |
-| `UPLOAD_SECONDS`      | `1800`                             | the time an upload may take                                        |
-| `MAX_IMPORT_MB`       | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                  |
-| `IMPORT_SECONDS`      | `7200`                             | the time a world's upload may take                                 |
-| `MAX_CONNECTIONS`     | `32`                               | connections served at once (more wait in the queue)                |
-| `PORT`                | `8080`                             | the port                                                           |
-| `TITLE`               | `Minecraft`                        | the name in the header and the tab                                 |
+| Variable              | Default                            | What                                                                            |
+|-----------------------|------------------------------------|---------------------------------------------------------------------------------|
+| `MODE`                | `view`                             | `view`, `decide`, `packs`, `imports` or `control`                               |
+| `SECRET_FILE`         | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all five                  |
+| `SERVERS_STATUS_FILE` | `/data/servers-status/status.json` | `minecraft-servers`' status: the servers, their instances and roles             |
+| `PEOPLE_FILE`         | `/data/people/people.json`         | the role's people: their groups (and Minecraft names)                           |
+| `REQUESTS_DIR`        | `/data/requests`                   | the requests, `<id>/requests.json` (`view` writes)                              |
+| `DECISIONS_DIR`       | `/data/decisions`                  | the decisions, `<id>/decisions.json` (`decide` writes)                          |
+| `SIGNUP_STATUS_DIR`   | `/data/status`                     | `minecraft-whitelist`'s status, `<id>/status.json`: the names' accounts         |
+| `PACKS_DIR`           | `/data/packs`                      | the uploaded packs and `CURRENT.txt`, in `<id>/`                                |
+| `APPLIED_DIR`         | (none)                             | `minecraft-pack`'s applied folders, `<id>/.failed`                              |
+| `IMPORTS_DIR`         | `/data/imports`                    | the world archives and their requests, in `<id>/` (`imports` writes)            |
+| `IMPORT_STATUS_DIR`   | `/data/import-status`              | `minecraft-import`'s status, `<id>/status.json`: each import's state            |
+| `CONTROL_DIR`         | `/data/control`                    | the control requests of every server (`control` writes)                         |
+| `CONTROL_STATUS_FILE` | `/data/control-status/status.json` | `minecraft-control`'s status: the servers, players, requests                    |
+| `BACKUPS_DIR`         | `/data/backups`                    | the world backups, in `<id>/` (`view` lists and serves them)                    |
+| `STARTS_PER_HOUR`     | `3`                                | starts a person may ask for an hour (each server's apart)                       |
+| `READ_ONLY`           | `0`                                | `1`: every page read-only, no form taken (maintenance, the migration)           |
+| `SERVERS`             | `main`                             | the servers shown (read-only) while `servers-status` is missing; goes in step F |
+| `BRANDING_DIR`        | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there              |
+| `FAMILY_GROUP`        | `family`                           | the group that uses the portal and asks                                         |
+| `MAINTAINER_GROUP`    | `maintainers`                      | the group that runs every server                                                |
+| `RESERVED`            | (none)                             | names always let in on main (the inventory's), comma-separated                  |
+| `MAX_FRIENDS`         | `3`                                | pending requests for friends a person may have (per server)                     |
+| `MAX_PER_DAY`         | `5`                                | requests a person may make a day (per server)                                   |
+| `MAX_UPLOAD_MB`       | `256`                              | a pack's largest size (MB, 10^6 bytes)                                          |
+| `MIN_FREE_MB`         | `512`                              | the space an upload must leave free on its folder's disk                        |
+| `UPLOAD_SECONDS`      | `1800`                             | the time an upload may take                                                     |
+| `MAX_IMPORT_MB`       | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                               |
+| `IMPORT_SECONDS`      | `7200`                             | the time a world's upload may take                                              |
+| `MAX_CONNECTIONS`     | `32`                               | connections served at once (more wait in the queue)                             |
+| `PORT`                | `8080`                             | the port                                                                        |
+| `TITLE`               | `Minecraft`                        | the name in the header and the tab                                              |
 
-A wrong setting stops the container at its start (exit 2, the reason on stderr).
+A wrong setting stops the container at its start (exit 2, the reason on stderr), also one of
+0.4's single-server files (`REQUESTS_FILE`, `DECISIONS_FILE`, `STATUS_FILE`,
+`IMPORT_STATUS_FILE`: replaced by the folders above).
 
 ## File contracts
 
-The files are those the old sign-up page and File Browser used, so the host's scripts need no
-change.
+The host's two files the portal reads first, both versioned: `"v": 1` is the version this release
+reads; another one is answered 503 "update pending" (the role pins the release that matches).
+Fields may be added within a version.
 
-**`requests.json`** (written by `view` alone, mode 0640, beside it `.requests.json.lock`): a
+**`servers-status/status.json`** (`minecraft-servers`', read only, at most 1 MB): the servers,
+read on every request. The portal reads these fields and ignores the others (`limits`,
+`deleted`, `requests`, `aliases`, `created`, `disk_bytes`, … are the host's, for later releases):
+
+```json
+{"v": 1, "updated": "2026-12-24T10:16:02Z",
+ "running": {"server": "main", "instance": "<32 hex>"},
+ "servers": {"main": {"instance": "<32 hex>", "title": "Minecraft",
+                      "address": "main.minecraft.example.org", "state": "creating|active|deleting|failed",
+                      "tier": "medium", "owner": "<person>", "managers": ["<person>"],
+                      "stale_grants": ["<person>"]}}}
+```
+
+A server's id matches `[a-z0-9][a-z0-9-]{0,31}` (the host's own rule is stricter), its
+`instance` 32 hex digits (one per creation: a new server under an old name has a new one); an
+entry without both, or with another `state`, is left out. `title` is 1 to 40 letters, digits,
+spaces and `.,!?'()+&:-` (else the id is shown); `address` a host name; `owner`, `managers` and
+`stale_grants` people's names (`[A-Za-z0-9._-]{1,64}`). `running` names the server that runs (or
+is `null`). `main` is listed first, the others in the file's order. `updated` older than five
+minutes (the host's job may be stuck) makes the portal read-only; while the file is missing, the
+portal shows the servers of `SERVERS` read-only (the window before the host's first status;
+removed in step F).
+
+**`people/people.json`** (the role's, read only, at most 1 MB; optional: while it is missing the
+proxy's groups alone decide):
+
+```json
+{"v": 1, "people": {"<person>": {"groups": ["family", "maintainers"], "minecraft": ["<Minecraft name>"]}}}
+```
+
+`groups` decide, with the proxy's headers, whether a server's `owner` still owns it (in
+`MAINTAINER_GROUP`) and a manager still manages it (in `FAMILY_GROUP`); a person missing from the
+file holds no grant. `minecraft` (optional, at most 20) are the person's Minecraft names: one
+approved on a server's whitelist (or, on main, one of `RESERVED`) lets them start it.
+
+Every other file is one of a server's, in its folder of each per-function folder (`<id>/`); the
+files are those of 0.4 (the old sign-up page's and File Browser's), and everything the portal
+writes for a server names its instance (an added field the host's readers of 0.4 pass over).
+
+**`<id>/requests.json`** (written by `view` alone, mode 0640, beside it `.requests.json.lock`): a
 JSON list, one object per request, appended:
 
 ```json
 {"id": "<16 hex>", "name": "<Minecraft name>", "kind": "self|friend", "note": "<≤200 chars>",
- "requested_by": "<Remote-User>", "requested_by_email": "<Remote-Email>", "created": "2026-12-14T10:00:00Z"}
+ "requested_by": "<Remote-User>", "requested_by_email": "<Remote-Email>", "created": "2026-12-14T10:00:00Z",
+ "instance": "<the server's, 32 hex>"}
 ```
 
-**`decisions.json`** (written by `decide` alone): a JSON list of
-`{"id", "name", "action": "approve|deny|remove", "by", "at"}`. A request's state is its
+The inventory's names (`RESERVED`) are taken on main alone (owner decision 3): on another
+server they may be asked for.
+
+**`<id>/decisions.json`** (written by `decide` alone): a JSON list of
+`{"id", "name", "action": "approve|deny|remove", "by", "at", "instance"}`. A request's state is its
 decisions applied in order: `pending`, then each decision its state allows (approve from
 pending or denied, deny from pending, remove from approved) and that names the request's name.
 
@@ -189,19 +282,19 @@ once and pending once; the pending one cannot be approved then (the name is take
 `tests/golden/` holds the files of a scenario byte for byte, and `tests/whitelist_contract.py`
 the host's own reading of them, copied from the role.
 
-**`status.json`** (the host's, read only): `{"accounts": {"<name, lower case>": "<32 hex>"}}`.
+**`signup-status/<id>/status.json`** (the host's, read only): `{"accounts": {"<name, lower case>": "<32 hex>"}}`.
 
-**The packs folder**: `.mrpack` files and `CURRENT.txt`, which `minecraft-pack` writes (`The
+**A server's packs folder** (`packs/<id>/`): `.mrpack` files and `CURRENT.txt`, which `minecraft-pack` writes (`The
 server runs <name>` or `The server has no modpack yet`); the server runs the newest valid pack
 by modification time. An upload is written as `.incoming-<16 hex>.mrpack` (hidden, so
 `minecraft-pack` passes over it, and `.mrpack`, so its tidy-up leaves it), checked whole, then
 linked to its name (never over another file, nor one differing only in case) and so appears at
-once and complete. Leftovers of a broken-off upload are removed after a day. **`applied/.failed`**
+once and complete. Leftovers of a broken-off upload are removed after a day. **`applied/<id>/.failed`**
 (optional): the server's copy's name of the pack it did not become healthy with; shown as
 *failed* when readable.
 
-**The imports folder** (written by `imports` alone, read by the host's `minecraft-import`,
-files 0640): per import, with `<id>` its UTC time and 8 random hex digits
+**A server's imports folder** (`imports/<id>/`, written by `imports` alone, read by the host's
+`minecraft-import`, files 0640): per import, with `<id>` its UTC time and 8 random hex digits
 (`20261224T101500Z-0123abcd`):
 
 - `<id>.zip` or `<id>.tar.gz`: the archive as uploaded. Written as `.incoming-<16 hex>` (hidden:
@@ -211,7 +304,8 @@ files 0640): per import, with `<id>` its UTC time and 8 random hex digits
   with both; a request that cannot be written takes its archive away):
 
   ```json
-  {"id": "<id>", "archive": "<id>.zip", "format": "zip|tar.gz", "name": "<the upload's name>",
+  {"id": "<id>", "server": "<server id>", "instance": "<32 hex>",
+   "archive": "<id>.zip", "format": "zip|tar.gz", "name": "<the upload's name>",
    "size": 123, "parts": ["map", "players", "dimensions", "mods", "settings"], "player": "<name or empty>",
    "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z"}
   ```
@@ -225,13 +319,13 @@ files 0640): per import, with `<id>` its UTC time and 8 random hex digits
   import (and only then): it passes over a cancelled one and reports it `cancelled`; one it has
   begun goes on (the page says so: cancelled unless just begun).
 
-At most three imports may be unfinished (no state, `queued` or `running`) when another is
+At most three imports of a server may be unfinished (no state, `queued` or `running`) when another is
 uploaded. Leftovers of a broken-off upload are removed after a day (incoming files, and an
 archive whose request was never written); everything else in the folder is the host's to remove
 (it keeps the last few). Each writer serialises its own uploads only: when `packs` and `imports`
 share a disk, `MIN_FREE_MB` is headroom for one upload of each at once.
 
-**`import-status/status.json`** (the host's, read only, at most 1 MB):
+**`import-status/<id>/status.json`** (the host's, read only, at most 1 MB):
 `{"imports": {"<id>": {"state": "queued|running|done|failed|cancelled", "message": "<key>",
 "notes": ["<key>", …], "updated": "<time>"}}}`. The page shows fixed texts for the keys it knows
 (`message`: `waiting`, `running`, `done`, `cancelled`, `bad_request`, `bad_archive`,
@@ -247,7 +341,8 @@ files 0640): one request per action, `<id>.json` with `<id>` its UTC time and 8 
 over) and linked into place whole, never over another file:
 
 ```json
-{"id": "<id>", "server": "main", "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings",
+{"id": "<id>", "server": "main", "instance": "<32 hex>",
+ "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
  "player": "<Minecraft name, op|deop|kick|ban|pardon>",
  "backup": "<a name in the backups folder, restore>",
@@ -256,14 +351,14 @@ over) and linked into place whole, never over another file:
               "max_players": "1…100"}}
 ```
 
-`server` is the server the request is for, one of `SERVERS` (`[a-z0-9][a-z0-9-]{0,31}`; today
-`main` alone: the forms carry it, `main` when they name none; a host's job takes the requests of
-its own server). `player` matches `[A-Za-z0-9_]{3,16}`; `backup` `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz`
-(no `..`); `settings` holds those a maintainer changed (any of the six, never one the status
+`server` is the server the request is for, an `active` one of `servers-status`, and `instance`
+its instance there (the form's, checked against the status: the host refuses another one,
+`stale_instance`). `player` matches `[A-Za-z0-9_]{3,16}`; `backup` `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz`
+(no `..`; a `-final` one only a maintainer's); `settings` holds those a manager or maintainer changed (any of the six, never one the status
 says the deployment sets, nor one left as the page showed it, so a page shown before another
 maintainer's change does not undo it), each one of its values. A start is written only while the status
-says the server neither runs nor is being changed (`online`, `starting`, `busy`), no start waits
-already for that server, and the person asked fewer than `STARTS_PER_HOUR` times in the last hour
+says the server neither runs nor is being changed (`online`, `starting`, `busy`), the person may
+start it (a maintainer, its manager, or on its whitelist), no start waits already for that server, and the person asked fewer than `STARTS_PER_HOUR` times in the last hour
 (each server's starts apart) (counted from
 the files: the host keeps finished requests' files a day). At most ten requests may be
 unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
@@ -285,8 +380,9 @@ console but a checked Minecraft name. Leftovers of a broken-off write are remove
                        "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}}}
 ```
 
-One entry per server id (each host job writes its own under the status file's lock); the server
-page shows `?server=<id>` (one of `SERVERS`, `main` by default).
+One entry per server id (each host job writes its own under the status file's lock); an entry
+may name its `instance` (32 hex): one naming another instance than `servers-status`'s is shown
+as not known. `/s/<id>/` shows the server's entry.
 
 `sleep_minutes` 0: the server never sleeps. `ops` are the portal's operators (a maintainer may
 take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the settings
@@ -295,25 +391,34 @@ deployment sets. Every field is checked (names, versions, the known values); a s
 five minutes is shown as old. The page shows fixed texts for the message keys it knows
 (`waiting`, `running`, `done`, `next_start`, `already_running`, `not_running`, `rate_limited`,
 `no_pack`, `start_failed`, `stop_failed`, `unknown_backup`, `bad_backup`, `too_new`, `no_space`,
-`unhealthy`, `rollback_failed`, `locked`, `inventory_op`, `bad_request`, `error`), a generic text
-for another.
+`unhealthy`, `rollback_failed`, `locked`, `inventory_op`, `bad_request`, `error`, and for several
+servers `other_running`, `replace_refused`, `waiting_slot`, `not_routed`, `stale_instance`,
+`not_allowed`), a generic text for another.
 
-**The backups folder** (the host's, read only): the world backups, `*.tar.gz` of the names above
+**A server's backups folder** (`world-backups/<id>/`, the host's, read only): the world backups, `*.tar.gz` of the names above
 (hidden files, links and folders left out). The time is the one in the name
 (`<YYYY-MM-DDTHHMMSSZ>-…`), else the file's; why it was made by its name: `-before-<pack>`
 (a modpack switch), `-before-import-<id>`, `-before-restore`, `-manual`, `-replaced` (a restore
-by hand), else other.
+by hand), `-final` (the last before the server's deletion: listed, served and restored for the
+maintainers alone), else other.
 
 ## Security
 
-- **Who**: every request's groups are checked by the mode itself (`Remote-User` and
-  `Remote-Groups`, which only the proxy can set: each container is on a network with the proxy
-  alone). Pages and downloads: family or maintainers. A request: family. Decisions, uploads,
-  deletions, the import page, world uploads and cancellations: maintainers. The server page:
-  family or maintainers; a start: family or maintainers (checked in `control` on every request,
-  with the server's state and the person's starts); the stop, the restart, the players, the
-  settings, the backups page, a backup's download (checked in `view`), a backup now and a
-  restore: maintainers.
+- **Who**: every request's groups and role on the server are checked by the mode itself
+  (`Remote-User` and `Remote-Groups`, which only the proxy can set: each container is on a
+  network with the proxy alone; the server's owner and managers from `servers-status`, their
+  groups from `people.json` too). Pages and downloads: family or maintainers. A request:
+  family. Uploads, deletions, the import page, world uploads and cancellations: maintainers.
+  Decisions: the server's managers and the maintainers. The server page: family or
+  maintainers; a start: the server's whitelisted players, its managers and the maintainers
+  (checked in `control` on every request, with the server's state, its sign-ups and the
+  person's starts); the stop, the restart, the players, the settings, the backups page, a
+  backup's download (checked in `view`), a backup now and a restore: the server's managers and
+  the maintainers (a `-final` backup: the maintainers alone).
+- **Servers**: a form names its server and instance; a writer takes it only for a server
+  `servers-status` lists as `active`, of that instance, while the status is fresh and
+  `READ_ONLY` is off. No path is made of what a person sent: a server's folders are built from
+  a listed server's id (`[a-z0-9-]`), never made or replaced by the portal.
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for
   the hour it was made and the 11 after); a POST with `Sec-Fetch-Site` other than
   `same-origin`/`none`, or an `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded` (uploads
@@ -349,11 +454,13 @@ by hand), else other.
 ## Deployment (HomeLab)
 
 The `minecraft` role runs the five containers in its own Compose project, from the image this
-repository's CI publishes, in place of File Browser and the two sign-up containers:
+repository's CI publishes, in place of File Browser and the two sign-up containers. From 0.5.0
+the folders hold a folder per server (layout v2, the role's migration of today's server to
+`main`), and every mode reads the host's `servers-status`:
 
 ```yaml
 x-portal: &portal
-  image: git.ciepiela.org/dawid/minecraft-portal:0.4.0  # a release (Releases); :main follows main
+  image: git.ciepiela.org/dawid/minecraft-portal:0.5.0  # a release (Releases); :main follows main
   user: "25565:25565"            # minecraft_uid
   read_only: true
   cap_drop: [ALL]
@@ -363,13 +470,18 @@ x-portal: &portal
   environment: &env
     FAMILY_GROUP: family
     MAINTAINER_GROUP: maintainers
-    RESERVED: Steve,Alex          # minecraft_whitelist
+    RESERVED: Steve,Alex          # minecraft_whitelist (main's alone)
+    READ_ONLY: "0"                # "1" while the migration runs
+x-status: &status /data/apps/minecraft/servers-status:/data/servers-status:ro
+x-people: &people /opt/minecraft/people:/data/people:ro
 services:
   portal:
     <<: *portal
     environment: {<<: *env, MODE: view, APPLIED_DIR: /data/applied}
     volumes:
       - /opt/minecraft/portal.secret:/run/secrets/portal:ro
+      - *status
+      - *people
       - /data/apps/minecraft/signup:/data/requests
       - /data/apps/minecraft/signup-decisions:/data/decisions:ro
       - /data/apps/minecraft/signup-status:/data/status:ro
@@ -386,6 +498,8 @@ services:
     environment: {<<: *env, MODE: decide}
     volumes:
       - /opt/minecraft/portal.secret:/run/secrets/portal:ro
+      - *status
+      - *people
       - /data/apps/minecraft/signup:/data/requests:ro
       - /data/apps/minecraft/signup-decisions:/data/decisions
     networks: {minecraft-portal-decide: {aliases: [homelab-minecraft-portal-decide]}}
@@ -394,6 +508,7 @@ services:
     environment: {<<: *env, MODE: packs, MAX_UPLOAD_MB: "256"}
     volumes:
       - /opt/minecraft/portal.secret:/run/secrets/portal:ro
+      - *status
       - /data/apps/minecraft/packs:/data/packs
     networks: {minecraft-portal-packs: {aliases: [homelab-minecraft-portal-packs]}}
   portal-imports:
@@ -401,6 +516,7 @@ services:
     environment: {<<: *env, MODE: imports, MAX_IMPORT_MB: "4096"}
     volumes:
       - /opt/minecraft/portal.secret:/run/secrets/portal:ro
+      - *status
       - /data/apps/minecraft/imports:/data/imports
       - /data/apps/minecraft/import-status:/data/import-status:ro
     networks: {minecraft-portal-imports: {aliases: [homelab-minecraft-portal-imports]}}
@@ -409,6 +525,10 @@ services:
     environment: {<<: *env, MODE: control, STARTS_PER_HOUR: "3"}
     volumes:
       - /opt/minecraft/portal.secret:/run/secrets/portal:ro
+      - *status
+      - *people
+      - /data/apps/minecraft/signup:/data/requests:ro
+      - /data/apps/minecraft/signup-decisions:/data/decisions:ro
       - /data/apps/minecraft/control:/data/control
       - /data/apps/minecraft/control-status:/data/control-status:ro
     networks: {minecraft-portal-control: {aliases: [homelab-minecraft-portal-control]}}
@@ -420,16 +540,41 @@ networks:      # each with the proxy alone, internal (no way out)
   minecraft-portal-control: {internal: true}
 ```
 
-The proxy's five routers as in [Routes](#routes), each through the forward authentication
-that passes `Remote-User`, `Remote-Groups` and `Remote-Email`; the uploads' routers need no body
-limit below `MAX_UPLOAD_MB` and `MAX_IMPORT_MB`, and a read timeout of at least the upload's
-time (`IMPORT_SECONDS` for a world). `view` also sets `MAX_IMPORT_MB` (the page says the
-limit). `<data>/imports` belongs to the portal's user, `<data>/import-status` to the host (root,
-0755, the file 0644); likewise `<data>/control` the portal's user's and `<data>/control-status` the
-host's. `<data>/world-backups` stays the host's to write, readable by the portal's user (root,
-group the portal's user, 2750, each backup 0640). The role copies the start page's icon (192 pixels) to
-`<project>/branding/icon.png`. The secret is one file for all five (the tokens name their
-form, so one form's token is no other's); the old per-page secrets go.
+The proxy's five routers as in [Routes](#routes) (unchanged from 0.4), each through the forward
+authentication that passes `Remote-User`, `Remote-Groups` and `Remote-Email`; the uploads'
+routers need no body limit below `MAX_UPLOAD_MB` and `MAX_IMPORT_MB`, and a read timeout of at
+least the upload's time (`IMPORT_SECONDS` for a world). `view` also sets `MAX_IMPORT_MB` (the page
+says the limit). The role copies the start page's icon (192 pixels) to
+`<project>/branding/icon.png`. The secret is one file for all five (the tokens name their form, so
+one form's token is no other's).
+
+**What the role renders and mounts for 0.5.0 (HomeLab step B):**
+
+1. **Layout v2**: every per-function folder (`signup`, `signup-decisions`, `signup-status`,
+   `packs`, `applied`, `imports`, `import-status`, `world-backups`) root-owned, 0755, with a
+   folder per server inside; today's contents moved to `<folder>/main/`. The `<id>` folders the
+   portal writes (`signup/<id>`, `signup-decisions/<id>`, `packs/<id>`, `imports/<id>`) belong to
+   25565 (0750); `signup-status/<id>`, `import-status/<id>`, `applied/<id>` to root (0755, the
+   files 0644); `world-backups/<id>` root, group 25565, 2750 (each backup 0640). `control/` and
+   `control-status/` stay flat. The container paths are those of 0.4: only the host folders gain
+   their `main/`.
+2. **`<data>/servers-status/status.json`** (root, folder 0755, file 0644), rendered by the
+   `minecraft-servers` skeleton at least every minute (fresher than five minutes, or the portal
+   is read-only), in the form above: with the registry of `main` alone, `main`'s `instance`,
+   `title` (`Minecraft`), `address`, `state: active`, `tier`, `owner` (`minecraft_main_owner`),
+   `managers: []`, `stale_grants: []`, `running`.
+3. **`<project>/people/people.json`** (root, folder 0755, file 0644) from `homelab_people`: each
+   person's `groups` (Authelia's), and their Minecraft names (`minecraft`) where the inventory
+   knows them, so the people behind the inventory's names (`minecraft_whitelist`) keep starting
+   main (owner decision 4).
+4. **The mounts** of the table above: `servers-status` into all five, `people` into `view`,
+   `decide` and `control`, and the sign-ups read-only into `control`.
+5. **The environment**: no `SERVERS`, `REQUESTS_FILE`, `DECISIONS_FILE`, `STATUS_FILE` or
+   `IMPORT_STATUS_FILE` (the last four stop a container); `READ_ONLY=1` on `view` while the
+   migration runs, the writers stopped.
+6. **The host's jobs** take the requests' `instance` (control, imports; and the sign-ups'
+   entries, an added field) and refuse another one than the registry's (`stale_instance`).
+7. Pin `0.5.0`; the rollback of the migration pins `0.4.x` again.
 
 ## Development
 

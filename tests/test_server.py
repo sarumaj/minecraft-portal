@@ -19,7 +19,19 @@ import urllib.parse
 from collections.abc import Generator, Iterator
 
 import pytest
-from conftest import SECRET, Portal, family, handle, modpack, multipart, routes_of, world_zip
+from conftest import (
+    INSTANCES,
+    servers_status,
+    upload_path,
+    SECRET,
+    Portal,
+    family,
+    handle,
+    modpack,
+    multipart,
+    routes_of,
+    world_zip,
+)
 
 from minecraft_portal import __main__ as main
 from minecraft_portal import app as portal
@@ -33,15 +45,19 @@ SRC = pathlib.Path(__file__).parent.parent / "src"
 def started(site: Portal, mode: str) -> Generator[tuple[int, subprocess.Popen[str]]]:
     """A mode on the site's folders, as the image starts it, on a free port."""
     (site.root / "secret").write_bytes(SECRET)
+    # Fresh at the real time the server runs at.
+    servers_status(site.root, now=time.time())
     environ = os.environ | {
         "PYTHONPATH": str(SRC),
         "SECRET_FILE": str(site.root / "secret"),
-        "REQUESTS_FILE": str(site.root / "requests" / "requests.json"),
-        "DECISIONS_FILE": str(site.root / "decisions" / "decisions.json"),
-        "STATUS_FILE": str(site.root / "status" / "status.json"),
-        "PACKS_DIR": str(site.packs_dir),
+        "REQUESTS_DIR": str(site.root / "requests"),
+        "DECISIONS_DIR": str(site.root / "decisions"),
+        "SIGNUP_STATUS_DIR": str(site.root / "status"),
+        "PACKS_DIR": str(site.root / "packs"),
         "IMPORTS_DIR": str(site.root / "imports"),
-        "IMPORT_STATUS_FILE": str(site.root / "import-status" / "status.json"),
+        "IMPORT_STATUS_DIR": str(site.root / "import-status"),
+        "SERVERS_STATUS_FILE": str(site.root / "servers-status" / "status.json"),
+        "PEOPLE_FILE": str(site.root / "people" / "people.json"),
         "BRANDING_DIR": str(site.root / "branding"),
         "MIN_FREE_MB": "0",
     }
@@ -102,13 +118,14 @@ def test_a_get_is_answered_whole_and_the_connection_closed(running: tuple[int, s
 
 def test_a_form_is_posted_over_the_socket(running: tuple[int, subprocess.Popen[str]], site: Portal) -> None:
     token = make_token(SECRET, "request", "dawid", time.time())
-    body = urllib.parse.urlencode({"token": token, "name": "Bob_1", "kind": "self"}).encode()
+    fields = {"token": token, "name": "Bob_1", "kind": "self", "server": "main", "instance": INSTANCES["main"]}
+    body = urllib.parse.urlencode(fields).encode()
     raw = (
         f"POST /join HTTP/1.1\r\n{head()}Content-Type: application/x-www-form-urlencoded\r\n"
         f"Sec-Fetch-Site: same-origin\r\nContent-Length: {len(body)}\r\n\r\n"
     ).encode() + body
     data = exchange(running[0], raw)
-    assert data.startswith(b"HTTP/1.1 303") and b"location: /join?m=requested" in data.lower()
+    assert data.startswith(b"HTTP/1.1 303") and b"location: /s/main/join?m=requested" in data.lower()
     assert [s["name"] for s in site.states()] == ["Bob_1"]
 
 
@@ -137,7 +154,7 @@ def test_a_form_too_large_is_refused_before_it_is_read(running: tuple[int, subpr
 def test_a_download_is_streamed(running: tuple[int, subprocess.Popen[str]], site: Portal) -> None:
     content = b"z" * 300_000
     (site.packs_dir / "big.mrpack").write_bytes(content)
-    data = exchange(running[0], f"GET /packs/big.mrpack HTTP/1.1\r\n{head()}\r\n".encode())
+    data = exchange(running[0], f"GET /s/main/packs/big.mrpack HTTP/1.1\r\n{head()}\r\n".encode())
     headers, _, body = data.partition(b"\r\n\r\n")
     assert headers.startswith(b"HTTP/1.1 200") and b"content-length: 300000" in headers.lower()
     assert body == content
@@ -156,12 +173,13 @@ def test_an_upload_is_streamed_into_place(site: Portal) -> None:
     content = modpack()
     body, kind = multipart([("token", None, token.encode())], [("file", "Family.mrpack", content)])
     raw = (
-        f"POST /packs/upload HTTP/1.1\r\n{head()}Content-Type: {kind}\r\nSec-Fetch-Site: same-origin\r\n"
+        f"POST {upload_path('/packs/upload', 'main')} HTTP/1.1\r\n{head()}Content-Type: {kind}\r\n"
+        "Sec-Fetch-Site: same-origin\r\n"
         f"Content-Length: {len(body)}\r\n\r\n"
     ).encode() + body
     with started(site, "packs") as (port, _):
         data = exchange(port, raw)
-    assert b"location: /?m=uploaded" in data.lower()
+    assert b"location: /s/main/packs?m=uploaded" in data.lower()
     assert (site.packs_dir / "Family.mrpack").read_bytes() == content
 
 
@@ -170,13 +188,14 @@ def test_a_worlds_archive_is_streamed_into_place(site: Portal) -> None:
     content = world_zip({"world/region/r.0.0.mca": os.urandom(300_000)})
     body, kind = multipart([("token", None, token.encode()), ("part", None, b"players")], [("file", "w.zip", content)])
     raw = (
-        f"POST /import/upload HTTP/1.1\r\n{head()}Content-Type: {kind}\r\nSec-Fetch-Site: same-origin\r\n"
+        f"POST {upload_path('/import/upload', 'main')} HTTP/1.1\r\n{head()}Content-Type: {kind}\r\n"
+        "Sec-Fetch-Site: same-origin\r\n"
         f"Content-Length: {len(body)}\r\n\r\n"
     ).encode() + body
     with started(site, "imports") as (port, _):
         data = exchange(port, raw)
-    assert b"location: /import?m=import_uploaded" in data.lower()
-    [archive] = (site.root / "imports").glob("*.zip")
+    assert b"location: /s/main/import?m=import_uploaded" in data.lower()
+    [archive] = (site.folder("imports")).glob("*.zip")
     assert archive.read_bytes() == content
 
 
@@ -190,11 +209,11 @@ def test_a_body_that_arrives_too_late_is_given_up(site: Portal, monkeypatch: pyt
 def test_a_failure_is_a_500_without_its_details(
     site: Portal, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def broken() -> object:
+    def broken(_: object) -> object:
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(routes_of(site.view), "states", broken)
-    response = handle(site.view, "GET", "/join", family())
+    response = handle(site.view, "GET", "/s/main/join", family())
     assert response.status == 500 and b"secret detail" not in response.body
     assert "secret detail" in capsys.readouterr().err
 

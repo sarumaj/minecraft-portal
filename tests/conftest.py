@@ -1,5 +1,6 @@
-"""Shared fixtures: the five modes on one set of folders, as the containers mount them, and
-requests made through Flask's test client at a fixed time."""
+"""Shared fixtures: the five modes on one set of folders, as the containers mount them (a folder
+per function, in each a folder per server: main and creative), the host's servers-status and the
+role's people.json, and requests made through Flask's test client at a fixed time."""
 
 # The test names say what each test checks.
 # pylint: disable=missing-function-docstring
@@ -19,12 +20,74 @@ from flask import Flask
 from werkzeug.datastructures import Headers
 
 from minecraft_portal import app as portal
+from minecraft_portal import signup
 from minecraft_portal.config import Config
+from minecraft_portal.imports import stamp
 from minecraft_portal.security import make_token
 
 NOW = 1_797_242_400.0
 SECRET = b"0123456789abcdef0123456789abcdef-test"
 HOST = "mc.example.org"
+# The two servers the host reports: main (today's, owned by dawid) and creative (dawid's too,
+# managed by maciej), each with its instance.
+INSTANCES = {"main": "0123456789abcdef0123456789abcdef", "creative": "fedcba9876543210fedcba9876543210"}
+# The per-function folders, each with a folder per server (the host makes those).
+PER_SERVER = ("requests", "decisions", "status", "packs", "applied", "imports", "import-status", "backups")
+
+
+# The servers-status's time by default: ahead of every test's time, so it is fresh for each.
+FRESH = NOW + 30 * 86400
+
+
+def servers_status(root: pathlib.Path, now: float = FRESH, **servers: Any) -> dict[str, Any]:
+    """The host's servers-status (written, as of now): main and creative active, changed by
+    servers (an id to its entry's changes, or None to leave it out)."""
+    entries: dict[str, Any] = {
+        "main": {
+            "instance": INSTANCES["main"],
+            "title": "Minecraft",
+            "address": "main.minecraft.example.org",
+            "aliases": ["minecraft.example.org"],
+            "state": "active",
+            "tier": "medium",
+            "owner": "dawid",
+            "managers": [],
+            "stale_grants": [],
+        },
+        "creative": {
+            "instance": INSTANCES["creative"],
+            "title": "Creative",
+            "address": "creative.minecraft.example.org",
+            "state": "active",
+            "tier": "small",
+            "owner": "dawid",
+            "managers": ["maciej"],
+            "stale_grants": [],
+        },
+    }
+    for server_id, changes in servers.items():
+        if changes is None:
+            entries.pop(server_id, None)
+        else:
+            entries[server_id] = entries.get(server_id, {}) | changes
+    content = {"v": 1, "updated": stamp(now), "running": None, "servers": entries, "deleted": {}, "requests": {}}
+    (root / "servers-status" / "status.json").write_text(json.dumps(content))
+    return content
+
+
+# The people as the role renders them: anna's and maciej's Minecraft names are the inventory's
+# (so they are on main's whitelist, owner decision 4, and on no other server's); maciej is
+# family alone (creative's manager).
+PEOPLE = {
+    "dawid": {"groups": ["family", "maintainers"]},
+    "anna": {"groups": ["family"], "minecraft": ["Steve"]},
+    "maciej": {"groups": ["family"], "minecraft": ["Alex"]},
+}
+
+
+def people(root: pathlib.Path, found: dict[str, Any] | None = None) -> None:
+    """The role's people.json (written)."""
+    (root / "people" / "people.json").write_text(json.dumps({"v": 1, "people": PEOPLE if found is None else found}))
 
 
 @dataclasses.dataclass
@@ -68,7 +131,11 @@ class Portal:
 
     @property
     def packs_dir(self) -> pathlib.Path:
-        return self.root / "packs"
+        return self.root / "packs" / "main"
+
+    def folder(self, function: str, server: str = "main") -> pathlib.Path:
+        """A server's folder of a function (requests, packs, imports, ...)."""
+        return self.root / function / server
 
     def by_path(self, method: str, path: str) -> Flask:
         """The mode the proxy sends a request to."""
@@ -85,29 +152,41 @@ class Portal:
     def get(self, target: str, headers: dict[str, str] | None = None, now: float = NOW) -> Reply:
         return handle(self.by_path("GET", target.split("?")[0]), "GET", target, headers, now=now)
 
-    def post(
+    def post(  # pylint: disable=too-many-arguments  # a form's parts
         self,
         path: str,
         headers: dict[str, str],
         now: float = NOW,
         purpose: str | None = None,
+        server: str | None = "main",
         **form: str,
     ) -> Reply:
-        """A form's POST with the person's token for the path's form (unless form has one)."""
+        """A form's POST with the person's token for the path's form (unless form has one), for
+        the server (its id and instance, unless form has them; None: neither)."""
         purpose = purpose or PURPOSES.get(path, "packs")
         form.setdefault("token", make_token(SECRET, purpose, headers.get("remote-user", ""), now))
+        if server is not None:
+            form.setdefault("server", server)
+            form.setdefault("instance", INSTANCES.get(server, ""))
         body = urllib.parse.urlencode(form).encode()
         all_headers = {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"} | headers
         return handle(self.by_path("POST", path), "POST", path, all_headers, body, now)
 
-    def upload(
-        self, headers: dict[str, str], filename: str, content: bytes, now: float = NOW, token: str | None = None
+    def upload(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # the form's parts
+        self,
+        headers: dict[str, str],
+        filename: str,
+        content: bytes,
+        now: float = NOW,
+        token: str | None = None,
+        server: str = "main",
     ) -> Reply:
-        """An upload as a browser sends it: the token first, then the file."""
+        """An upload as a browser sends it, for the server (its address's query): the token
+        first, then the file."""
         token = token if token is not None else make_token(SECRET, "packs", headers.get("remote-user", ""), now)
         body, kind = multipart([("token", None, token.encode())], [("file", filename, content)])
         all_headers = {"content-type": kind, "sec-fetch-site": "same-origin"} | headers
-        return handle(self.packs, "POST", "/packs/upload", all_headers, body, now)
+        return handle(self.packs, "POST", upload_path("/packs/upload", server), all_headers, body, now)
 
     def import_upload(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # the form's parts
         self,
@@ -117,17 +196,25 @@ class Portal:
         parts: tuple[str, ...] = (),
         now: float = NOW,
         token: str | None = None,
+        server: str = "main",
     ) -> Reply:
-        """A world's upload as a browser sends it: the token, the parts chosen, then the file."""
+        """A world's upload as a browser sends it, for the server: the token, the parts chosen,
+        then the file."""
         token = token if token is not None else make_token(SECRET, "import", headers.get("remote-user", ""), now)
         fields: list[tuple[str, str | None, bytes]] = [("token", None, token.encode())]
         fields += [("part", None, part.encode()) for part in parts]
         body, kind = multipart(fields, [("file", filename, content)])
         all_headers = {"content-type": kind, "sec-fetch-site": "same-origin"} | headers
-        return handle(self.imports, "POST", "/import/upload", all_headers, body, now)
+        return handle(self.imports, "POST", upload_path("/import/upload", server), all_headers, body, now)
 
-    def states(self) -> list[dict[str, Any]]:
-        return routes_of(self.view).states()
+    def states(self, server: str = "main") -> list[dict[str, Any]]:
+        files = portal.paths_of(routes_of(self.view).config, server)
+        return signup.request_states(signup.read_requests(files.requests), signup.read_decisions(files.decisions))
+
+
+def upload_path(path: str, server: str) -> str:
+    """An upload's address for the server: its id and instance in the query."""
+    return f"{path}?{urllib.parse.urlencode({'server': server, 'instance': INSTANCES.get(server, '')})}"
 
 
 # The control mode's paths (the proxy sends their POSTs there) and each form's token purpose.
@@ -214,31 +301,37 @@ def make_config(root: pathlib.Path, mode: str, **changes: Any) -> Config:
     config = Config(
         mode=mode,
         secret=SECRET,
-        requests_file=root / "requests" / "requests.json",
-        decisions_file=root / "decisions" / "decisions.json",
-        status_file=root / "status" / "status.json",
+        requests_dir=root / "requests",
+        decisions_dir=root / "decisions",
+        signup_status_dir=root / "status",
         packs_dir=root / "packs",
         applied_dir=root / "applied",
         branding_dir=root / "branding",
-        reserved=frozenset({"Steve"}),
+        reserved=frozenset({"Steve", "Alex"}),
         max_upload=2_000_000,
         min_free=0,
         imports_dir=root / "imports",
-        import_status_file=root / "import-status" / "status.json",
+        import_status_dir=root / "import-status",
         max_import=3_000_000,
         control_dir=root / "control",
         control_status_file=root / "control-status" / "status.json",
         backups_dir=root / "backups",
+        servers_status_file=root / "servers-status" / "status.json",
+        people_file=root / "people" / "people.json",
     )
     return dataclasses.replace(config, **changes)
 
 
 @pytest.fixture(name="site")
 def fixture_site(tmp_path: pathlib.Path) -> Portal:
-    folders = ("requests", "decisions", "status", "packs", "applied", "branding", "imports", "import-status")
-    for folder in (*folders, "control", "control-status", "backups"):
+    for folder in (*PER_SERVER, "branding", "control", "control-status", "servers-status", "people"):
         (tmp_path / folder).mkdir()
-    (tmp_path / "status" / "status.json").write_text(json.dumps({"accounts": {"alex_1": "0" * 32}}))
+    for folder in PER_SERVER:
+        for server in INSTANCES:
+            (tmp_path / folder / server).mkdir()
+    (tmp_path / "status" / "main" / "status.json").write_text(json.dumps({"accounts": {"alex_1": "0" * 32}}))
+    servers_status(tmp_path)
+    people(tmp_path)
     return Portal(
         tmp_path,
         portal.create_app(make_config(tmp_path, "view")),

@@ -14,6 +14,15 @@ MB = 1_000_000
 GROUP = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
+# The settings of the single-server layout (0.4), each a file in a folder that now holds a
+# folder per server: a container still given one stops at its start instead of writing beside
+# the per-server folders.
+REPLACED = {
+    "REQUESTS_FILE": "REQUESTS_DIR",
+    "DECISIONS_FILE": "DECISIONS_DIR",
+    "STATUS_FILE": "SIGNUP_STATUS_DIR",
+    "IMPORT_STATUS_FILE": "IMPORT_STATUS_DIR",
+}
 
 
 class ConfigError(ValueError):
@@ -26,14 +35,15 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
 
     mode: str
     secret: bytes
-    requests_file: Path
-    decisions_file: Path
-    status_file: Path
+    # The per-function folders, each holding a folder per server (<folder>/<server id>/...).
+    requests_dir: Path
+    decisions_dir: Path
+    signup_status_dir: Path
     packs_dir: Path
     applied_dir: Path | None
     branding_dir: Path
     imports_dir: Path = Path("/data/imports")
-    import_status_file: Path = Path("/data/import-status/status.json")
+    import_status_dir: Path = Path("/data/import-status")
     family_group: str = "family"
     maintainer_group: str = "maintainers"
     reserved: frozenset[str] = frozenset()
@@ -48,17 +58,27 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     control_status_file: Path = Path("/data/control-status/status.json")
     backups_dir: Path = Path("/data/backups")
     starts_per_hour: int = 3
+    servers_status_file: Path = Path("/data/servers-status/status.json")
+    people_file: Path = Path("/data/people/people.json")
+    # The servers while the host's servers-status is not there yet (read-only); goes in step F.
     servers: tuple[str, ...] = ("main",)
+    read_only: bool = False
     max_connections: int = 32
     port: int = 8080
     title: str = "Minecraft"
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str]) -> Config:
+    def from_env(cls, environ: Mapping[str, str]) -> Config:  # pylint: disable=too-many-locals  # a setting each
         """The settings from the environment; ConfigError when one is wrong."""
         mode = environ.get("MODE", "view")
         if mode not in MODES:
             raise ConfigError(f"MODE is one of {', '.join(MODES)}, not {mode!r}")
+        for old, new in REPLACED.items():
+            if old in environ:
+                raise ConfigError(f"{old} is replaced by {new} (a folder with a folder per server)")
+        read_only = environ.get("READ_ONLY", "0")
+        if read_only not in ("", "0", "1"):
+            raise ConfigError(f"READ_ONLY is 0 or 1, not {read_only!r}")
         secret_file = Path(environ.get("SECRET_FILE", "/run/secrets/portal"))
         try:
             secret = secret_file.read_bytes().strip()
@@ -84,14 +104,14 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         return cls(
             mode=mode,
             secret=secret,
-            requests_file=Path(environ.get("REQUESTS_FILE", "/data/requests/requests.json")),
-            decisions_file=Path(environ.get("DECISIONS_FILE", "/data/decisions/decisions.json")),
-            status_file=Path(environ.get("STATUS_FILE", "/data/status/status.json")),
+            requests_dir=Path(environ.get("REQUESTS_DIR", "/data/requests")),
+            decisions_dir=Path(environ.get("DECISIONS_DIR", "/data/decisions")),
+            signup_status_dir=Path(environ.get("SIGNUP_STATUS_DIR", "/data/status")),
             packs_dir=Path(environ.get("PACKS_DIR", "/data/packs")),
             applied_dir=Path(applied) if applied else None,
             branding_dir=Path(environ.get("BRANDING_DIR", "/branding")),
             imports_dir=Path(environ.get("IMPORTS_DIR", "/data/imports")),
-            import_status_file=Path(environ.get("IMPORT_STATUS_FILE", "/data/import-status/status.json")),
+            import_status_dir=Path(environ.get("IMPORT_STATUS_DIR", "/data/import-status")),
             family_group=groups["FAMILY_GROUP"],
             maintainer_group=groups["MAINTAINER_GROUP"],
             reserved=reserved,
@@ -106,7 +126,10 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             control_status_file=Path(environ.get("CONTROL_STATUS_FILE", "/data/control-status/status.json")),
             backups_dir=Path(environ.get("BACKUPS_DIR", "/data/backups")),
             starts_per_hour=number(environ, "STARTS_PER_HOUR", 3, 1),
+            servers_status_file=Path(environ.get("SERVERS_STATUS_FILE", "/data/servers-status/status.json")),
+            people_file=Path(environ.get("PEOPLE_FILE", "/data/people/people.json")),
             servers=servers,
+            read_only=read_only == "1",
             max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
             port=number(environ, "PORT", 8080, 1),
             title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",

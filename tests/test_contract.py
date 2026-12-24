@@ -48,15 +48,15 @@ def scenario(site: Portal) -> None:
 def test_the_files_are_written_as_the_golden_files(site: Portal) -> None:
     scenario(site)
     for name, folder in (("requests.json", "requests"), ("decisions.json", "decisions")):
-        written = (site.root / folder / name).read_text(encoding="utf-8")
+        written = (site.folder(folder) / name).read_text(encoding="utf-8")
         assert written == (GOLDEN / name).read_text(encoding="utf-8"), name
 
 
 @pytest.mark.usefixtures("fixed_ids")
 def test_the_host_reads_them_into_the_same_states_and_whitelist(site: Portal) -> None:
     scenario(site)
-    requests_file = site.root / "requests" / "requests.json"
-    decisions_file = site.root / "decisions" / "decisions.json"
+    requests_file = site.folder("requests") / "requests.json"
+    decisions_file = site.folder("decisions") / "decisions.json"
     requests = host.valid_requests(host.read_untrusted(requests_file), requests_file)
     decisions = host.valid_decisions(host.read_untrusted(decisions_file), decisions_file)
     host_states = {s["name"]: s["status"] for s in host.request_states(requests, decisions)}
@@ -89,18 +89,18 @@ def test_the_old_sign_up_pages_files_are_read_as_they_are(site: Portal) -> None:
     old_decisions = [
         {"id": "0123456789abcdef", "name": "Old_1", "action": "approve", "by": "dawid", "at": "2026-12-01T11:00:00Z"}
     ]
-    (site.root / "requests" / "requests.json").write_text(json.dumps(old_requests, indent=1))
-    (site.root / "decisions" / "decisions.json").write_text(json.dumps(old_decisions, indent=1))
+    (site.folder("requests") / "requests.json").write_text(json.dumps(old_requests, indent=1))
+    (site.folder("decisions") / "decisions.json").write_text(json.dumps(old_decisions, indent=1))
     assert [(s["name"], s["status"]) for s in site.states()] == [("Old_1", "approved")]
     # A new request is appended; the old entry stays as it was.
     site.post("/join", family("maciej"), name="New_1", kind="self")
-    entries = json.loads((site.root / "requests" / "requests.json").read_text())
+    entries = json.loads((site.folder("requests") / "requests.json").read_text())
     assert entries[0] == old_requests[0] and entries[1]["name"] == "New_1"
 
 
 def test_the_files_are_written_whole_and_not_world_readable(site: Portal) -> None:
     site.post("/join", family(), name="Bob_1", kind="self")
-    path = site.root / "requests" / "requests.json"
+    path = site.folder("requests") / "requests.json"
     assert os.stat(path).st_mode & 0o777 == 0o640
     # Nothing left beside it but its lock.
     assert sorted(p.name for p in path.parent.iterdir()) == [".requests.json.lock", "requests.json"]
