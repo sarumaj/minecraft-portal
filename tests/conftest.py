@@ -35,13 +35,21 @@ INSTANCES = {"main": "0123456789abcdef0123456789abcdef", "creative": "fedcba9876
 PER_SERVER = ("requests", "decisions", "status", "packs", "applied", "imports", "import-status", "backups")
 
 
-# The servers-status's time by default: ahead of every test's time, so it is fresh for each.
-FRESH = NOW + 30 * 86400
+def keep_fresh(status_file: pathlib.Path, now: float) -> None:
+    """A servers-status written without a time of its own (servers_status's now None) as of now,
+    as the host's job keeps it: fresh at every test's time."""
+    try:
+        content = json.loads(status_file.read_text())
+    except OSError, ValueError:
+        return
+    if isinstance(content, dict) and cast(dict[str, Any], content).get("test_fresh"):
+        status_file.write_text(json.dumps(cast(dict[str, Any], content) | {"updated": stamp(now)}))
 
 
-def servers_status(root: pathlib.Path, now: float = FRESH, **servers: Any) -> dict[str, Any]:
-    """The host's servers-status (written, as of now): main and creative active, changed by
-    servers (an id to its entry's changes, or None to leave it out)."""
+def servers_status(root: pathlib.Path, now: float | None = None, **servers: Any) -> dict[str, Any]:
+    """The host's servers-status (written, as of now; None: as of every request's time, as the
+    host keeps it fresh): main and creative active, changed by servers (an id to its entry's
+    changes, or None to leave it out)."""
     entries: dict[str, Any] = {
         "main": {
             "instance": INSTANCES["main"],
@@ -70,7 +78,16 @@ def servers_status(root: pathlib.Path, now: float = FRESH, **servers: Any) -> di
             entries.pop(server_id, None)
         else:
             entries[server_id] = entries.get(server_id, {}) | changes
-    content = {"v": 1, "updated": stamp(now), "running": None, "servers": entries, "deleted": {}, "requests": {}}
+    content: dict[str, Any] = {
+        "v": 1,
+        "updated": stamp(NOW if now is None else now),
+        "running": None,
+        "servers": entries,
+        "deleted": {},
+        "requests": {},
+    }
+    if now is None:
+        content["test_fresh"] = True
     (root / "servers-status" / "status.json").write_text(json.dumps(content))
     return content
 
@@ -110,7 +127,9 @@ def handle(  # pylint: disable=too-many-arguments,too-many-positional-arguments 
 ) -> Reply:
     """A request through Flask's test client at the time now; length: a Content-Length other
     than the body's (a body cut short)."""
-    cast(portal.Portal, app.extensions["portal"]).clock = lambda: now
+    routes = cast(portal.Portal, app.extensions["portal"])
+    routes.clock = lambda: now
+    keep_fresh(routes.config.servers_status_file, now)
     overrides = {} if length is None else {"CONTENT_LENGTH": str(length)}
     response = app.test_client().open(
         target, method=method, headers=dict(headers or {}), data=body, environ_overrides=overrides

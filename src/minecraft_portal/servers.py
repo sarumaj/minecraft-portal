@@ -33,8 +33,10 @@ ADDRESS = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-
 TITLE_MARKS = frozenset(" .,!?'()+&:-")
 STATUS_MAX = 1_000_000
 PEOPLE_MAX = 1_000_000
-# A status not refreshed for this long makes the portal read-only (the host's job may be stuck).
+# A status not refreshed for this long makes the portal read-only (the host's job may be stuck),
+# and one ahead of the portal's clock by more than FUTURE_SECONDS too (no time the host wrote).
 STALE_SECONDS = 300
+FUTURE_SECONDS = 60
 # The server whose sign-ups the inventory's names (RESERVED) belong to (owner decision 3).
 MAIN = "main"
 
@@ -108,7 +110,7 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
         servers=tuple(found),
         running=running if isinstance(running, str) and any(server.id == running for server in found) else "",
         updated=updated,
-        fresh=bool(updated) and now - parse_time(updated) <= STALE_SECONDS,
+        fresh=bool(updated) and -FUTURE_SECONDS <= now - parse_time(updated) <= STALE_SECONDS,
     )
 
 
@@ -242,12 +244,17 @@ def owner_shown(server: Server, people: dict[str, Person] | None, maintainer_gro
 
 
 def whitelisted(
-    user: str, states: list[dict[str, Any]], people: dict[str, Person] | None, reserved: frozenset[str]
+    user: str, server: Server, states: list[dict[str, Any]], people: dict[str, Person] | None, reserved: frozenset[str]
 ) -> bool:
     """Whether the person is on the server's whitelist (owner decision 4: they may start it): a
     sign-up of their own approved there, or one of their Minecraft names (people.json) approved
-    there or among the inventory's names (reserved: main's alone)."""
-    approved = [state for state in states if state.get("status") == "approved"]
+    there or among the inventory's names (reserved: main's alone). Only the sign-ups of the
+    server's instance count (one written before instances: main's of 0.4)."""
+    approved = [
+        state
+        for state in states
+        if state.get("status") == "approved" and state.get("instance", server.instance) == server.instance
+    ]
     if any(state.get("kind") == "self" and state.get("requested_by") == user for state in approved):
         return True
     own = {name.casefold() for name in (people or {}).get(user, Person()).minecraft}

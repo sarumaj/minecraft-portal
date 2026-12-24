@@ -73,8 +73,10 @@ def approve_self(site: Portal, server: str, user: str, name: str) -> None:
 
 
 def test_the_servers_page_lists_every_server_with_its_address_owner_and_role(site: Portal) -> None:
-    control_status(site, main={"server": {"state": "online", "players": [], "updated": STAMP}})
+    online = {"state": "online", "players": ["Alex_1"], "max_players": 8, "updated": STAMP}
+    control_status(site, main={"server": online})
     shown = page(site, "/", family("maciej"))
+    assert "1 of 8 players online" in shown
     assert shown.index("Minecraft") < shown.index("Creative")
     assert '<a href="/s/main/">Minecraft</a>' in shown and '<a href="/s/creative/">Creative</a>' in shown
     assert "<code>creative.minecraft.example.org</code>" in shown and "Owner: dawid" in shown
@@ -535,3 +537,76 @@ def test_people_json_entries_not_as_they_should_be_are_left_out(tmp_path: pathli
     path.write_text(json.dumps({"v": 1, "people": {"a b": {}, "anna": [], "maciej": {"groups": ["family", 1]}}}))
     assert servers.read_people(path) == {"maciej": servers.Person(frozenset({"family"}))}
     assert servers.read_people(tmp_path / "missing.json") is None
+
+
+# The review's cases.
+
+
+def test_a_broken_control_status_never_sends_a_request_to_another_server(site: Portal) -> None:
+    (site.root / "control-status" / "status.json").write_text("not json")
+    assert site.post("/server/stop", family("maciej"), server="creative").status == 303
+    assert [(r["server"], r["instance"]) for r in control_requests(site)] == [("creative", INSTANCES["creative"])]
+
+
+def test_finished_requests_of_one_server_do_not_block_another(site: Portal) -> None:
+    finished = {}
+    for number in range(10):
+        request_id = f"20261214T0900{number:02d}Z-0123abcd"
+        request = {"id": request_id, "server": "main", "instance": INSTANCES["main"], "action": "stop"}
+        (site.root / "control" / f"{request_id}.json").write_text(
+            json.dumps(request | {"by": "dawid", "created": "2026-12-14T09:00:00Z"})
+        )
+        finished[request_id] = {"action": "stop", "state": "done", "message": "done"}
+    control_status(site, main={"server": {"state": "online", "updated": STAMP}, "requests": finished})
+    response = site.post("/server/stop", maintainer(), server="creative")
+    assert response.headers["location"] == "/s/creative/?m=stop_asked"
+
+
+def test_sign_ups_of_an_older_instance_let_nobody_start(site: Portal) -> None:
+    control_status(site)
+    approve_self(site, "creative", "anna", "Anna_C")
+    servers_status(site.root, creative={"instance": "c" * 32})
+    response = site.post("/server/start", family(), server="creative", instance="c" * 32)
+    assert response.headers["location"] == "/s/creative/?m=start_whitelist"
+
+
+@pytest.mark.parametrize(
+    ("changes", "key"),
+    [
+        ({"creative": {"state": "deleting"}}, "server_unavailable"),
+        ({"creative": {"instance": "d" * 32}}, "stale_instance"),
+        ({"creative": None}, "stale_instance"),
+        ({"now": NOW - 3600}, "read_only"),
+    ],
+)
+def test_an_upload_is_not_placed_when_the_server_changes_while_it_arrives(
+    site: Portal, monkeypatch: pytest.MonkeyPatch, changes: dict[str, Any], key: str
+) -> None:
+    routes = routes_of(site.packs)
+    real = routes.receive
+
+    def receive(boundary: bytes, now: float, form: portal.Upload) -> None:
+        real(boundary, now, form)
+        servers_status(site.root, **changes)
+
+    monkeypatch.setattr(routes, "receive", receive)
+    response = site.upload(maintainer(), "Family.mrpack", modpack(), server="creative")
+    assert response.headers["location"] == f"/s/creative/packs?m={key}"
+    assert not list(site.folder("packs", "creative").iterdir())
+
+
+def test_a_servers_status_from_the_future_is_not_fresh(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "status.json"
+    path.write_text(json.dumps({"v": 1, "updated": stamp(NOW + 3600), "servers": {}}))
+    assert not servers.read_servers(path, NOW).fresh
+    path.write_text(json.dumps({"v": 1, "updated": stamp(NOW + 30), "servers": {}}))
+    assert servers.read_servers(path, NOW).fresh
+
+
+def test_without_a_servers_status_no_writer_writes(site: Portal) -> None:
+    (site.root / "servers-status" / "status.json").unlink()
+    control_status(site)
+    for path in (*CONTROL_PATHS, "/join/decide", "/packs/delete", "/import/cancel"):
+        assert site.post(path, maintainer(), server="main", instance="").headers["location"].endswith("read_only")
+    assert site.upload(maintainer(), "F.mrpack", modpack()).headers["location"].endswith("read_only")
+    assert not control_requests(site)

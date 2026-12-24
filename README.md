@@ -38,7 +38,7 @@ The roles (per server, from the host's `servers-status` and the role's `people.j
 | player     | `FAMILY_GROUP`                                                                                                       | see every server, download its packs, sign up; start it while on its whitelist                       |
 
 A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is
-approved there, or a Minecraft name `people.json` gives them is approved there or (main alone)
+approved there (one of the server's instance, or one without an instance: main's of 0.4), or a Minecraft name `people.json` gives them is approved there or (main alone)
 is one of the inventory's names (`RESERVED`).
 
 It replaces the File Browser pack page and the sign-up page of the HomeLab's `minecraft` role.
@@ -68,7 +68,8 @@ a server:
 The privileged forms on the pages post to paths no page is at; the proxy sends those paths to
 the writer containers, which answer with a redirect (303) back to the server's page. Every form
 names its server and instance (`server`, `instance`: hidden fields; an upload's in its address's
-query, `?server=<id>&instance=<32 hex>`, so they are checked before its body is read). A writer
+query, `?server=<id>&instance=<32 hex>`, so they are checked before its body is read, and
+again before its file is placed). A writer
 takes a form only for a server the host lists as `active`, of the same instance (else
 `stale_instance`: the server was deleted and made again since the page was shown), while the
 portal is not read-only.

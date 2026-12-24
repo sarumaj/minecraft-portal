@@ -301,7 +301,10 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         manager, or a family member on its whitelist."""
         if here.role.manages:
             return True
-        return here.role.family and servers.whitelisted(here.user, self.states(here), here.people, self.reserved(here))
+        states = self.states(here)
+        return here.role.family and servers.whitelisted(
+            here.user, here.server, states, here.people, self.reserved(here)
+        )
 
     # Pages.
 
@@ -363,6 +366,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                     status.state,
                     here.role.name,
                     servers.owner_shown(server, here.people, self.config.maintainer_group),
+                    len(status.players),
+                    status.max_players,
                 )
             )
         read_only = self.config.read_only or not every.fresh
@@ -731,8 +736,10 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                 status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
                 if check is not None:
                     check(status)
+                states = control.every_request_state(self.config.control_status_file)
+                request_fields = {**fields, "by": here.user}
                 control.write_request(
-                    self.config.control_dir, {**fields, "by": here.user}, status, now, server.instance
+                    self.config.control_dir, request_fields, (server.id, server.instance), states, now
                 )
         except control.ControlRefused as refusal_key:
             return back(here, page, str(refusal_key))
@@ -752,7 +759,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
 
         def check(status: control.Status) -> None:
             requests = control.list_requests(self.config.control_dir)
-            control.check_start(requests, status, here.user, now, self.config.starts_per_hour)
+            control.check_start(requests, status, here.server.instance, here.user, now, self.config.starts_per_hour)
 
         return self.control_request(here, "", {"action": "start"}, "start_asked", check)
 
@@ -921,6 +928,17 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
 
         return self.received(here, "import", boundary, now, form, place)
 
+    def still_open(self, here: Here) -> None:
+        """PackRefused unless requests may still be made for the server (an upload's, after its
+        body: the portal not read-only meanwhile, the server still active, of that instance)."""
+        again = self.here(here.server.id)
+        if again is None or again.server.instance != here.server.instance:
+            raise packs.PackRefused("stale_instance")
+        if not again.writable:
+            raise packs.PackRefused("read_only")
+        if not again.server.active:
+            raise packs.PackRefused("server_unavailable")
+
     def received(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # an upload's parts
         self, here: Here, page: str, boundary: bytes, now: float, form: Upload, place: Callable[[], None]
     ) -> Response:
@@ -928,6 +946,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         placed = False
         try:
             self.receive(boundary, now, form)
+            self.still_open(here)
             place()
             placed = True
         except packs.PackRefused as refusal_key:

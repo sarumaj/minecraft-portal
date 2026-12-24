@@ -77,6 +77,8 @@ class ServerCard:
     state: str
     role: str
     owner: str
+    players: int = 0
+    max_players: int = 0
 
 
 @dataclasses.dataclass(frozen=True)

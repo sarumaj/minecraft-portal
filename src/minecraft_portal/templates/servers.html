@@ -10,7 +10,8 @@
 {% for card in cards %}
 <li><span class="what"><a href="{{ card.server.href() }}">{{ card.server.title }}</a>
 {%- if card.server.address %}<small><code>{{ card.server.address }}</code></small>{% endif %}
-<small>{{ t("server_owner", owner=card.owner) if card.owner else t("server_no_owner") }}{% if card.role %} · {{ t("role_" + card.role) }}{% endif %}</small></span>
+<small>{{ t("server_owner", owner=card.owner) if card.owner else t("server_no_owner") }}{% if card.role %} · {{ t("role_" + card.role) }}{% endif %}</small>
+{%- if card.state == "online" %}<small>{{ t("server_players", online=card.players, most=card.max_players or "?") }}</small>{% endif %}</span>
 {%- if card.server.state != "active" %}<span class="badge pending">{{ t("registry_state_" + card.server.state) }}</span>
 {%- else %}<span class="badge {{ state_class(card.state) }}">{{ t("server_state_" + (card.state or "unknown")) }}</span>{% endif %}
 <span class="actions"><a class="button quiet" href="{{ card.server.href() }}">{{ t("server_open") }}</a></span></li>
