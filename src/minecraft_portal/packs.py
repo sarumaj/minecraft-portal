@@ -161,8 +161,12 @@ def safe_path(name: str) -> bool:
 @contextlib.contextmanager
 def locked(packs_dir: Path) -> Generator[int]:
     """The folder, open and locked (flock on the folder itself: no lock file, which
-    minecraft-pack would remove), for a change by this mode."""
-    handle = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    minecraft-pack would remove), for a change by this mode (also the control folder's);
+    Unreadable when it cannot be opened."""
+    try:
+        handle = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError as error:
+        raise Unreadable(f"{packs_dir}: {error.strerror}") from error
     try:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield handle

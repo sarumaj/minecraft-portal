@@ -204,7 +204,9 @@ def read_status(status_file: Path, now: float) -> Status:
         bans=names(players.get("bans"), 1000),
         settings={key: str(values[key]) for key, allowed in SETTINGS.items() if str(values.get(key)) in allowed},
         locked=frozenset(
-            item for item in cast(list[Any], locked if isinstance(locked, list) else []) if item in SETTINGS
+            item
+            for item in cast(list[Any], locked if isinstance(locked, list) else [])
+            if isinstance(item, str) and item in SETTINGS
         ),
         restart_pending=settings.get("restart_pending") is True,
         requests=request_states(section(root, "requests")),
@@ -212,8 +214,11 @@ def read_status(status_file: Path, now: float) -> Status:
 
 
 def parse_time(value: str) -> float:
-    """A UTC time as the files keep it, in seconds."""
-    moment = datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.UTC)
+    """A UTC time as the files keep it, in seconds; 0 for one that is no time (no such day)."""
+    try:
+        moment = datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.UTC)
+    except ValueError:
+        return 0.0
     return moment.timestamp()
 
 
@@ -317,13 +322,14 @@ def write_request(control_dir: Path, request: dict[str, Any], status: Status, no
 
 
 def settings_request(form: dict[str, str], status: Status) -> dict[str, str]:
-    """The settings of the form a maintainer may change (those the inventory sets are not), each
-    one of its values; ControlRefused("settings_invalid") for a value that is not, ("settings_none")
-    for nothing to change."""
+    """The settings of the form a maintainer changed (each field's value other than the one the
+    page showed, shown_<key>), but those the inventory sets, each one of its values; so a page
+    shown before another maintainer's change does not undo it. ControlRefused("settings_invalid")
+    for a value that is none of its values, ("settings_none") for nothing to change."""
     chosen: dict[str, str] = {}
     for key, allowed in SETTINGS.items():
         value = form.get(key, "").strip()
-        if not value or key in status.locked:
+        if not value or key in status.locked or value == form.get(f"shown_{key}", "").strip():
             continue
         if value not in allowed:
             raise ControlRefused("settings_invalid")

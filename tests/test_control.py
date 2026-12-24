@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import threading
+import time
 from typing import Any
 
 import pytest
@@ -288,6 +290,20 @@ def test_a_player_action_or_name_not_allowed_is_refused(site: Portal, fields: di
     assert not requests(site)
 
 
+def test_only_the_settings_changed_on_the_page_are_sent(site: Portal) -> None:
+    """A page shown before another maintainer's change does not undo it: what was left as shown
+    is not sent."""
+    status(site, settings={"values": {"difficulty": "hard", "pvp": "true"}})
+    response = site.post(
+        "/server/settings", maintainer(), difficulty="normal", shown_difficulty="normal", pvp="false", shown_pvp="true"
+    )
+    assert response.headers["location"] == "/server?m=settings_asked"
+    assert requests(site)[0]["settings"] == {"pvp": "false"}
+    shown = page(site, maintainer())
+    assert '<input type="hidden" name="shown_difficulty" value="hard">' in shown
+    assert '<input type="hidden" name="shown_max_players" value="">' in shown
+
+
 def test_a_maintainer_changes_the_settings_but_those_the_inventory_sets(site: Portal) -> None:
     status(site, settings={"values": {}, "locked": ["max_players"]})
     response = site.post(
@@ -517,3 +533,49 @@ def test_a_request_not_as_written_here_is_left_out(site: Portal) -> None:
     (folder / "garbage.json").write_text(json.dumps(good))
     (folder / "20261214T100400Z-0123abcd.json").symlink_to(folder / "20261214T100000Z-0123abcd.json")
     assert [r["id"] for r in control.list_requests(folder)] == ["20261214T100000Z-0123abcd"]
+
+
+def test_two_starts_at_once_leave_one_request(site: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The checks and the write under the folder's lock: a second start that comes while the
+    first is being written waits for it, then finds it waiting."""
+    sleeping(site)
+    real = control.write_request
+    second: list[str] = []
+
+    def writing(*args: Any) -> str:
+        if not second:
+            second.append("")
+            # Another start meanwhile, from another thread: it must wait for the lock.
+            thread = threading.Thread(
+                target=lambda: second.append(site.post("/server/start", family("maciej")).headers["location"])
+            )
+            thread.start()
+            thread.join(0.5)
+            assert thread.is_alive()
+            result = real(*args)
+            second.append(str(thread))
+            return result
+        return real(*args)
+
+    monkeypatch.setattr(control, "write_request", writing)
+    assert site.post("/server/start", family()).headers["location"] == "/server?m=start_asked"
+    for _ in range(100):
+        if "/server?m=start_waiting" in second:
+            break
+        time.sleep(0.05)
+    assert "/server?m=start_waiting" in second
+    assert len(requests(site)) == 1
+
+
+@pytest.mark.parametrize("user", ["a" * 65, "anna smith", "ä"])
+def test_a_person_whose_name_cannot_be_written_asks_nothing(site: Portal, user: str) -> None:
+    sleeping(site)
+    assert site.post("/server/start", family(user)).headers["location"] == "/server?m=user"
+    assert not requests(site)
+
+
+def test_a_status_with_no_such_day_or_odd_locks_is_read_as_far_as_it_is_right(site: Portal) -> None:
+    status(site, {"updated": "2026-02-31T12:00:00Z"}, settings={"locked": [{}, ["x"], "pvp"]})
+    shown = page(site, maintainer())
+    assert "has not been updated since" in shown
+    assert '<select name="pvp" disabled>' in shown

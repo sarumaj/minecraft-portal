@@ -8,7 +8,8 @@ forward authentication (Traefik and Authelia):
   new pack and the deletion of an old one (never the one the server runs).
 - **`/server` the server page**: the server's state (online, starting, sleeping, stopped,
   failed, being changed), who is online, its Minecraft version and modpack, for everyone signed
-  in; any family member may start it while it sleeps or is stopped (the Aternos model); the
+  in; any family member may start it while it does not run (sleeping, stopped, failed or its
+  state not known: the Aternos model); the
   maintainers also stop and restart it, give and take operator rights, kick, ban and pardon, and
   change a few safe settings.
 - **`/join` the sign-up page**: a family member asks for a Minecraft name to be whitelisted,
@@ -256,11 +257,14 @@ over) and linked into place whole, never over another file:
 
 `player` matches `[A-Za-z0-9_]{3,16}`; `backup` `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz`
 (no `..`); `settings` holds those a maintainer changed (any of the six, never one the status
-says the deployment sets), each one of its values. A start is written only while the status
+says the deployment sets, nor one left as the page showed it, so a page shown before another
+maintainer's change does not undo it), each one of its values. A start is written only while the status
 says the server neither runs nor is being changed (`online`, `starting`, `busy`), no start waits
 already, and the person asked fewer than `STARTS_PER_HOUR` times in the last hour (counted from
 the files: the host keeps finished requests' files a day). At most ten requests may be
-unfinished (no state, `queued` or `running`). The host treats every request as untrusted (its
+unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
+(`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is
+no person's name of `[A-Za-z0-9._-]{1,64}` writes nothing. The host treats every request as untrusted (its
 checks are its own) and does the work; nothing a person typed is ever sent to the server's
 console but a checked Minecraft name. Leftovers of a broken-off write are removed after a day.
 

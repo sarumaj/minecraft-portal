@@ -104,6 +104,7 @@
 {% for key, values in settings.items() %}
 {% set chosen = server.settings.get(key, "") %}
 <label>{{ t("setting_" + key) }}
+<input type="hidden" name="shown_{{ key }}" value="{{ chosen }}">
 <select name="{{ key }}"{% if key in server.locked %} disabled{% endif %}>
 {% if not chosen %}<option value="" selected>{{ t("setting_unknown") }}</option>{% endif %}
 {% for value in values %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ t("value_" + value) if not value.isdigit() else value }}</option>{% endfor %}

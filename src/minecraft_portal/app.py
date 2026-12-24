@@ -512,13 +512,21 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             return see_other(f"/import?m={refusal_key}")
         return see_other("/import?m=import_cancelled")
 
-    def control_request(self, page: str, fields: dict[str, Any], done: str) -> Response:
-        """Leaves a control request (with who asked) for the host, then 303 to the page."""
-        status = control.read_status(self.config.control_status_file, self.clock())
+    def control_request(
+        self, page: str, fields: dict[str, Any], done: str, check: Callable[[control.Status], None] | None = None
+    ) -> Response:
+        """Leaves a control request (with who asked) for the host, then 303 to the page; the
+        checks (check, the requests not finished) and the write under the folder's lock, so two
+        at once cannot both pass them."""
+        user, now = person()["remote-user"], self.clock()
+        if not control.USER.fullmatch(user):
+            return see_other(f"{page}?m=user")
         try:
-            control.write_request(
-                self.config.control_dir, {**fields, "by": person()["remote-user"]}, status, self.clock()
-            )
+            with packs.locked(self.config.control_dir):
+                status = control.read_status(self.config.control_status_file, now)
+                if check is not None:
+                    check(status)
+                control.write_request(self.config.control_dir, {**fields, "by": user}, status, now)
         except control.ControlRefused as refusal_key:
             return see_other(f"{page}?m={refusal_key}")
         return see_other(f"{page}?m={done}")
@@ -530,15 +538,13 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         form = self.checked_form(self.member(person()), PURPOSE_START, "/server")
         if isinstance(form, Response):
             return form
-        now = self.clock()
-        status = control.read_status(self.config.control_status_file, now)
-        user = person()["remote-user"]
-        try:
+        user, now = person()["remote-user"], self.clock()
+
+        def check(status: control.Status) -> None:
             requests = control.list_requests(self.config.control_dir)
             control.check_start(requests, status, user, now, self.config.starts_per_hour)
-        except control.ControlRefused as refusal_key:
-            return see_other(f"/server?m={refusal_key}")
-        return self.control_request("/server", {"action": "start"}, "start_asked")
+
+        return self.control_request("/server", {"action": "start"}, "start_asked", check)
 
     def post_server(self, action: str) -> Response:
         """A maintainer's stop or restart (control): announced in the game, saved first."""
@@ -553,12 +559,13 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         form = self.checked_form(self.maintainer(person()), PURPOSE_SETTINGS, "/server")
         if isinstance(form, Response):
             return form
-        status = control.read_status(self.config.control_status_file, self.clock())
-        try:
-            chosen = control.settings_request(form, status)
-        except control.ControlRefused as refusal_key:
-            return see_other(f"/server?m={refusal_key}")
-        return self.control_request("/server", {"action": "settings", "settings": chosen}, "settings_asked")
+        chosen: dict[str, str] = {}
+
+        def check(status: control.Status) -> None:
+            chosen.update(control.settings_request(form, status))
+
+        # Checked against the status read under the lock: check fills chosen before the write.
+        return self.control_request("/server", {"action": "settings", "settings": chosen}, "settings_asked", check)
 
     def post_players(self) -> Response:
         """A maintainer's op, deop, kick, ban or pardon of a Minecraft name (control)."""
