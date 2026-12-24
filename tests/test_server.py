@@ -19,7 +19,7 @@ import urllib.parse
 from collections.abc import Generator, Iterator
 
 import pytest
-from conftest import SECRET, Portal, family, handle, modpack, multipart, routes_of
+from conftest import SECRET, Portal, family, handle, modpack, multipart, routes_of, world_zip
 
 from minecraft_portal import __main__ as main
 from minecraft_portal import app as portal
@@ -40,6 +40,8 @@ def started(site: Portal, mode: str) -> Generator[tuple[int, subprocess.Popen[st
         "DECISIONS_FILE": str(site.root / "decisions" / "decisions.json"),
         "STATUS_FILE": str(site.root / "status" / "status.json"),
         "PACKS_DIR": str(site.packs_dir),
+        "IMPORTS_DIR": str(site.root / "imports"),
+        "IMPORT_STATUS_FILE": str(site.root / "import-status" / "status.json"),
         "BRANDING_DIR": str(site.root / "branding"),
         "MIN_FREE_MB": "0",
     }
@@ -161,6 +163,21 @@ def test_an_upload_is_streamed_into_place(site: Portal) -> None:
         data = exchange(port, raw)
     assert b"location: /?m=uploaded" in data.lower()
     assert (site.packs_dir / "Family.mrpack").read_bytes() == content
+
+
+def test_a_worlds_archive_is_streamed_into_place(site: Portal) -> None:
+    token = make_token(SECRET, "import", "dawid", time.time())
+    content = world_zip({"world/region/r.0.0.mca": os.urandom(300_000)})
+    body, kind = multipart([("token", None, token.encode()), ("part", None, b"players")], [("file", "w.zip", content)])
+    raw = (
+        f"POST /import/upload HTTP/1.1\r\n{head()}Content-Type: {kind}\r\nSec-Fetch-Site: same-origin\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n"
+    ).encode() + body
+    with started(site, "imports") as (port, _):
+        data = exchange(port, raw)
+    assert b"location: /import?m=import_uploaded" in data.lower()
+    [archive] = (site.root / "imports").glob("*.zip")
+    assert archive.read_bytes() == content
 
 
 def test_a_body_that_arrives_too_late_is_given_up(site: Portal, monkeypatch: pytest.MonkeyPatch) -> None:

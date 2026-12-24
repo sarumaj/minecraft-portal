@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-MODES = ("view", "decide", "packs")
+MODES = ("view", "decide", "packs", "imports")
 # The form secret's least length: it signs every form's token.
 SECRET_MIN = 32
 MB = 1_000_000
@@ -31,6 +31,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     packs_dir: Path
     applied_dir: Path | None
     branding_dir: Path
+    imports_dir: Path = Path("/data/imports")
+    import_status_file: Path = Path("/data/import-status/status.json")
     family_group: str = "family"
     maintainer_group: str = "maintainers"
     reserved: frozenset[str] = frozenset()
@@ -39,6 +41,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     max_upload: int = 256 * MB
     min_free: int = 512 * MB
     upload_seconds: int = 1800
+    max_import: int = 4096 * MB
+    import_seconds: int = 7200
     max_connections: int = 32
     port: int = 8080
     title: str = "Minecraft"
@@ -77,6 +81,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             packs_dir=Path(environ.get("PACKS_DIR", "/data/packs")),
             applied_dir=Path(applied) if applied else None,
             branding_dir=Path(environ.get("BRANDING_DIR", "/branding")),
+            imports_dir=Path(environ.get("IMPORTS_DIR", "/data/imports")),
+            import_status_file=Path(environ.get("IMPORT_STATUS_FILE", "/data/import-status/status.json")),
             family_group=groups["FAMILY_GROUP"],
             maintainer_group=groups["MAINTAINER_GROUP"],
             reserved=reserved,
@@ -85,6 +91,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             max_upload=number(environ, "MAX_UPLOAD_MB", 256, 1) * MB,
             min_free=number(environ, "MIN_FREE_MB", 512, 0) * MB,
             upload_seconds=number(environ, "UPLOAD_SECONDS", 1800, 10),
+            max_import=number(environ, "MAX_IMPORT_MB", 4096, 1) * MB,
+            import_seconds=number(environ, "IMPORT_SECONDS", 7200, 10),
             max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
             port=number(environ, "PORT", 8080, 1),
             title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",

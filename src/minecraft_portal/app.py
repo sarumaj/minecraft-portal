@@ -7,6 +7,7 @@ POST from another site and one without its form's token, and answers only its ow
             GET  /packs/<name>      a pack's download                      (family or maintainers)
             GET  /join              the join page                          (family or maintainers)
             POST /join              a request                              (family)
+            GET  /import            the world import page                  (maintainers)
             GET  /icon, /favicon.ico  the icon
             GET  /static/portal.css   the pages' style
             GET  /join/admin        303 to /join (the maintainers' page of before)
@@ -14,6 +15,8 @@ POST from another site and one without its form's token, and answers only its ow
     decide  POST /join/decide       a decision, then 303 to /join          (maintainers)
     packs   POST /packs/upload      an upload, then 303 to /              (maintainers)
             POST /packs/delete      a deletion, then 303 to /             (maintainers)
+    imports POST /import/upload     a world's archive, then 303 to /import  (maintainers)
+            POST /import/cancel     a waiting import cancelled, then 303 to /import  (maintainers)
     all     GET  /healthz           the health check
 
 A GET of a writer's path (in whichever mode it reaches) is sent to its page (303).
@@ -21,6 +24,7 @@ A GET of a writer's path (in whichever mode it reaches) is sent to its page (303
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import pathlib
@@ -30,14 +34,14 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator
-from typing import Any, BinaryIO, cast
+from typing import Any, BinaryIO, Protocol, cast
 
 from flask import Flask, Response, g, redirect, render_template, request
 from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTooLarge
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import branding, i18n, packs, signup, ui
+from . import branding, i18n, imports, packs, signup, ui
 from .config import Config
 from .security import Unreadable, in_group, make_token, read_capped, same_site, token_valid
 
@@ -50,6 +54,8 @@ UPLOAD_OVERHEAD = 65536
 MAX_PARTS = 8
 HEADERS_MAX = 8192
 TOKEN_MAX = 256
+# A small field of an upload's form (an import's parts) at most.
+FIELD_MAX = 64
 STATUS_MAX = 1_000_000
 ACCOUNT = re.compile(r"^[0-9a-f]{32}$")
 # A boundary as RFC 2046 allows it (1 to 70 characters of its set, a space not last).
@@ -68,10 +74,18 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 STYLE_HEADERS = {"Cache-Control": "private, max-age=3600"}
-WRITER_PATHS = {"/join/decide": "/join", "/packs/upload": "/", "/packs/delete": "/"}
+WRITER_PATHS = {
+    "/join/decide": "/join",
+    "/packs/upload": "/",
+    "/packs/delete": "/",
+    "/import/upload": "/import",
+    "/import/cancel": "/import",
+}
 PURPOSE_REQUEST, PURPOSE_DECIDE, PURPOSE_PACKS = "request", "decide", "packs"
-# Deadlines: a request's form within REQUEST_SECONDS, an upload within Config.upload_seconds, a
-# download within DOWNLOAD_SECONDS (a slow reader gives its connection back); each read and
+PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
+# Deadlines: a request's form within REQUEST_SECONDS, an upload within Config.upload_seconds (a
+# world's archive within Config.import_seconds), a download within DOWNLOAD_SECONDS (a slow
+# reader gives its connection back); each read and
 # write of the socket within SOCKET_SECONDS (server.py serves; the proxy sends whole headers).
 REQUEST_SECONDS = 10
 DOWNLOAD_SECONDS = 3600
@@ -81,6 +95,33 @@ CHUNK = 1 << 16
 
 class BodyError(Exception):
     """A body that did not arrive whole and in time, or is no well-formed form."""
+
+
+class Sink(Protocol):
+    """Where an upload's file is written as it arrives (packs.Incoming, imports.Incoming)."""
+
+    def write(self, chunk: bytes) -> None:
+        """Appends a chunk; PackRefused when the file may not grow so or is not what it should be."""
+        raise NotImplementedError  # pragma: no cover
+
+    def discard(self) -> None:
+        """Removes what was written."""
+        raise NotImplementedError  # pragma: no cover
+
+
+@dataclasses.dataclass
+class Upload:
+    """An upload's form as it is read: the token's purpose, how its file is opened (by its name:
+    the sink, or PackRefused for a name not allowed), the small fields kept (each at most
+    FIELD_MAX bytes) and the message key for a form without a file; then what it brought."""
+
+    purpose: str
+    open_file: Callable[[str], Sink]
+    nofile: str
+    fields: frozenset[str] = frozenset()
+    name: str = ""
+    sinks: list[Sink] = dataclasses.field(default_factory=list[Sink])
+    values: dict[str, list[str]] = dataclasses.field(default_factory=dict[str, list[str]])
 
 
 def plain(status: int, text: str, **headers: str) -> Response:
@@ -150,8 +191,9 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
     # Pages.
 
     def page(self, template: str, status: int = 200, **context: Any) -> Response:
-        """A page in the person's language."""
-        html = render_template(template, t=words(), site=self.config.title, **context)
+        """A page in the person's language (the import page in the header for a maintainer)."""
+        show_import = self.maintainer(person())
+        html = render_template(template, t=words(), site=self.config.title, show_import=show_import, **context)
         return Response(html, status, content_type="text/html; charset=utf-8")
 
     def page_error(self, status: int, key: str) -> Response:
@@ -202,6 +244,28 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             when=ui.when,
             state_class=ui.state_class,
             state_text=ui.state_text,
+            message=self.message(),
+        )
+
+    def import_page(self) -> Response:
+        """The world import page, for the maintainers: the upload with what to bring, and every
+        import with its state (the host's status file)."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        if not self.maintainer(headers):
+            return self.page_error(403, "maintainers_only")
+        found = imports.list_imports(self.config.imports_dir, self.config.import_status_file)
+        return self.page(
+            "import.html",
+            imports=found,
+            token=make_token(self.config.secret, PURPOSE_IMPORT, headers["remote-user"], self.clock()),
+            cancel_token=make_token(self.config.secret, PURPOSE_CANCEL, headers["remote-user"], self.clock()),
+            max_import=ui.size(self.config.max_import, words().lang),
+            parts=imports.PARTS,
+            size=functools.partial(ui.size, lang=words().lang),
+            when=ui.when,
+            state_class=ui.import_state_class,
             message=self.message(),
         )
 
@@ -281,6 +345,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             ("decide", "/join/decide"): self.post_decision,
             ("packs", "/packs/upload"): self.post_upload,
             ("packs", "/packs/delete"): self.post_delete,
+            ("imports", "/import/upload"): self.post_import,
+            ("imports", "/import/cancel"): self.post_cancel,
         }
         handler = posts.get((self.config.mode, path))
         return handler() if handler else self.page_error(404, "not_found")
@@ -350,9 +416,29 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             return see_other(f"/?m={refusal_key}")
         return see_other("/?m=deleted")
 
+    def post_cancel(self) -> Response:
+        """A maintainer's cancellation of a waiting import (imports)."""
+        form = self.checked_form(self.maintainer(person()), PURPOSE_CANCEL, "/import")
+        if isinstance(form, Response):
+            return form
+        try:
+            imports.cancel(self.config.imports_dir, self.config.import_status_file, form.get("id", ""))
+        except imports.ImportRefused as refusal_key:
+            return see_other(f"/import?m={refusal_key}")
+        return see_other("/import?m=import_cancelled")
+
     def post_upload(self) -> Response:
-        """A maintainer's upload of a pack (packs), read as it arrives: the token must come
-        before the file, which is written beside its place and checked whole."""
+        """A maintainer's upload of a pack (packs)."""
+        return self.multipart("/", self.config.max_upload, self.upload)
+
+    def post_import(self) -> Response:
+        """A maintainer's upload of a world's archive (imports)."""
+        return self.multipart("/import", self.config.max_import, self.import_upload)
+
+    def multipart(self, page: str, limit: int, work: Callable[[bytes], Response]) -> Response:
+        """An upload's checks before its body is read (who, from where, a form with a boundary,
+        its size), then work on its boundary, one upload at a time: read as it arrives, the token
+        before the file."""
         refusal = self.refused(self.maintainer(person()))
         if refusal is not None:
             return refusal
@@ -360,14 +446,14 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         boundary = options.get("boundary", "")
         if kind.lower() != "multipart/form-data" or not BOUNDARY.fullmatch(boundary):
             return plain(415, "unsupported media type\n")
-        if (request.content_length or 0) > self.config.max_upload + UPLOAD_OVERHEAD:
+        if (request.content_length or 0) > limit + UPLOAD_OVERHEAD:
             return self.page_error(413, "m_large")
         # One upload at a time: the free space is checked for it alone.
         if not self.uploading.acquire(blocking=False):  # pylint: disable=consider-using-with  # released below
             drain()
-            return see_other("/?m=busy")
+            return see_other(f"{page}?m=busy")
         try:
-            return self.upload(boundary.encode("ascii"))
+            return work(boundary.encode("ascii"))
         finally:
             self.uploading.release()
 
@@ -378,34 +464,85 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         if packs.free_bytes(self.config.packs_dir) - (request.content_length or 0) < self.config.min_free:
             drain()
             return see_other("/?m=space")
-        holder: list[packs.Incoming] = []
+
+        def open_pack(name: str) -> Sink:
+            if not packs.UPLOAD_NAME.fullmatch(name):
+                raise packs.PackRefused("filename")
+            return packs.Incoming(self.config.packs_dir, self.config.max_upload)
+
+        form = Upload(PURPOSE_PACKS, open_pack, "nofile")
+        return self.received("/", boundary, now, form, lambda: cast(packs.Incoming, form.sinks[0]).place(form.name))
+
+    def import_upload(self, boundary: bytes) -> Response:
+        """post_import's work, one at a time: the archive and the parts chosen, then the request
+        beside it. Refused while WAITING_MAX imports are not finished."""
+        now = self.clock()
+        folder, status_file = self.config.imports_dir, self.config.import_status_file
+        imports.remove_stale(folder, now)
+        if not imports.has_room(folder, request.content_length or 0, self.config.min_free):
+            drain()
+            return see_other("/import?m=space")
+        if imports.waiting(folder, status_file) >= imports.WAITING_MAX:
+            drain()
+            return see_other("/import?m=import_waiting")
+
+        def open_archive(name: str) -> Sink:
+            if not imports.UPLOAD_NAME.fullmatch(name):
+                raise imports.ImportRefused("import_filename")
+            return imports.Incoming(folder, self.config.max_import, imports.kind_of(name))
+
+        form = Upload(PURPOSE_IMPORT, open_archive, "import_nofile", frozenset({"part"}))
+
+        def place() -> None:
+            archive = cast(imports.Incoming, form.sinks[0])
+            import_id = imports.new_id(now)
+            chosen = set(form.values.get("part", []))
+            request_data = {
+                "id": import_id,
+                "archive": import_id + imports.SUFFIXES[archive.kind],
+                "format": archive.kind,
+                "name": form.name,
+                "size": archive.size,
+                "parts": ["map", *(part for part in imports.PARTS if part in chosen)],
+                "by": person()["remote-user"],
+                "created": imports.stamp(now),
+            }
+            archive.place(import_id, request_data)
+
+        return self.received("/import", boundary, now, form, place)
+
+    def received(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # an upload's parts
+        self, page: str, boundary: bytes, now: float, form: Upload, place: Callable[[], None]
+    ) -> Response:
+        """Reads the form, then places its file; whatever goes wrong, nothing of it stays."""
         placed = False
         try:
-            name = self.receive(boundary, now, holder)
-            holder[0].place(name)
+            self.receive(boundary, now, form)
+            place()
             placed = True
         except packs.PackRefused as refusal_key:
             drain()
-            return see_other(f"/?m={refusal_key}")
+            return see_other(f"{page}?m={refusal_key}")
         except BodyError:
             return plain(400, "bad request\n")
         finally:
-            # Whatever went wrong, nothing of an upload not placed stays.
             if not placed:
-                for incoming in holder:
-                    incoming.discard()
-        return see_other("/?m=uploaded")
+                for sink in form.sinks:
+                    sink.discard()
+        return see_other(f"{page}?m=uploaded" if page == "/" else f"{page}?m=import_uploaded")
 
-    def receive(  # pylint: disable=too-many-branches,too-many-locals  # one per kind of part
-        self, boundary: bytes, now: float, holder: list[packs.Incoming]
-    ) -> str:
-        """Reads an upload's parts as they arrive (Werkzeug's multipart decoder): the token, then
-        the file, written to an Incoming put into holder; the file's name. PackRefused for a
-        missing or wrong token, no file, a name not allowed or a file too large; BodyError for a
-        body that is no well-formed form or does not arrive."""
+    def receive(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements  # one per kind of part
+        self, boundary: bytes, now: float, form: Upload
+    ) -> None:
+        """Reads an upload's parts as they arrive (Werkzeug's multipart decoder) into form: the
+        token, then the file, written to the sink form.open_file gives for its name; the fields
+        form keeps, wherever they come. PackRefused for a missing or wrong token, no file, a
+        name not allowed or a file refused by its sink; BodyError for a body that is no
+        well-formed form or does not arrive."""
         # Its buffer: a chunk and what it keeps of the one before (a part's headers at most).
         decoder = MultipartDecoder(boundary, max_form_memory_size=CHUNK + HEADERS_MAX, max_parts=MAX_PARTS)
-        token, token_ok, token_seen, name, part, ended, seen = b"", False, False, "", "", False, False
+        token, token_ok, token_seen, part, ended, seen = b"", False, False, "", False, False
+        value = b""
         while True:
             try:
                 event = decoder.next_event()
@@ -425,33 +562,38 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                 if not seen:
                     raise BodyError("no part")
                 break
-            elif isinstance(event, File) and event.name == "file" and not holder:
+            elif isinstance(event, File) and event.name == "file" and not form.sinks:
                 if not token_ok:
                     raise packs.PackRefused("token")
-                name = event.filename or ""
-                if not name:
-                    raise packs.PackRefused("nofile")
-                if not packs.UPLOAD_NAME.fullmatch(name):
-                    raise packs.PackRefused("filename")
-                holder.append(packs.Incoming(self.config.packs_dir, self.config.max_upload))
+                form.name = event.filename or ""
+                if not form.name:
+                    raise packs.PackRefused(form.nofile)
+                form.sinks.append(form.open_file(form.name))
                 part = "file"
-            elif isinstance(event, Field) and event.name == "token" and not holder and not token_seen:
+            elif isinstance(event, Field) and event.name == "token" and not form.sinks and not token_seen:
                 part, token_seen = "token", True
+            elif isinstance(event, Field) and event.name in form.fields:
+                part, value = "field:" + event.name, b""
             elif isinstance(event, (Field, File)):
                 part = ""
             elif isinstance(event, Data) and part == "file":
-                holder[0].write(event.data)
+                form.sinks[0].write(event.data)
                 part = "file" if event.more_data else ""
             elif isinstance(event, Data) and part == "token":
                 # A token is far shorter: one longer is no token.
                 token = (token + event.data)[: TOKEN_MAX + 1]
                 if not event.more_data:
                     text = token.decode("utf-8", "replace")
-                    token_ok = token_valid(self.config.secret, PURPOSE_PACKS, person()["remote-user"], text, now)
+                    token_ok = token_valid(self.config.secret, form.purpose, person()["remote-user"], text, now)
                     part = ""
-        if not holder:
-            raise packs.PackRefused("nofile" if token_ok else "token")
-        return name
+            elif isinstance(event, Data) and part.startswith("field:"):
+                value = (value + event.data)[: FIELD_MAX + 1]
+                if not event.more_data:
+                    if len(value) <= FIELD_MAX:
+                        form.values.setdefault(part[6:], []).append(value.decode("utf-8", "replace"))
+                    part = ""
+        if not form.sinks:
+            raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
 def stream(file: BinaryIO) -> Iterator[bytes]:
@@ -498,6 +640,7 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
     if view:
         route("/", "pack_page", portal.pack_page)
         route("/join", "join_page", portal.join_page, ("GET", "POST"))
+        route("/import", "import_page", portal.import_page)
         route("/packs/<name>", "download", portal.download)
         route("/icon", "icon", portal.icon)
         route("/favicon.ico", "favicon", portal.icon)
@@ -515,8 +658,12 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
         g.sock = request.environ.get("gunicorn.socket")
         if g.sock is not None:
             g.sock.settimeout(SOCKET_SECONDS)
-        upload = request.method == "POST" and request.path == "/packs/upload"
-        g.deadline = time.monotonic() + (config.upload_seconds if upload else REQUEST_SECONDS)
+        seconds = REQUEST_SECONDS
+        if request.method == "POST" and request.path == "/packs/upload":
+            seconds = config.upload_seconds
+        elif request.method == "POST" and request.path == "/import/upload":
+            seconds = config.import_seconds
+        g.deadline = time.monotonic() + seconds
         return None
 
     @app.after_request

@@ -1,4 +1,4 @@
-"""Shared fixtures: the three modes on one set of folders, as the containers mount them, and
+"""Shared fixtures: the four modes on one set of folders, as the containers mount them, and
 requests made through Flask's test client at a fixed time."""
 
 # The test names say what each test checks.
@@ -57,12 +57,13 @@ def handle(  # pylint: disable=too-many-arguments,too-many-positional-arguments 
 
 @dataclasses.dataclass
 class Portal:
-    """The three modes on the same folders."""
+    """The four modes on the same folders."""
 
     root: pathlib.Path
     view: Flask
     decide: Flask
     packs: Flask
+    imports: Flask
 
     @property
     def packs_dir(self) -> pathlib.Path:
@@ -74,6 +75,8 @@ class Portal:
             return self.decide
         if method == "POST" and path in ("/packs/upload", "/packs/delete"):
             return self.packs
+        if method == "POST" and path in ("/import/upload", "/import/cancel"):
+            return self.imports
         return self.view
 
     def get(self, target: str, headers: dict[str, str] | None = None, now: float = NOW) -> Reply:
@@ -88,7 +91,9 @@ class Portal:
         **form: str,
     ) -> Reply:
         """A form's POST with the person's token for the path's form (unless form has one)."""
-        purpose = purpose or {"/join": "request", "/join/decide": "decide"}.get(path, "packs")
+        purpose = purpose or {"/join": "request", "/join/decide": "decide", "/import/cancel": "import-cancel"}.get(
+            path, "packs"
+        )
         form.setdefault("token", make_token(SECRET, purpose, headers.get("remote-user", ""), now))
         body = urllib.parse.urlencode(form).encode()
         all_headers = {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"} | headers
@@ -102,6 +107,23 @@ class Portal:
         body, kind = multipart([("token", None, token.encode())], [("file", filename, content)])
         all_headers = {"content-type": kind, "sec-fetch-site": "same-origin"} | headers
         return handle(self.packs, "POST", "/packs/upload", all_headers, body, now)
+
+    def import_upload(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # the form's parts
+        self,
+        headers: dict[str, str],
+        filename: str,
+        content: bytes,
+        parts: tuple[str, ...] = (),
+        now: float = NOW,
+        token: str | None = None,
+    ) -> Reply:
+        """A world's upload as a browser sends it: the token, the parts chosen, then the file."""
+        token = token if token is not None else make_token(SECRET, "import", headers.get("remote-user", ""), now)
+        fields: list[tuple[str, str | None, bytes]] = [("token", None, token.encode())]
+        fields += [("part", None, part.encode()) for part in parts]
+        body, kind = multipart(fields, [("file", filename, content)])
+        all_headers = {"content-type": kind, "sec-fetch-site": "same-origin"} | headers
+        return handle(self.imports, "POST", "/import/upload", all_headers, body, now)
 
     def states(self) -> list[dict[str, Any]]:
         return routes_of(self.view).states()
@@ -176,13 +198,16 @@ def make_config(root: pathlib.Path, mode: str, **changes: Any) -> Config:
         reserved=frozenset({"Steve"}),
         max_upload=2_000_000,
         min_free=0,
+        imports_dir=root / "imports",
+        import_status_file=root / "import-status" / "status.json",
+        max_import=3_000_000,
     )
     return dataclasses.replace(config, **changes)
 
 
 @pytest.fixture(name="site")
 def fixture_site(tmp_path: pathlib.Path) -> Portal:
-    for folder in ("requests", "decisions", "status", "packs", "applied", "branding"):
+    for folder in ("requests", "decisions", "status", "packs", "applied", "branding", "imports", "import-status"):
         (tmp_path / folder).mkdir()
     (tmp_path / "status" / "status.json").write_text(json.dumps({"accounts": {"alex_1": "0" * 32}}))
     return Portal(
@@ -190,7 +215,18 @@ def fixture_site(tmp_path: pathlib.Path) -> Portal:
         portal.create_app(make_config(tmp_path, "view")),
         portal.create_app(make_config(tmp_path, "decide")),
         portal.create_app(make_config(tmp_path, "packs")),
+        portal.create_app(make_config(tmp_path, "imports")),
     )
+
+
+def world_zip(extra: dict[str, bytes] | None = None) -> bytes:
+    """A world's archive as a host's backup has it (the app never looks inside)."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("world/level.dat", b"\x1f\x8b level")
+        for name, data in (extra or {}).items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
 
 
 def text(response: Reply) -> str:

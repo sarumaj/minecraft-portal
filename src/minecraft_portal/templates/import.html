@@ -1,0 +1,42 @@
+{#- The world import page, for the maintainers (imports.list_imports): the upload of a world's
+    archive with what to bring (token first, the file last: the token is checked before the
+    file is written), and every import with the host's state, a waiting one with its cancel. -#}
+{% extends "base.html" %}
+{% set title = t("import_title") %}
+{% set current = "nav_import" %}
+{% block cards %}
+<section class="card"><h1>{{ t("import_title") }}</h1><p>{{ t("import_intro") }}</p></section>
+<section class="card"><h2>{{ t("import_upload_heading") }}</h2>
+<p class="muted">{{ t("import_hint", size=max_import) }}</p>
+<form method="post" action="/import/upload" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{ token }}">
+<fieldset><legend>{{ t("import_parts") }}</legend>
+<label><input type="checkbox" checked disabled> {{ t("part_map") }}</label>
+{% for part in parts %}
+<label><input type="checkbox" name="part" value="{{ part }}"{% if part != "settings" %} checked{% endif %}> {{ t("part_" + part) }}</label>
+{% endfor %}
+</fieldset>
+<label>{{ t("import_file_label") }} <input type="file" name="file" accept=".zip,.tar.gz,.tgz" required></label>
+<button>{{ t("import_button") }}</button></form>
+</section>
+<section class="card"><h2>{{ t("imports_heading") }}</h2>
+{% if imports %}<ul class="items">
+{% for item in imports %}
+<li><span class="what">{{ item.name }}
+<small>{{ t("import_meta", size=size(item.size), user=item.by, date=when(item.created)) }}</small>
+<small>{{ t("import_brings") }} {% for part in item.parts %}{{ t("short_" + part) }}{% if not loop.last %}, {% endif %}{% endfor %}</small>
+<small>{{ t("is_" + item.message) if item.message else t("is_unknown") }}</small>
+{%- if item.cancel_asked and item.state == "queued" %}<small>{{ t("import_cancel_asked") }}</small>{% endif %}
+{%- for note in item.notes %}<small>{{ t("in_" + note) }}</small>{% endfor %}</span>
+<span class="badge {{ state_class(item.state) }}">{{ t("import_state_" + item.state) }}</span>
+{%- if item.cancellable %}
+<span class="actions"><details><summary>{{ t("import_cancel") }}</summary><form method="post" action="/import/cancel">
+<input type="hidden" name="token" value="{{ cancel_token }}"><input type="hidden" name="id" value="{{ item.id }}">
+<button class="danger">{{ t("import_cancel_confirm") }}</button></form></details></span>
+{%- endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("no_imports") }}</p>
+{% endif %}
+</section>
+{% endblock %}

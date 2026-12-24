@@ -183,3 +183,12 @@ def decision_cards(words: Words, states: list[Json], accounts: Json, now: float)
         DecisionCard(words("let_in"), [row(s) for s in ordered if s["status"] == "approved"], words("nobody_yet")),
         DecisionCard(words("recent", days=RECENT_DAYS), [row(s) for s in recently], words("none")),
     ]
+
+
+# An import's state as a badge class (the colours of the request states).
+IMPORT_BADGES = {"queued": "pending", "running": "pending", "done": "approved", "failed": "denied"}
+
+
+def import_state_class(state: str) -> str:
+    """An import state's badge class (cancelled and an unknown one's as removed)."""
+    return IMPORT_BADGES.get(state, "removed")

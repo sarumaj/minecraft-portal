@@ -8,6 +8,16 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **import:** the world import page (`/import`, maintainers) and a fourth mode, `imports`, for
+  its writer: a world from another Java server as a `.zip` or `.tar.gz` archive (streamed,
+  `MAX_IMPORT_MB`, default 4096, within `IMPORT_SECONDS`), with the parts to bring besides the
+  map (players' data, Nether and End, mods' data, settings) as a request beside it in
+  `IMPORTS_DIR`; the imports' states from the host's `IMPORT_STATUS_FILE`, and the cancellation
+  of a waiting one. New mounts `/data/imports` (`imports` rw, `view` ro) and
+  `/data/import-status` (ro); the proxy routes `/import/upload` and `/import/cancel` to `imports`.
+
 ## 0.1.1 - 2026-12-24
 
 ### Fixed
