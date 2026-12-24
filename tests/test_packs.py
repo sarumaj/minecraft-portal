@@ -406,3 +406,9 @@ def test_a_missing_packs_folder_is_a_503(site: Portal) -> None:
     site.packs_dir.rename(site.root / "gone")
     assert site.get("/", family()).status == 503
     assert site.get("/packs/a.mrpack", family()).status == 503
+
+
+def test_one_upload_at_a_time(site: Portal) -> None:
+    with site.packs.uploading:
+        assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=busy"
+    assert site.upload(maintainer(), "a.mrpack", modpack()).headers["location"] == "/?m=uploaded"

@@ -90,6 +90,10 @@ jobs:
           image="${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY,,}"
           if [[ $GITHUB_REF == refs/tags/v* ]]; then
             version=${GITHUB_REF#refs/tags/v}
+            # A Docker tag, and nothing a shell below could read otherwise.
+            if [[ ! $version =~ ^[0-9][0-9A-Za-z._-]{0,100}$ ]]; then
+              echo "::error::$GITHUB_REF is no version tag (v1.2.3)"; exit 1
+            fi
             tags="$image:$version $image:latest"
           else
             tags="$image:main $image:sha-${GITHUB_SHA::12}"

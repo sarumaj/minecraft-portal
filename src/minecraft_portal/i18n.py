@@ -236,6 +236,11 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Der Dateiname: Buchstaben, Ziffern, Leerzeichen, . _ + - und am Ende .mrpack.",
         "Nazwa pliku: litery, cyfry, spacje, . _ + - i na końcu .mrpack.",
     ),
+    "m_busy": (
+        "Another upload is under way; try again when it is done.",
+        "Ein anderes Hochladen läuft gerade; versuch es danach noch einmal.",
+        "Trwa inne przesyłanie; spróbuj ponownie, gdy się skończy.",
+    ),
     "m_nofile": ("Choose a .mrpack file first.", "Wähle zuerst eine .mrpack-Datei.", "Najpierw wybierz plik .mrpack."),
     "m_missing": ("There is no such modpack.", "Dieses Modpack gibt es nicht.", "Nie ma takiego modpacka."),
     "m_current": (

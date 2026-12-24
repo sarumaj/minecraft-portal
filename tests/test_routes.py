@@ -142,7 +142,7 @@ def test_every_refusal_has_a_message() -> None:
     keys = {
         "requested", "decided", "uploaded", "deleted", "name", "taken", "own", "friends", "day", "note",
         "token", "unknown", "state", "changed", "full", "user", "large", "space", "zip", "index",
-        "traversal", "exists", "filename", "nofile", "missing", "current", "nocurrent",
+        "traversal", "exists", "filename", "nofile", "missing", "current", "nocurrent", "busy",
     }  # fmt: skip
     assert keys <= ui.MESSAGES
 

@@ -15,6 +15,8 @@ from typing import Any, cast
 from .app import App, BodyError, Request, Response
 
 REQUEST_SECONDS = 10
+# A download's whole time (a slow reader gives its connection back).
+DOWNLOAD_SECONDS = 3600
 SOCKET_SECONDS = 30
 CHUNK = 1 << 16
 # What is read of a body refused unread at most, before the answer.
@@ -78,6 +80,12 @@ class Server(http.server.ThreadingHTTPServer):
             self.slots.release()
             raise
 
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """A connection that failed (mostly one the client or a deadline cut): one line, no
+        traceback."""
+        error = sys.exc_info()[1]
+        print(f"connection error: {type(error).__name__}", file=sys.stderr, flush=True)
+
     def process_request_thread(self, request: Any, client_address: Any) -> None:
         """The connection, its slot given back at the end."""
         try:
@@ -111,7 +119,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.watchdog.start()
 
     def disarm(self) -> None:
-        """No deadline (a download: each write within the socket's timeout)."""
+        """No deadline (the connection's end)."""
         if self.watchdog is not None:
             self.watchdog.cancel()
             self.watchdog = None
@@ -180,7 +188,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if response.file is None:
                 self.wfile.write(response.body)
                 return
-            self.disarm()
+            self.arm(DOWNLOAD_SECONDS)
             while chunk := response.file.read(CHUNK):
                 self.wfile.write(chunk)
         finally:

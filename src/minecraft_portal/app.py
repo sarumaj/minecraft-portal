@@ -23,6 +23,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import threading
 import time
 import urllib.parse
 from collections.abc import Callable
@@ -135,6 +136,7 @@ class App:
         self.config = config
         self.requests = signup.Store(config.requests_file, signup.read_requests)
         self.decisions = signup.Store(config.decisions_file, signup.read_decisions)
+        self.uploading = threading.Lock()
 
     def handle(self, request: Request, now: float | None = None) -> Response:
         """The answer to one request."""
@@ -388,6 +390,16 @@ class App:
             return dataclasses.replace(plain(415, "unsupported media type\n"), close=True)
         if request.body.length > self.config.max_upload + UPLOAD_OVERHEAD:
             return dataclasses.replace(self.page_error(words, 413, "m_large"), close=True)
+        # One upload at a time: the free space is checked for it alone.
+        if not self.uploading.acquire(blocking=False):  # pylint: disable=consider-using-with  # released below
+            return see_other("/?m=busy", close=not drain(request.body))
+        try:
+            return self.upload(request, boundary, now)
+        finally:
+            self.uploading.release()
+
+    def upload(self, request: Request, boundary: str, now: float) -> Response:
+        """post_upload's work, one at a time."""
         if packs.free_bytes(self.config.packs_dir) - request.body.length < self.config.min_free:
             return see_other("/?m=space", close=not drain(request.body))
         packs.remove_stale(self.config.packs_dir, now)
