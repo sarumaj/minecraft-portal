@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-24
+
 ### Added
 
 - **import:** singleplayer worlds and Realms' backups: an optional Minecraft name on the import
