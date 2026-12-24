@@ -11,10 +11,10 @@ import pytest
 from conftest import Portal, family, handle, maintainer, text
 
 from minecraft_portal import app as portal
-from minecraft_portal import branding, i18n, ui
+from minecraft_portal import branding, i18n, imports, ui
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs"])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports"])
 def test_every_mode_answers_its_health_check_without_a_person(site: Portal, mode: str) -> None:
     response = handle(getattr(site, mode), "GET", "/healthz")
     assert (response.status, response.body) == (200, b"ok\n")
@@ -42,14 +42,36 @@ def test_every_mode_answers_its_health_check_without_a_person(site: Portal, mode
         ("packs", "GET", "/join", 404),
         ("packs", "POST", "/join/decide", 404),
         ("packs", "GET", "/icon", 404),
+        ("packs", "POST", "/import/upload", 404),
+        ("packs", "GET", "/import", 404),
+        ("view", "GET", "/import", 200),
+        ("view", "POST", "/import", 405),
+        ("view", "POST", "/import/upload", 404),
+        ("view", "POST", "/import/cancel", 404),
+        ("decide", "POST", "/import/cancel", 404),
+        ("imports", "GET", "/", 404),
+        ("imports", "GET", "/import", 404),
+        ("imports", "POST", "/packs/upload", 404),
+        ("imports", "POST", "/packs/delete", 404),
+        ("imports", "POST", "/join/decide", 404),
+        ("imports", "POST", "/join", 404),
     ],
 )
 def test_each_mode_answers_its_own_routes_alone(site: Portal, mode: str, method: str, target: str, status: int) -> None:
     assert handle(getattr(site, mode), method, target, maintainer()).status == status
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs"])
-@pytest.mark.parametrize(("path", "page"), [("/join/decide", "/join"), ("/packs/upload", "/"), ("/packs/delete", "/")])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports"])
+@pytest.mark.parametrize(
+    ("path", "page"),
+    [
+        ("/join/decide", "/join"),
+        ("/packs/upload", "/"),
+        ("/packs/delete", "/"),
+        ("/import/upload", "/import"),
+        ("/import/cancel", "/import"),
+    ],
+)
 def test_a_get_of_a_writers_path_leads_to_its_page(site: Portal, mode: str, path: str, page: str) -> None:
     response = handle(getattr(site, mode), "GET", path, maintainer())
     assert (response.status, response.headers["location"]) == (303, page)
@@ -68,7 +90,7 @@ def test_lookalikes_of_the_old_addresses_are_not_redirected(site: Portal) -> Non
     assert handle(site.view, "GET", "/downloads").status == 404
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs"])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports"])
 @pytest.mark.parametrize("target", ["/", "/join", "/healthz", "/nothing", "/icon"])
 def test_every_answer_has_the_security_headers(site: Portal, mode: str, target: str) -> None:
     headers = handle(getattr(site, mode), "GET", target, family()).headers
@@ -145,6 +167,8 @@ def test_every_refusal_has_a_message() -> None:
         "requested", "decided", "uploaded", "deleted", "name", "taken", "own", "friends", "day", "note",
         "token", "unknown", "state", "changed", "full", "user", "large", "space", "zip", "index",
         "traversal", "exists", "filename", "nofile", "missing", "current", "nocurrent", "busy",
+        "import_uploaded", "import_cancelled", "import_notqueued", "import_missing", "import_archive",
+        "import_filename", "import_nofile", "import_waiting",
     }  # fmt: skip
     assert keys <= ui.MESSAGES
 
@@ -181,3 +205,18 @@ def test_doubled_slashes_are_not_merged_into_a_redirect(site: Portal, target: st
     response = handle(site.view, "GET", target, family())
     assert response.status == status
     assert "location" not in response.headers
+
+
+def test_every_host_message_and_note_and_import_state_has_a_text() -> None:
+    for key in imports.MESSAGES:
+        assert "is_" + key in i18n.TEXTS, key
+    for key in imports.NOTES:
+        assert "in_" + key in i18n.TEXTS, key
+    for key in imports.STATES:
+        assert "import_state_" + key in i18n.TEXTS, key
+    for key in ("map", *imports.PARTS):
+        assert "part_" + key in i18n.TEXTS, key
+        assert "short_" + key in i18n.TEXTS, key
+    assert [ui.import_state_class(state) for state in imports.STATES] == [
+        "pending", "pending", "approved", "denied", "removed"
+    ]  # fmt: skip

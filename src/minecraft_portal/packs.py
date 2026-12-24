@@ -176,11 +176,12 @@ def free_bytes(packs_dir: Path) -> int:
     return info.f_bavail * info.f_frsize
 
 
-def remove_stale(packs_dir: Path, now: float) -> None:
-    """Removes uploads broken off (a crash) more than a day ago."""
+def remove_stale(packs_dir: Path, now: float, incoming: re.Pattern[str] = INCOMING) -> None:
+    """Removes uploads broken off (a crash) more than a day ago: the files whose names are
+    incoming's (an upload's, by default a pack's)."""
     with os.scandir(packs_dir) as entries:
         for entry in entries:
-            if INCOMING.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
+            if incoming.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
                 if now - entry.stat(follow_symlinks=False).st_mtime > INCOMING_STALE:
                     with contextlib.suppress(OSError):
                         os.unlink(entry.path)

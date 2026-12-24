@@ -31,6 +31,9 @@ def test_the_defaults(secret: str) -> None:
     assert (config.family_group, config.maintainer_group) == ("family", "maintainers")
     assert (config.max_friends, config.max_per_day, config.max_upload) == (3, 5, 256 * MB)
     assert config.port == 8080 and config.reserved == frozenset()
+    assert config.imports_dir == pathlib.Path("/data/imports")
+    assert config.import_status_file == pathlib.Path("/data/import-status/status.json")
+    assert (config.max_import, config.import_seconds) == (4096 * MB, 7200)
 
 
 def test_every_setting(secret: str) -> None:
@@ -50,8 +53,15 @@ def test_every_setting(secret: str) -> None:
             "MAX_CONNECTIONS": "4",
             "PORT": "9000",
             "TITLE": "Our server",
+            "IMPORTS_DIR": "/srv/imports",
+            "IMPORT_STATUS_FILE": "/srv/status.json",
+            "MAX_IMPORT_MB": "100",
+            "IMPORT_SECONDS": "600",
         }
     )
+    assert config.imports_dir == pathlib.Path("/srv/imports")
+    assert config.import_status_file == pathlib.Path("/srv/status.json")
+    assert (config.max_import, config.import_seconds) == (100 * MB, 600)
     assert config.mode == "packs" and config.applied_dir == pathlib.Path("/data/applied")
     assert config.reserved == {"Steve", "Alex", "069a79f4-44e9-4726-a5be-fca90e38aaf5"}
     assert (config.max_upload, config.min_free, config.port, config.title) == (10 * MB, 0, 9000, "Our server")
@@ -68,6 +78,8 @@ def test_every_setting(secret: str) -> None:
         {"MAX_PER_DAY": "0"},
         {"MAX_UPLOAD_MB": "-1"},
         {"PORT": "eighty"},
+        {"MAX_IMPORT_MB": "0"},
+        {"IMPORT_SECONDS": "5"},
     ],
 )
 def test_an_unusable_setting_is_refused(secret: str, changes: dict[str, str]) -> None:
@@ -79,6 +91,10 @@ def test_a_short_secret_is_refused(tmp_path: pathlib.Path) -> None:
     (tmp_path / "secret").write_text("short")
     with pytest.raises(ConfigError, match="32"):
         Config.from_env({"SECRET_FILE": str(tmp_path / "secret")})
+
+
+def test_the_imports_mode_is_a_mode(secret: str) -> None:
+    assert Config.from_env({"SECRET_FILE": secret, "MODE": "imports"}).mode == "imports"
 
 
 def test_the_program_stops_on_a_wrong_setting(monkeypatch: pytest.MonkeyPatch) -> None:
