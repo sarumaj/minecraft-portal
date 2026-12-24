@@ -57,12 +57,14 @@ jobs:
         run: .venv/bin/pyright
 
       # As a user other than root: the tests check file modes and refusals root would pass.
+      # setpriv, not su: su goes through PAM, which refuses root in the CI hosts' containers.
       - name: Tests
         id: tests
         run: |
           useradd --create-home tester
           chown -R tester .
-          su tester -c '.venv/bin/coverage run -m pytest --junitxml=junit.xml && .venv/bin/coverage xml'
+          setpriv --reuid=tester --regid=tester --init-groups --reset-env \
+            sh -c 'cd "$1" && .venv/bin/coverage run -m pytest --junitxml=junit.xml && .venv/bin/coverage xml' sh "$PWD"
 
       # The results and the coverage as one comment on the pull request (dawid/ci-actions),
       # also when tests failed.
