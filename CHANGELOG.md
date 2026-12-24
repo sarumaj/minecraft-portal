@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-24
+
 ### Added
 
 - A new look, Minecraft's own interface: pixel borders, bevelled buttons, grass and dirt, 8×8 icons, a status scene per server state with the start's words by state ("Wake the server up", "Start the server", "Try to start it"), players as faces with an XP-style bar, the maintainers' area set apart, light and dark, phone first, no motion with reduced motion. The headings' font Pixelify Sans (SIL OFL 1.1) is served by the portal (`font-src 'self'`).
