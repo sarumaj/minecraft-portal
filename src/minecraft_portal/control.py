@@ -1,0 +1,401 @@
+"""The server's controls: the control folder (CONTROL_DIR), shared with the host's
+minecraft-control, where the control mode leaves one small request per action (start, stop,
+restart, a backup, a restore, a player's operator rights, kick, ban, pardon, the settings); the
+host's status file (CONTROL_STATUS_FILE, read only): the server's state, who is online, its
+version and modpack, the operators, the bans, the settings and each request's state; and the
+world backups (BACKUPS_DIR, read only), which view lists and serves to the maintainers.
+
+A request is <id>.json, written whole under a hidden name and linked into place (the host passes
+over hidden files). Nothing here acts on the server: the host reads every request as untrusted
+and does the work.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime
+import json
+import os
+import re
+import secrets
+from pathlib import Path
+from typing import Any, BinaryIO, cast
+
+from . import packs
+from .imports import stamp, write_json
+from .packs import PackRefused
+from .security import Unreadable, read_capped, read_object
+
+# A server's id: every request names the server it is for, and the host's status has an entry
+# per server (one server today, "main"; the portal is to manage several).
+SERVER = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+MAIN = "main"
+# A request's id: its UTC time and 8 random hex digits (sorts as it was made).
+ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
+INCOMING = re.compile(r"^\.incoming-[0-9a-f]{16}\.json$")
+ACTIONS = ("start", "stop", "restart", "backup", "restore", "op", "deop", "kick", "ban", "pardon", "settings")
+PLAYER_ACTIONS = ("op", "deop", "kick", "ban", "pardon")
+# A Minecraft name (online mode: Mojang's accounts).
+PLAYER = re.compile(r"^[A-Za-z0-9_]{3,16}$")
+# A person's name as the proxy passes it (Remote-User).
+USER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# A world backup's name: letters, digits, space, ".", "_", "+", "-", "(", ")", starting with a
+# letter or digit, no "..", ending in .tar.gz (minecraft-pack names its own
+# <UTC time>-before-<modpack>.tar.gz, the host's control <UTC time>-manual.tar.gz).
+BACKUP = re.compile(r"^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz$")
+BACKUP_TIME = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})Z-(.+)\.tar\.gz$")
+# The server's states the host reports.
+STATES = ("online", "starting", "sleeping", "stopped", "failed", "busy")
+REQUEST_STATES = ("queued", "running", "done", "failed")
+# The host's message keys on a request the page knows (texts ctl_<key>); others are shown as a
+# generic text.
+MESSAGES = frozenset(
+    {
+        "waiting",
+        "running",
+        "done",
+        "next_start",
+        "already_running",
+        "not_running",
+        "rate_limited",
+        "no_pack",
+        "start_failed",
+        "stop_failed",
+        "unknown_backup",
+        "bad_backup",
+        "too_new",
+        "no_space",
+        "unhealthy",
+        "rollback_failed",
+        "locked",
+        "inventory_op",
+        "bad_request",
+        "error",
+    }
+)
+# The settings the maintainers may change, each with the values it may take (the host checks
+# the same): the difficulty and the default game mode apply at once (the console), the others at
+# the server's next start.
+SETTINGS: dict[str, tuple[str, ...]] = {
+    "difficulty": ("peaceful", "easy", "normal", "hard"),
+    "gamemode": ("survival", "creative", "adventure"),
+    "pvp": ("true", "false"),
+    "view_distance": tuple(str(number) for number in range(3, 33)),
+    "simulation_distance": tuple(str(number) for number in range(3, 33)),
+    "max_players": tuple(str(number) for number in range(1, 101)),
+}
+LIVE_SETTINGS = ("difficulty", "gamemode")
+# Requests not finished at most (each person's starts are capped besides).
+WAITING_MAX = 10
+REQUEST_MAX = 4096
+STATUS_MAX = 1_000_000
+# The requests listed on the page at most.
+SHOWN_MAX = 20
+# A status not refreshed for this long is shown as old (the host's job may have stopped).
+STALE_SECONDS = 300
+
+
+class ControlRefused(PackRefused):
+    """A control request turned down; the message is a message key (ui.MESSAGES)."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Request:
+    """A request as the page lists it, with the host's state of it."""
+
+    id: str
+    action: str
+    by: str
+    created: str
+    state: str
+    message: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Status:  # pylint: disable=too-many-instance-attributes  # the host's status, field by field
+    """The host's status, checked: what the server page shows."""
+
+    state: str = ""
+    server_id: str = MAIN
+    players: tuple[str, ...] = ()
+    max_players: int = 0
+    version: str = ""
+    pack: str = ""
+    sleep_minutes: int = 0
+    updated: str = ""
+    stale: bool = True
+    ops: tuple[str, ...] = ()
+    inventory_ops: tuple[str, ...] = ()
+    bans: tuple[str, ...] = ()
+    settings: dict[str, str] = dataclasses.field(default_factory=dict[str, str])
+    locked: frozenset[str] = frozenset()
+    restart_pending: bool = False
+    requests: tuple[Request, ...] = ()
+
+    @property
+    def startable(self) -> bool:
+        """Whether a start may be asked for: the server neither runs nor is being changed."""
+        return self.state not in ("online", "starting", "busy")
+
+    @property
+    def running(self) -> bool:
+        """Whether the server runs (online or starting): it may be stopped or restarted."""
+        return self.state in ("online", "starting")
+
+
+@dataclasses.dataclass(frozen=True)
+class Backup:
+    """A world backup as the page lists it: its name, size, time and why it was made."""
+
+    name: str
+    size: int
+    time: str
+    reason: str
+
+
+def names(value: Any, limit: int = 200) -> tuple[str, ...]:
+    """The Minecraft names of a list (others left out), at most limit."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in cast(list[Any], value) if isinstance(item, str) and PLAYER.fullmatch(item))[:limit]
+
+
+def whole(value: Any, least: int, most: int) -> int:
+    """A whole number within least and most, else least."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and least <= value <= most else least
+
+
+def text(value: Any, pattern: re.Pattern[str]) -> str:
+    """A string the pattern matches, else ""."""
+    return value if isinstance(value, str) and pattern.fullmatch(value) else ""
+
+
+TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
+PACK = re.compile(r"^[A-Za-z0-9._-]{1,100}\.mrpack$")
+
+
+def section(data: dict[str, Any], key: str) -> dict[str, Any]:
+    """A part of the status that is an object, else {}."""
+    found = data.get(key)
+    return cast(dict[str, Any], found) if isinstance(found, dict) else {}
+
+
+def read_status(status_file: Path, now: float, server_id: str = MAIN) -> Status:
+    """The host's status of a server (servers.<id>), every field checked (anything else left
+    out); an empty Status while the file is missing or not as it should be (the page then says
+    the state is not known)."""
+    try:
+        data: Any = json.loads(read_capped(status_file, STATUS_MAX) or b"{}")
+    except Unreadable, ValueError, RecursionError:
+        return Status()
+    if not isinstance(data, dict):
+        return Status()
+    root = section(section(cast(dict[str, Any], data), "servers"), server_id)
+    server, players, settings = section(root, "server"), section(root, "players"), section(root, "settings")
+    updated = text(server.get("updated"), TIME)
+    values = section(settings, "values")
+    locked: Any = settings.get("locked")
+    return Status(
+        server_id=server_id,
+        state=str(server.get("state")) if server.get("state") in STATES else "",
+        players=names(server.get("players")),
+        max_players=whole(server.get("max_players"), 0, 10_000),
+        version=text(server.get("version"), VERSION),
+        pack=text(server.get("pack"), PACK),
+        sleep_minutes=whole(server.get("sleep_minutes"), 0, 100_000),
+        updated=updated,
+        stale=not updated or now - parse_time(updated) > STALE_SECONDS,
+        ops=names(players.get("ops")),
+        inventory_ops=names(players.get("inventory_ops")),
+        bans=names(players.get("bans"), 1000),
+        settings={key: str(values[key]) for key, allowed in SETTINGS.items() if str(values.get(key)) in allowed},
+        locked=frozenset(
+            item
+            for item in cast(list[Any], locked if isinstance(locked, list) else [])
+            if isinstance(item, str) and item in SETTINGS
+        ),
+        restart_pending=settings.get("restart_pending") is True,
+        requests=request_states(section(root, "requests")),
+    )
+
+
+def parse_time(value: str) -> float:
+    """A UTC time as the files keep it, in seconds; 0 for one that is no time (no such day)."""
+    try:
+        moment = datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.UTC)
+    except ValueError:
+        return 0.0
+    return moment.timestamp()
+
+
+def request_states(found: dict[str, Any]) -> tuple[Request, ...]:
+    """The requests the host reports, each checked, the newest first (the page shows SHOWN_MAX)."""
+    listed: list[Request] = []
+    for key, value in found.items():
+        if not (ID.fullmatch(key) and isinstance(value, dict)):
+            continue
+        entry = cast(dict[str, Any], value)
+        if entry.get("action") not in ACTIONS or entry.get("state") not in REQUEST_STATES:
+            continue
+        message = entry.get("message")
+        listed.append(
+            Request(
+                id=key,
+                action=str(entry["action"]),
+                by=text(entry.get("by"), USER),
+                created=text(entry.get("created"), TIME),
+                state=str(entry["state"]),
+                message=message if isinstance(message, str) and message in MESSAGES else "",
+            )
+        )
+    return tuple(sorted(listed, key=lambda item: item.id, reverse=True))
+
+
+# The requests.
+
+
+def new_id(now: float) -> str:
+    """A new request's id."""
+    return datetime.datetime.fromtimestamp(now, datetime.UTC).strftime("%Y%m%dT%H%M%SZ-") + secrets.token_hex(4)
+
+
+def read_request(control_dir: Path, request_id: str) -> dict[str, Any] | None:
+    """A request as written here (its action, who and when), None when it is missing or not one."""
+    request = read_object(control_dir / f"{request_id}.json", REQUEST_MAX)
+    if request is None:
+        return None
+    checks = (
+        request.get("id") == request_id,
+        request.get("action") in ACTIONS,
+        isinstance(request.get("by"), str),
+        isinstance(request.get("created"), str) and TIME.fullmatch(str(request.get("created"))) is not None,
+        SERVER.fullmatch(str(request.get("server", MAIN))) is not None,
+    )
+    return request if all(checks) else None
+
+
+def list_requests(control_dir: Path) -> list[dict[str, Any]]:
+    """Every request in the folder (hidden ones and others left out), oldest first."""
+    try:
+        with os.scandir(control_dir) as entries:
+            found = sorted(
+                entry.name.removesuffix(".json")
+                for entry in entries
+                if entry.name.endswith(".json") and entry.is_file(follow_symlinks=False)
+            )
+    except OSError as error:
+        raise Unreadable(f"{control_dir}: {error.strerror}") from error
+    requests = (read_request(control_dir, request_id) for request_id in found if ID.fullmatch(request_id))
+    return [request for request in requests if request is not None]
+
+
+def unfinished(requests: list[dict[str, Any]], status: Status) -> list[dict[str, Any]]:
+    """The requests the host has not finished (no state yet, queued or running). The host keeps
+    the state of every request whose file is still there, and removes the files of finished ones
+    a day after (so the starts of the last hour can be counted here)."""
+    states = {item.id: item.state for item in status.requests}
+    return [request for request in requests if states.get(str(request["id"]), "queued") in ("queued", "running")]
+
+
+def check_start(requests: list[dict[str, Any]], status: Status, user: str, now: float, per_hour: int) -> None:
+    """ControlRefused unless a start may be asked for now: the server neither runs nor is being
+    changed, no start is waiting already, and the person asked fewer than per_hour times in the
+    last hour (requests and status of one server: those of others are left out)."""
+    if not status.startable:
+        raise ControlRefused("server_running")
+    server_id = status.server_id
+    requests = [request for request in requests if request.get("server", MAIN) == server_id]
+    waiting = unfinished(requests, status)
+    if any(request["action"] == "start" for request in waiting):
+        raise ControlRefused("start_waiting")
+    hour_ago = stamp(now - 3600)
+    mine = [r for r in requests if r["action"] == "start" and r["by"] == user and str(r["created"]) >= hour_ago]
+    if len(mine) >= per_hour:
+        raise ControlRefused("start_limit")
+
+
+def write_request(control_dir: Path, request: dict[str, Any], status: Status, now: float) -> str:
+    """Leaves a request for the host (id, the server it is for: status's, created and the fields
+    given) and returns its id; ControlRefused("control_waiting") while WAITING_MAX are not
+    finished (of every server: one folder)."""
+    packs.remove_stale(control_dir, now, INCOMING)
+    if len(unfinished(list_requests(control_dir), status)) >= WAITING_MAX:
+        raise ControlRefused("control_waiting")
+    request_id = new_id(now)
+    folder = os.open(control_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        data = {"id": request_id, "server": status.server_id, **request, "created": stamp(now)}
+        write_json(control_dir, folder, f"{request_id}.json", data)
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+    return request_id
+
+
+def settings_request(form: dict[str, str], status: Status) -> dict[str, str]:
+    """The settings of the form a maintainer changed (each field's value other than the one the
+    page showed, shown_<key>), but those the inventory sets, each one of its values; so a page
+    shown before another maintainer's change does not undo it. ControlRefused("settings_invalid")
+    for a value that is none of its values, ("settings_none") for nothing to change."""
+    chosen: dict[str, str] = {}
+    for key, allowed in SETTINGS.items():
+        value = form.get(key, "").strip()
+        if not value or key in status.locked or value == form.get(f"shown_{key}", "").strip():
+            continue
+        if value not in allowed:
+            raise ControlRefused("settings_invalid")
+        chosen[key] = value
+    if not chosen:
+        raise ControlRefused("settings_none")
+    return chosen
+
+
+# The world backups.
+
+
+def reason_of(name: str) -> str:
+    """Why a backup was made, by its name: before a modpack switch (pack), an import, a restore,
+    a maintainer's (manual), the world a restore by hand replaced (replaced), else other."""
+    match = BACKUP_TIME.fullmatch(name)
+    label = match.group(5) if match else ""
+    if label == "manual":
+        return "manual"
+    if label.startswith("before-import-"):
+        return "import"
+    if label == "before-restore":
+        return "restore"
+    if label == "replaced":
+        return "replaced"
+    if label.startswith("before-"):
+        return "pack"
+    return "other"
+
+
+def list_backups(backups_dir: Path) -> list[Backup]:
+    """The world backups (regular files of BACKUP's names; hidden ones, links and folders left
+    out), the newest first; the time is the one in the name, else the file's."""
+    found: list[Backup] = []
+    try:
+        with os.scandir(backups_dir) as entries:
+            for entry in entries:
+                if not BACKUP.fullmatch(entry.name) or not entry.is_file(follow_symlinks=False):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                match = BACKUP_TIME.fullmatch(entry.name)
+                when = (
+                    f"{match.group(1)}T{match.group(2)}:{match.group(3)}:{match.group(4)}Z"
+                    if match
+                    else stamp(info.st_mtime)
+                )
+                found.append(Backup(entry.name, info.st_size, when, reason_of(entry.name)))
+    except OSError as error:
+        raise Unreadable(f"{backups_dir}: {error.strerror}") from error
+    return sorted(found, key=lambda backup: (backup.time, backup.name), reverse=True)
+
+
+def open_backup(backups_dir: Path, name: str) -> tuple[BinaryIO, int] | None:
+    """A listed backup opened for its download, with its size; None when there is none (no path
+    is ever made from a name not listed)."""
+    backup = next((item for item in list_backups(backups_dir) if item.name == name), None)
+    return None if backup is None else packs.open_listed(backups_dir / backup.name)

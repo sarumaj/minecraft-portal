@@ -8,6 +8,10 @@ POST from another site and one without its form's token, and answers only its ow
             GET  /join              the join page                          (family or maintainers)
             POST /join              a request                              (family)
             GET  /import            the world import page                  (maintainers)
+            GET  /server            the server page: its state, who is online, the controls
+                                                                           (family or maintainers)
+            GET  /backups           the world backups page                 (maintainers)
+            GET  /backups/<name>    a world backup's download              (maintainers)
             GET  /icon, /favicon.ico  the icon
             GET  /static/portal.css   the pages' style
             GET  /join/admin        303 to /join (the maintainers' page of before)
@@ -17,6 +21,12 @@ POST from another site and one without its form's token, and answers only its ow
             POST /packs/delete      a deletion, then 303 to /             (maintainers)
     imports POST /import/upload     a world's archive, then 303 to /import  (maintainers)
             POST /import/cancel     a waiting import cancelled, then 303 to /import  (maintainers)
+    control POST /server/start      a start of the sleeping or stopped server, then 303 to /server
+                                                                           (family or maintainers)
+            POST /server/stop, /server/restart, /server/settings, /server/players
+                                    the maintainers' controls, then 303 to /server  (maintainers)
+            POST /backups/create, /backups/restore
+                                    a backup now, a restore, then 303 to /backups   (maintainers)
     all     GET  /healthz           the health check
 
 A GET of a writer's path (in whichever mode it reaches) is sent to its page (303).
@@ -41,7 +51,7 @@ from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTo
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import branding, i18n, imports, packs, signup, ui
+from . import branding, control, i18n, imports, packs, signup, ui
 from .config import Config
 from .security import Unreadable, in_group, make_token, read_capped, same_site, token_valid
 
@@ -80,9 +90,20 @@ WRITER_PATHS = {
     "/packs/delete": "/",
     "/import/upload": "/import",
     "/import/cancel": "/import",
+    "/server/start": "/server",
+    "/server/stop": "/server",
+    "/server/restart": "/server",
+    "/server/settings": "/server",
+    "/server/players": "/server",
+    "/backups/create": "/backups",
+    "/backups/restore": "/backups",
 }
 PURPOSE_REQUEST, PURPOSE_DECIDE, PURPOSE_PACKS = "request", "decide", "packs"
 PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
+# The control forms: a start (the family's too), the maintainers' stop and restart, the
+# settings, the players, the backups.
+PURPOSE_START, PURPOSE_SERVER, PURPOSE_SETTINGS = "start", "server", "settings"
+PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 # Deadlines: a request's form within REQUEST_SECONDS, an upload within Config.upload_seconds (a
 # world's archive within Config.import_seconds), a download within DOWNLOAD_SECONDS (a slow
 # reader gives its connection back); each read and
@@ -269,6 +290,72 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             message=self.message(),
         )
 
+    def server_page(self) -> Response:
+        """The server page: its state, who is online, its version and modpack for everyone, the
+        start while it sleeps or is stopped; for the maintainers also the stop and restart, the
+        recent requests, the players (operators, kick, ban, pardon) and the settings."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        server_id = request.args.get("server", control.MAIN)
+        if server_id not in self.config.servers:
+            return self.page_error(404, "not_found")
+        user, secret, now = headers["remote-user"], self.config.secret, self.clock()
+        maintainer = self.maintainer(headers)
+        status = control.read_status(self.config.control_status_file, now, server_id)
+
+        def token(purpose: str) -> str:
+            return make_token(secret, purpose, user, now) if maintainer else ""
+
+        return self.page(
+            "server.html",
+            server=status,
+            maintainer=maintainer,
+            start_token=make_token(secret, PURPOSE_START, user, now),
+            server_token=token(PURPOSE_SERVER),
+            settings_token=token(PURPOSE_SETTINGS),
+            players_token=token(PURPOSE_PLAYERS),
+            settings=control.SETTINGS,
+            live_settings=control.LIVE_SETTINGS,
+            shown=status.requests[: control.SHOWN_MAX],
+            when=ui.when,
+            state_class=ui.server_state_class,
+            request_class=ui.import_state_class,
+            message=self.message(),
+        )
+
+    def backups_page(self) -> Response:
+        """The world backups page, for the maintainers: every backup with its time, why it was
+        made and its size, its download and its restore; a backup now."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        if not self.maintainer(headers):
+            return self.page_error(403, "maintainers_only")
+        now = self.clock()
+        return self.page(
+            "backups.html",
+            backups=control.list_backups(self.config.backups_dir),
+            token=make_token(self.config.secret, PURPOSE_BACKUPS, headers["remote-user"], now),
+            size=functools.partial(ui.size, lang=words().lang),
+            when=ui.when,
+            href=ui.backup_href,
+            message=self.message(),
+        )
+
+    def backup_download(self, name: str) -> Response:
+        """A world backup, as a file to save (maintainers alone), streamed until DOWNLOAD_SECONDS
+        are up."""
+        headers = person()
+        if not self.member(headers):
+            return self.page_error(403, "forbidden")
+        if not self.maintainer(headers):
+            return self.page_error(403, "maintainers_only")
+        opened = control.open_backup(self.config.backups_dir, name)
+        if opened is None:
+            return self.page_error(404, "not_found")
+        return attachment(opened, name, "application/gzip")
+
     def states(self) -> list[signup.Json]:
         """Every request with its state."""
         return signup.request_states(
@@ -294,13 +381,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         opened = packs.open_pack(self.config.packs_dir, name)
         if opened is None:
             return self.page_error(404, "not_found")
-        file, length = opened
-        fallback = re.sub(r"[^A-Za-z0-9 ._+-]", "_", name)
-        disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
-        headers = {"Content-Disposition": disposition, "Content-Length": str(length)}
-        return Response(
-            stream(file), 200, headers, content_type="application/x-modrinth-modpack+zip", direct_passthrough=True
-        )
+        return attachment(opened, name, "application/x-modrinth-modpack+zip")
 
     def icon(self) -> Response:
         """The icon (the deployment's, else the neutral one)."""
@@ -347,6 +428,13 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             ("packs", "/packs/delete"): self.post_delete,
             ("imports", "/import/upload"): self.post_import,
             ("imports", "/import/cancel"): self.post_cancel,
+            ("control", "/server/start"): self.post_start,
+            ("control", "/server/stop"): functools.partial(self.post_server, "stop"),
+            ("control", "/server/restart"): functools.partial(self.post_server, "restart"),
+            ("control", "/server/settings"): self.post_settings,
+            ("control", "/server/players"): self.post_players,
+            ("control", "/backups/create"): self.post_backup,
+            ("control", "/backups/restore"): self.post_restore,
         }
         handler = posts.get((self.config.mode, path))
         return handler() if handler else self.page_error(404, "not_found")
@@ -426,6 +514,101 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         except imports.ImportRefused as refusal_key:
             return see_other(f"/import?m={refusal_key}")
         return see_other("/import?m=import_cancelled")
+
+    def control_request(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a request's parts
+        self,
+        page: str,
+        form: dict[str, str],
+        fields: dict[str, Any],
+        done: str,
+        check: Callable[[control.Status], None] | None = None,
+    ) -> Response:
+        """Leaves a control request (with who asked, for the server the form names: one of
+        SERVERS, "main" when it names none) for the host, then 303 to the page; the checks (check,
+        the requests not finished) and the write under the folder's lock, so two at once cannot
+        both pass them."""
+        server_id = form.get("server", control.MAIN)
+        if server_id not in self.config.servers:
+            return see_other(f"{page}?m=server_unknown")
+        user, now = person()["remote-user"], self.clock()
+        if not control.USER.fullmatch(user):
+            return see_other(back(page, server_id, "user"))
+        try:
+            with packs.locked(self.config.control_dir):
+                status = control.read_status(self.config.control_status_file, now, server_id)
+                if check is not None:
+                    check(status)
+                control.write_request(self.config.control_dir, {**fields, "by": user}, status, now)
+        except control.ControlRefused as refusal_key:
+            return see_other(back(page, server_id, str(refusal_key)))
+        return see_other(back(page, server_id, done))
+
+    def post_start(self) -> Response:
+        """A start of the sleeping or stopped server (control): anyone of the family or the
+        maintainers, while it neither runs nor is being changed, once at a time and at most
+        STARTS_PER_HOUR times an hour each."""
+        form = self.checked_form(self.member(person()), PURPOSE_START, "/server")
+        if isinstance(form, Response):
+            return form
+        user, now = person()["remote-user"], self.clock()
+
+        def check(status: control.Status) -> None:
+            requests = control.list_requests(self.config.control_dir)
+            control.check_start(requests, status, user, now, self.config.starts_per_hour)
+
+        return self.control_request("/server", form, {"action": "start"}, "start_asked", check)
+
+    def post_server(self, action: str) -> Response:
+        """A maintainer's stop or restart (control): announced in the game, saved first."""
+        form = self.checked_form(self.maintainer(person()), PURPOSE_SERVER, "/server")
+        if isinstance(form, Response):
+            return form
+        return self.control_request("/server", form, {"action": action}, f"{action}_asked")
+
+    def post_settings(self) -> Response:
+        """A maintainer's settings (control): the ones the form gives that the inventory does not
+        set, each one of its values."""
+        form = self.checked_form(self.maintainer(person()), PURPOSE_SETTINGS, "/server")
+        if isinstance(form, Response):
+            return form
+        chosen: dict[str, str] = {}
+
+        def check(status: control.Status) -> None:
+            chosen.update(control.settings_request(form, status))
+
+        # Checked against the status read under the lock: check fills chosen before the write.
+        fields = {"action": "settings", "settings": chosen}
+        return self.control_request("/server", form, fields, "settings_asked", check)
+
+    def post_players(self) -> Response:
+        """A maintainer's op, deop, kick, ban or pardon of a Minecraft name (control)."""
+        form = self.checked_form(self.maintainer(person()), PURPOSE_PLAYERS, "/server")
+        if isinstance(form, Response):
+            return form
+        action, player = form.get("action", ""), form.get("player", "").strip()
+        if action not in control.PLAYER_ACTIONS:
+            return see_other("/server?m=player_action")
+        if not control.PLAYER.fullmatch(player):
+            return see_other("/server?m=player_name")
+        return self.control_request("/server", form, {"action": action, "player": player}, "player_asked")
+
+    def post_backup(self) -> Response:
+        """A maintainer's backup of the world now (control)."""
+        form = self.checked_form(self.maintainer(person()), PURPOSE_BACKUPS, "/backups")
+        if isinstance(form, Response):
+            return form
+        return self.control_request("/backups", form, {"action": "backup"}, "backup_asked")
+
+    def post_restore(self) -> Response:
+        """A maintainer's restore of a world backup (control), by its name: the host checks it is
+        one of its backups."""
+        form = self.checked_form(self.maintainer(person()), PURPOSE_BACKUPS, "/backups")
+        if isinstance(form, Response):
+            return form
+        name = form.get("backup", "")
+        if not control.BACKUP.fullmatch(name):
+            return see_other("/backups?m=backup_missing")
+        return self.control_request("/backups", form, {"action": "restore", "backup": name}, "restore_asked")
 
     def post_upload(self) -> Response:
         """A maintainer's upload of a pack (packs)."""
@@ -600,6 +783,22 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
+def back(page: str, server_id: str, key: str) -> str:
+    """A control form's answer: its page with the message key, and the server when it is not the
+    main one (both checked: fixed keys, a server id of SERVERS)."""
+    return f"{page}?m={key}" + ("" if server_id == control.MAIN else f"&server={server_id}")
+
+
+def attachment(opened: tuple[BinaryIO, int], name: str, kind: str) -> Response:
+    """A file opened for its download (a pack, a backup): an attachment under its name (a
+    fallback of safe characters, and the name itself encoded), streamed."""
+    file, length = opened
+    fallback = re.sub(r"[^A-Za-z0-9 ._+-]", "_", name)
+    disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
+    headers = {"Content-Disposition": disposition, "Content-Length": str(length)}
+    return Response(stream(file), 200, headers, content_type=kind, direct_passthrough=True)
+
+
 def stream(file: BinaryIO) -> Iterator[bytes]:
     """A file's content in chunks, closed at the end, until DOWNLOAD_SECONDS are up."""
     deadline = time.monotonic() + DOWNLOAD_SECONDS
@@ -645,6 +844,9 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
         route("/", "pack_page", portal.pack_page)
         route("/join", "join_page", portal.join_page, ("GET", "POST"))
         route("/import", "import_page", portal.import_page)
+        route("/server", "server_page", portal.server_page)
+        route("/backups", "backups_page", portal.backups_page)
+        route("/backups/<name>", "backup_download", portal.backup_download)
         route("/packs/<name>", "download", portal.download)
         route("/icon", "icon", portal.icon)
         route("/favicon.ico", "favicon", portal.icon)

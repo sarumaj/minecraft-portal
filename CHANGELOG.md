@@ -8,6 +8,24 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **control:** the server page (`/server`) for everyone signed in: the server's state
+  (online, starting, sleeping, stopped, failed, being changed), who is online, its Minecraft
+  version and modpack; the start of a sleeping or stopped server for the family and the
+  maintainers (one waiting at a time, at most `STARTS_PER_HOUR` a person, default 3); for the
+  maintainers the stop and the restart, the recent actions with the host's states, the players
+  (operators, kick, ban, pardon, the ban list) and the settings (difficulty, default game mode,
+  PvP, view and simulation distance, most players; those the inventory sets shown, not
+  changed). The world backups page (`/backups`, maintainers): every backup with its time, why it
+  was made and its size, its download, its restore, and a backup now. A fifth mode, `control`,
+  writes the requests into `CONTROL_DIR` (one small file each) for the host's
+  `minecraft-control`, whose status `view` reads from `CONTROL_STATUS_FILE`; `view` lists and
+  serves the backups from `BACKUPS_DIR` (read-only). New mounts `/data/control` (`control` rw),
+  `/data/control-status` (`view`, `control` ro) and `/data/backups` (`view` ro), and a proxy
+  route for the control paths. Every request names its server (`server`, one of `SERVERS`,
+  default `main`) and the status has an entry per server, for more servers later.
+
 ## 0.3.0 - 2026-12-24
 
 ### Added

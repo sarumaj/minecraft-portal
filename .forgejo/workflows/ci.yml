@@ -129,7 +129,7 @@ jobs:
         shell: bash
         run: |
           image=$(echo "${{ steps.tags.outputs.tags }}" | cut -d' ' -f1)
-          for mode in view decide packs imports; do
+          for mode in view decide packs imports control; do
             docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
               -e MODE="$mode" -e SECRET_FILE=/dev/shm/secret --entrypoint sh "$image" -c '
                 head -c 48 /dev/urandom | base64 > /dev/shm/secret

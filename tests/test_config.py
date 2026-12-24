@@ -34,6 +34,10 @@ def test_the_defaults(secret: str) -> None:
     assert config.imports_dir == pathlib.Path("/data/imports")
     assert config.import_status_file == pathlib.Path("/data/import-status/status.json")
     assert (config.max_import, config.import_seconds) == (4096 * MB, 7200)
+    assert config.control_dir == pathlib.Path("/data/control")
+    assert config.control_status_file == pathlib.Path("/data/control-status/status.json")
+    assert (config.backups_dir, config.starts_per_hour) == (pathlib.Path("/data/backups"), 3)
+    assert config.servers == ("main",)
 
 
 def test_every_setting(secret: str) -> None:
@@ -57,8 +61,19 @@ def test_every_setting(secret: str) -> None:
             "IMPORT_STATUS_FILE": "/srv/status.json",
             "MAX_IMPORT_MB": "100",
             "IMPORT_SECONDS": "600",
+            "CONTROL_DIR": "/srv/control",
+            "CONTROL_STATUS_FILE": "/srv/control.json",
+            "BACKUPS_DIR": "/srv/backups",
+            "STARTS_PER_HOUR": "1",
+            "SERVERS": "main, two",
         }
     )
+    assert (config.control_dir, config.control_status_file, config.backups_dir) == (
+        pathlib.Path("/srv/control"),
+        pathlib.Path("/srv/control.json"),
+        pathlib.Path("/srv/backups"),
+    )
+    assert config.starts_per_hour == 1 and config.servers == ("main", "two")
     assert config.imports_dir == pathlib.Path("/srv/imports")
     assert config.import_status_file == pathlib.Path("/srv/status.json")
     assert (config.max_import, config.import_seconds) == (100 * MB, 600)
@@ -80,6 +95,9 @@ def test_every_setting(secret: str) -> None:
         {"PORT": "eighty"},
         {"MAX_IMPORT_MB": "0"},
         {"IMPORT_SECONDS": "5"},
+        {"STARTS_PER_HOUR": "0"},
+        {"SERVERS": "Main"},
+        {"SERVERS": ","},
     ],
 )
 def test_an_unusable_setting_is_refused(secret: str, changes: dict[str, str]) -> None:
@@ -93,8 +111,9 @@ def test_a_short_secret_is_refused(tmp_path: pathlib.Path) -> None:
         Config.from_env({"SECRET_FILE": str(tmp_path / "secret")})
 
 
-def test_the_imports_mode_is_a_mode(secret: str) -> None:
-    assert Config.from_env({"SECRET_FILE": secret, "MODE": "imports"}).mode == "imports"
+@pytest.mark.parametrize("mode", ["imports", "control"])
+def test_the_writers_modes_are_modes(secret: str, mode: str) -> None:
+    assert Config.from_env({"SECRET_FILE": secret, "MODE": mode}).mode == mode
 
 
 def test_the_program_stops_on_a_wrong_setting(monkeypatch: pytest.MonkeyPatch) -> None:

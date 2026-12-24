@@ -7,11 +7,12 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-MODES = ("view", "decide", "packs", "imports")
+MODES = ("view", "decide", "packs", "imports", "control")
 # The form secret's least length: it signs every form's token.
 SECRET_MIN = 32
 MB = 1_000_000
 GROUP = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
 
 
@@ -43,6 +44,11 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     upload_seconds: int = 1800
     max_import: int = 4096 * MB
     import_seconds: int = 7200
+    control_dir: Path = Path("/data/control")
+    control_status_file: Path = Path("/data/control-status/status.json")
+    backups_dir: Path = Path("/data/backups")
+    starts_per_hour: int = 3
+    servers: tuple[str, ...] = ("main",)
     max_connections: int = 32
     port: int = 8080
     title: str = "Minecraft"
@@ -71,6 +77,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         for name in reserved:
             if not RESERVED_NAME.fullmatch(name):
                 raise ConfigError(f"RESERVED holds no Minecraft name: {name!r}")
+        servers = tuple(item.strip() for item in environ.get("SERVERS", "main").split(",") if item.strip())
+        if not servers or any(not SERVER_ID.fullmatch(item) for item in servers):
+            raise ConfigError(f"SERVERS holds server ids ([a-z0-9][a-z0-9-]{{0,31}}), not {servers!r}")
         applied = environ.get("APPLIED_DIR", "")
         return cls(
             mode=mode,
@@ -93,6 +102,11 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             upload_seconds=number(environ, "UPLOAD_SECONDS", 1800, 10),
             max_import=number(environ, "MAX_IMPORT_MB", 4096, 1) * MB,
             import_seconds=number(environ, "IMPORT_SECONDS", 7200, 10),
+            control_dir=Path(environ.get("CONTROL_DIR", "/data/control")),
+            control_status_file=Path(environ.get("CONTROL_STATUS_FILE", "/data/control-status/status.json")),
+            backups_dir=Path(environ.get("BACKUPS_DIR", "/data/backups")),
+            starts_per_hour=number(environ, "STARTS_PER_HOUR", 3, 1),
+            servers=servers,
             max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
             port=number(environ, "PORT", 8080, 1),
             title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",

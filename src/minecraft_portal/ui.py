@@ -62,6 +62,11 @@ def download_href(name: str) -> str:
     return "/packs/" + urllib.parse.quote(name, safe="")
 
 
+def backup_href(name: str) -> str:
+    """A world backup's download address."""
+    return "/backups/" + urllib.parse.quote(name, safe="")
+
+
 @dataclasses.dataclass(frozen=True)
 class PackRow:
     """A pack as the pack page lists it."""
@@ -192,3 +197,12 @@ IMPORT_BADGES = {"queued": "pending", "running": "pending", "done": "approved", 
 def import_state_class(state: str) -> str:
     """An import state's badge class (cancelled and an unknown one's as removed)."""
     return IMPORT_BADGES.get(state, "removed")
+
+
+# The server's state as a badge class.
+SERVER_BADGES = {"online": "approved", "starting": "pending", "busy": "pending", "failed": "denied"}
+
+
+def server_state_class(state: str) -> str:
+    """The server state's badge class (sleeping, stopped and an unknown one's as removed)."""
+    return SERVER_BADGES.get(state, "removed")

@@ -23,7 +23,7 @@ from typing import Any, BinaryIO, cast
 
 from . import packs
 from .packs import PackRefused, free_bytes
-from .security import Unreadable, read_capped
+from .security import Unreadable, read_capped, read_object
 
 # A singleplayer world's host player: whose Minecraft account their data (level.dat's) is, or none.
 PLAYER = re.compile(r"^([A-Za-z0-9_]{3,16})?$")
@@ -166,13 +166,9 @@ def read_status(status_file: Path) -> dict[str, dict[str, Any]]:
 
 def read_request(imports_dir: Path, import_id: str) -> dict[str, Any] | None:
     """An import's request as written here, checked; None when it is missing or not one."""
-    try:
-        data: Any = json.loads(read_capped(imports_dir / f"{import_id}.json", REQUEST_MAX) or b"null")
-    except Unreadable, ValueError, RecursionError:
+    request = read_object(imports_dir / f"{import_id}.json", REQUEST_MAX)
+    if request is None:
         return None
-    if not isinstance(data, dict):
-        return None
-    request = cast(dict[str, Any], data)
     parts: Any = request.get("parts")
     checks = (
         request.get("id") == import_id,
@@ -246,6 +242,24 @@ def create(path: Path) -> BinaryIO:
     return os.fdopen(handle, "wb")
 
 
+def write_json(path: Path, folder: int, name: str, data: dict[str, Any]) -> None:
+    """Writes data as JSON to a new hidden file in the folder (path, open as folder) and links it
+    to name, whole and in one step, never over another file; the hidden file goes either way."""
+    written = path / f".incoming-{secrets.token_hex(8)}.json"
+    made = False
+    try:
+        with create(written) as file:
+            made = True
+            file.write(json.dumps(data, indent=1).encode() + b"\n")
+            file.flush()
+            os.fsync(file.fileno())
+        os.link(written.name, name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+    finally:
+        if made:
+            with contextlib.suppress(OSError):
+                os.unlink(written.name, dir_fd=folder)
+
+
 class Incoming:
     """An archive being written: a hidden file in the folder, removed unless it is placed. Its
     first bytes must be a zip's or a gzip's (the kind its name says)."""
@@ -287,24 +301,13 @@ class Incoming:
         try:
             os.link(self.path.name, request["archive"], src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
             os.unlink(self.path.name, dir_fd=folder)
-            written = self.imports_dir / f".incoming-{secrets.token_hex(8)}.json"
-            made = False
             try:
-                with create(written) as file:
-                    made = True
-                    file.write(json.dumps(request, indent=1).encode() + b"\n")
-                    file.flush()
-                    os.fsync(file.fileno())
-                os.link(written.name, f"{import_id}.json", src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+                write_json(self.imports_dir, folder, f"{import_id}.json", request)
             except BaseException:
                 # No request without its archive, nor an archive without its request.
                 with contextlib.suppress(OSError):
                     os.unlink(request["archive"], dir_fd=folder)
                 raise
-            finally:
-                if made:
-                    with contextlib.suppress(OSError):
-                        os.unlink(written.name, dir_fd=folder)
             os.fsync(folder)
         finally:
             os.close(folder)
