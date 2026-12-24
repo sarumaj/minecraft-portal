@@ -1,0 +1,371 @@
+"""The pages' words (the portal speaks English)."""
+
+from __future__ import annotations
+
+# Each text by its key; {name}-style fields are filled in escaped (ui.Words).
+TEXTS: dict[str, str] = {
+    # The header, the footer and the pages' titles.
+    "signed_in_as": "Signed in as {name}",
+    "sign_out": "Sign out",
+    "nav_pack": "Modpack",
+    "nav_join": "Join",
+    "nav_import": "Import",
+    "pack_title": "Modpack",
+    "join_title": "Join the Minecraft server",
+    # The pack page.
+    "pack_intro": (
+        "The server runs the modpack below. Download it and import it in the Modrinth App (Add an instance,"
+        " then Import or From file) to play with the same mods."
+    ),
+    "current_heading": "Current modpack",
+    "no_current": "The server has no modpack yet.",
+    "unknown_current": "Which modpack the server runs is not known yet.",
+    "download": "Download",
+    "all_packs": "Uploaded modpacks",
+    "no_packs": "No modpack has been uploaded yet.",
+    "pack_meta": "{size}, uploaded {date}",
+    "badge_current": "current",
+    "badge_next": "next",
+    "badge_failed": "failed",
+    "next_hint": (
+        "The server switches to the newest modpack a few minutes after its upload, after a backup of the" " world."
+    ),
+    "failed_hint": "The server did not start with the newest modpack; delete it to go back to the one before.",
+    "upload_heading": "Upload a modpack",
+    "upload_hint": (
+        "A .mrpack file exported from the Modrinth App, at most {size}. The newest upload becomes the server's"
+        " modpack a few minutes later; the world is backed up first."
+    ),
+    "file_label": "Modpack file (.mrpack)",
+    "upload_button": "Upload",
+    "delete": "Delete",
+    "delete_confirm": "Delete for good",
+    # The world import page (maintainers).
+    "import_title": "Import a world",
+    "import_intro": (
+        "Bring a world from another Minecraft Java server here: its folder or its backup as a .zip or .tar.gz"
+        " file. Within a few minutes the server checks the archive, backs the current world up, stops, puts the"
+        " imported world in place and starts again; if it does not start, the world before comes back. The"
+        " whitelist and the operators stay ours."
+    ),
+    "import_upload_heading": "Upload a world",
+    "import_hint": (
+        "A .zip, .tar.gz or .tgz file of at most {size}, with the world folder (the one with level.dat) at its"
+        " top or one folder down, as hosts' backups have it. Players on the server are disconnected for the"
+        " switch."
+    ),
+    "import_parts": "What to bring",
+    "part_map": "The map (always)",
+    "part_players": "Players' data: inventories, positions, advancements, statistics",
+    "part_dimensions": "The Nether and the End",
+    "part_mods": "Mods' world data (e.g. JourneyMap's)",
+    "part_settings": "Settings: game rules and the old server's difficulty, game mode and the like (server.properties)",
+    "import_player_label": "Your Minecraft name, for a singleplayer world or a Realm (optional)",
+    "import_player_hint": (
+        "A singleplayer world or a Realm's backup keeps its owner's inventory and position apart: with players"
+        " chosen, they become this account's. Bedrock worlds cannot be imported: convert them to Java first"
+        " (e.g. with Chunker)."
+    ),
+    "import_file_label": "Archive (.zip, .tar.gz)",
+    "import_button": "Upload and import",
+    "imports_heading": "Imports",
+    "no_imports": "No world has been imported yet.",
+    "import_meta": "{size}, uploaded by {user}, {date}",
+    "import_brings": "Brings:",
+    "short_map": "map",
+    "short_players": "players",
+    "short_dimensions": "Nether and End",
+    "short_mods": "mods' data",
+    "short_settings": "settings",
+    "import_state_queued": "waiting",
+    "import_state_running": "running",
+    "import_state_done": "done",
+    "import_state_failed": "failed",
+    "import_state_cancelled": "cancelled",
+    "import_cancel": "Cancel",
+    "import_cancel_confirm": "Cancel this import",
+    "import_cancel_asked": "Cancelled; the server passes over it.",
+    # The host's messages on an import (its status file).
+    "is_waiting": "Waiting for the server to take it (a few minutes).",
+    "is_running": "Under way: checking, backing up, switching. The server is away for a while.",
+    "is_done": "The server runs the imported world.",
+    "is_cancelled": "Cancelled before it began.",
+    "is_bad_request": "The import's request could not be read; upload it again.",
+    "is_bad_archive": "The file is no readable .zip or .tar.gz archive.",
+    "is_unsafe_archive": "The archive holds links, special files or paths outside of itself; it was not unpacked.",
+    "is_too_large": "Unpacked, the archive would be too large (or holds too many files); it was not unpacked.",
+    "is_no_world": (
+        "No world in the archive: no folder with level.dat and region/ at its top or one or two folders" " down."
+    ),
+    "is_ambiguous_world": "The archive holds more than one world; upload one alone.",
+    "is_too_new": "The world is from a newer Minecraft than the server's; update the modpack first.",
+    "is_unknown_version": "The world's or the server's Minecraft version could not be read; tell an administrator.",
+    "is_no_space": "There is not enough space on the server's disk for the import and a backup; tell an administrator.",
+    "is_unhealthy": "The server did not start with the imported world; the world before is back.",
+    "is_rollback_failed": (
+        "The import failed and the world before did not come back by itself; tell an administrator" " now."
+    ),
+    "is_error": "The import failed; the world before stays. Tell an administrator.",
+    "is_bedrock_world": (
+        "That is a Bedrock world; only Java worlds can be imported. Convert it to Java first (e.g. with Chunker)"
+        " and upload the result."
+    ),
+    "is_unknown": "No details.",
+    # The host's notes on an import.
+    "in_offline_players": (
+        "The old server ran in offline mode: its players' data does not match their accounts here and was" " left out."
+    ),
+    "in_no_players": "The archive had no players' data.",
+    "in_no_dimensions": "The archive had no Nether or End; the server makes them anew.",
+    "in_no_mods": "The archive had no mods' data.",
+    "in_settings_applied": (
+        "The old server's settings (server.properties) apply where our server's own do not set" " them."
+    ),
+    "in_no_settings": "The archive had no server.properties; the world's game rules came along.",
+    "in_gamerules_kept": "Our game rules were set on the imported world.",
+    "in_not_started": (
+        "The server has no modpack yet: the world is in place unchecked and starts with the first" " modpack."
+    ),
+    "in_player_written": "The world's own player (its owner's inventory and position) belongs to the account named.",
+    "in_player_pending": "The account named is not known yet; the world's own player is given to it once it is.",
+    "in_player_unassigned": "The world's own player was left out: no Minecraft name was given for it.",
+    "in_gamerules_partial": "Some of our game rules could not be set on the imported world.",
+    # The join page.
+    "join_intro": (
+        "Ask for a Minecraft (Java Edition) name to be let in on the family's server. A maintainer decides;"
+        " once approved, the name can join at once."
+    ),
+    "for_me": "For me",
+    "for_friend": "For a friend",
+    "name_label": "Minecraft name",
+    "note_label": "Note, for a friend (who they are)",
+    "send": "Send",
+    "your_requests": "Your requests",
+    "mine_self": "for you, asked {date}",
+    "mine_friend": "for a friend, asked {date}",
+    "state_pending": "pending",
+    "state_approved": "approved",
+    "state_denied": "denied",
+    "state_removed": "removed",
+    "maint_intro": (
+        "For the maintainers: an approved name joins at once; Remove takes it off the whitelist again."
+        " The server's own list is always let in."
+    ),
+    "waiting": "Waiting for a decision",
+    "let_in": "Let in",
+    "recent": "Denied or removed, last {days} days",
+    "nobody_waiting": "Nobody is waiting.",
+    "nobody_yet": "Nobody yet.",
+    "none": "None.",
+    "who_self": "asked by {user} for themselves",
+    "who_friend": "asked by {user} for a friend",
+    "account": "account {account}",
+    "last": "{action} by {user}, {date}",
+    "act_requested": "asked",
+    "act_approve": "approved",
+    "act_deny": "denied",
+    "act_remove": "removed",
+    "approve": "Approve",
+    "deny": "Deny",
+    "remove": "Remove",
+    # Pages of errors.
+    "forbidden": "This page is for the family only.",
+    "not_found": "There is no such page.",
+    "unreadable": "Something this page needs cannot be read; tell a maintainer.",
+    "maintainers_only": "This page is for the maintainers only.",
+    "back": "Back",
+    # The messages after a form (?m=).
+    "m_requested": "Thank you: the maintainers have been told and will decide soon.",
+    "m_decided": "Saved.",
+    "m_uploaded": "Uploaded. The server switches to it in a few minutes.",
+    "m_deleted": "Deleted.",
+    "m_name": "That is no Minecraft name: 3 to 16 letters, digits or _.",
+    "m_taken": "That name is already asked for or let in.",
+    "m_own": "You have a request of your own waiting already.",
+    "m_friends": "You have as many requests for friends waiting as you may.",
+    "m_day": "That is enough requests for today; try again tomorrow.",
+    "m_note": "The note is too long.",
+    "m_token": "The form had run out; please send it again.",
+    "m_unknown": "No such request.",
+    "m_state": "That request cannot be changed that way.",
+    "m_changed": "That request changed meanwhile; look at it again.",
+    "m_full": "The list of requests is full; tell a maintainer.",
+    "m_user": "Your account name cannot be used here; tell a maintainer.",
+    "m_large": "The file is too large.",
+    "m_space": "There is not enough space for the file; tell a maintainer.",
+    "m_zip": "That is no modpack: the file is no .mrpack (zip) file.",
+    "m_index": "That is no Minecraft modpack: modrinth.index.json is missing or wrong.",
+    "m_traversal": "The modpack names a file outside of itself.",
+    "m_exists": "A modpack of that name is there already; rename the file or delete the old one.",
+    "m_filename": "The file's name: letters, digits, spaces, . _ + - and ending in .mrpack.",
+    "m_busy": "Another upload is under way; try again when it is done.",
+    "m_nofile": "Choose a .mrpack file first.",
+    "m_missing": "There is no such modpack.",
+    "m_current": "The server runs that modpack; it cannot be deleted.",
+    "m_nocurrent": "Which modpack the server runs is not known yet; try again in a few minutes.",
+    "m_broken": "The upload broke off; please try again.",
+    "m_import_uploaded": "Uploaded. The server takes it within a few minutes; its state shows below.",
+    "m_import_cancelled": "Cancelled, unless the server had just begun it; its state shows below.",
+    "m_import_notqueued": "That import no longer waits; it cannot be cancelled.",
+    "m_import_missing": "There is no such import.",
+    "m_import_archive": "That is no .zip or .tar.gz archive, or not the kind its name says.",
+    "m_import_filename": "The file's name: letters, digits, spaces, . _ + - ( ) and ending in .zip, .tar.gz or .tgz.",
+    "m_import_nofile": "Choose a .zip or .tar.gz file first.",
+    "m_import_player": "That is no Minecraft name: 3 to 16 letters, digits or _.",
+    "m_import_waiting": "Enough imports are waiting already; try again when they are done.",
+    # The server page.
+    "nav_server": "Server",
+    "nav_backups": "Backups",
+    "server_title": "The server",
+    "server_state_online": "online",
+    "server_state_starting": "starting",
+    "server_state_sleeping": "sleeping",
+    "server_state_stopped": "stopped",
+    "server_state_failed": "failed",
+    "server_state_busy": "being changed",
+    "server_state_unknown": "not known",
+    "server_is_online": "The server runs: join it in the Modrinth App.",
+    "server_is_starting": "The server is starting; it takes a few minutes.",
+    "server_is_sleeping": "The server sleeps, as nobody was playing. Wake it up below; it takes a few minutes.",
+    "server_is_stopped": "The server is stopped. Start it below; it takes a few minutes.",
+    "server_is_failed": (
+        "The server does not run as it should. Try starting it; if that does not help, tell a" " maintainer."
+    ),
+    "server_is_busy": "The server is being switched, backed up or restored; it comes back by itself.",
+    "server_is_unknown": "The server's state is not known yet; look again in a minute.",
+    "server_players": "{online} of {most} players online",
+    "server_version": "Minecraft {version}",
+    "server_pack": "Modpack: {pack}",
+    "server_sleeps": "It goes to sleep after {minutes} minutes without players.",
+    "server_updated": "As of {date}.",
+    "server_updated_old": "As of {date}: the state has not been updated since; tell a maintainer if that stays so.",
+    "server_start": "Start the server",
+    "server_restart": "Restart",
+    "server_restart_confirm": "Restart the server now",
+    "server_stop": "Stop",
+    "server_stop_confirm": "Stop the server now",
+    "server_stop_hint": (
+        "The players online are told in the game first and the world is saved; anyone of the family can"
+        " start a stopped server again."
+    ),
+    "requests_heading": "Recent actions",
+    "no_requests": "Nothing yet.",
+    "request_meta": "by {user}, {date}",
+    "request_state_queued": "waiting",
+    "request_state_running": "running",
+    "request_state_done": "done",
+    "request_state_failed": "failed",
+    "action_start": "Start",
+    "action_stop": "Stop",
+    "action_restart": "Restart",
+    "action_backup": "Backup",
+    "action_restore": "Restore",
+    "action_op": "Operator rights given",
+    "action_deop": "Operator rights taken",
+    "action_kick": "Kick",
+    "action_ban": "Ban",
+    "action_pardon": "Ban lifted",
+    "action_settings": "Settings",
+    # The host's messages on a request (its status file).
+    "ctl_waiting": "Waiting for the server to take it.",
+    "ctl_running": "Under way.",
+    "ctl_done": "Done.",
+    "ctl_next_start": "Saved; it applies at the server's next start.",
+    "ctl_already_running": "The server runs already.",
+    "ctl_not_running": "The server does not run; start it first.",
+    "ctl_rate_limited": "The server was started often lately; try again later.",
+    "ctl_no_pack": "The server has no modpack yet: it cannot start.",
+    "ctl_start_failed": "The server did not start as it should; tell a maintainer.",
+    "ctl_stop_failed": "The server could not be stopped; tell an administrator.",
+    "ctl_unknown_backup": "There is no such backup.",
+    "ctl_bad_backup": "That backup cannot be restored: it is no world the server can take.",
+    "ctl_too_new": "That backup's world is of a newer Minecraft than the modpack's; switch the modpack first.",
+    "ctl_no_space": "There is not enough space on the server's disk; tell an administrator.",
+    "ctl_unhealthy": "The server did not start with that backup; the world before is back.",
+    "ctl_rollback_failed": (
+        "The restore failed and the world before did not come back by itself; tell an administrator" " now."
+    ),
+    "ctl_locked": "The administrator sets that in the server's configuration; it stays as it is.",
+    "ctl_inventory_op": "The administrator gives that player operator rights; they stay.",
+    "ctl_bad_request": "The request could not be read; send it again.",
+    "ctl_error": "It failed; tell an administrator.",
+    # The players and the settings (maintainers).
+    "players_heading": "Players",
+    "players_hint": (
+        "Who may join at all is decided on the Join page. Operators may use the game's commands; a ban keeps"
+        " a player out until it is lifted."
+    ),
+    "nobody_online": "Nobody is online.",
+    "player_kick": "Kick",
+    "player_op": "Make operator",
+    "player_deop": "Take operator rights",
+    "player_ban": "Ban",
+    "player_ban_confirm": "Ban this player",
+    "player_pardon": "Lift the ban",
+    "ops_heading": "Operators",
+    "op_inventory": "set by the administrator",
+    "bans_heading": "Banned",
+    "nobody_banned": "Nobody is banned.",
+    "settings_heading": "Settings",
+    "settings_hint": (
+        "The difficulty and the default game mode apply at once; the others at the server's next restart."
+        " What the administrator sets cannot be changed here."
+    ),
+    "settings_pending": "Changed settings apply at the next restart",
+    "setting_difficulty": "Difficulty",
+    "setting_gamemode": "Default game mode",
+    "setting_pvp": "Players can hurt each other (PvP)",
+    "setting_view_distance": "View distance (chunks)",
+    "setting_simulation_distance": "Simulation distance (chunks)",
+    "setting_max_players": "Most players at once",
+    "setting_unknown": "(not known)",
+    "setting_locked": "Set by the administrator.",
+    "setting_now": "Applies at once.",
+    "setting_next_start": "Applies at the next restart.",
+    "value_peaceful": "peaceful",
+    "value_easy": "easy",
+    "value_normal": "normal",
+    "value_hard": "hard",
+    "value_survival": "survival",
+    "value_creative": "creative",
+    "value_adventure": "adventure",
+    "value_true": "yes",
+    "value_false": "no",
+    "settings_button": "Save the settings",
+    # The backups page (maintainers).
+    "backups_title": "World backups",
+    "backups_intro": (
+        "The world is backed up before every modpack switch, import and restore, and whenever you back it up"
+        " here. A restore backs the world as it is up first, then puts the backup in place and starts the"
+        " server; if it does not start, the world before comes back. The modpack stays the one the server runs."
+    ),
+    "backup_now": "Back the world up now",
+    "backups_heading": "Backups",
+    "no_backups": "No backup yet.",
+    "backup_reason_pack": "before a modpack switch",
+    "backup_reason_import": "before an import",
+    "backup_reason_restore": "before a restore",
+    "backup_reason_manual": "backed up by hand",
+    "backup_reason_replaced": "the world a restore by an administrator replaced",
+    "backup_reason_other": "other",
+    "backup_restore": "Restore",
+    "backup_restore_confirm": "Replace the world with this backup",
+    # The messages after a control form.
+    "m_start_asked": "The server starts within a minute or two; this page shows when it is online.",
+    "m_stop_asked": "The server stops shortly, after telling the players.",
+    "m_restart_asked": "The server restarts shortly, after telling the players.",
+    "m_settings_asked": "Sent; the recent actions show when it is done.",
+    "m_player_asked": "Sent; the recent actions show when it is done.",
+    "m_backup_asked": "The world is backed up within a minute or two; the backup then shows below.",
+    "m_restore_asked": "The restore begins shortly; the server page shows how it went.",
+    "m_server_running": "The server runs already, or is being changed.",
+    "m_start_waiting": "A start is under way already.",
+    "m_start_limit": "You have started the server often enough this hour; try again later.",
+    "m_control_waiting": "Enough actions are waiting already; try again in a few minutes.",
+    "m_settings_invalid": "A setting had a value it cannot take.",
+    "m_settings_none": "Nothing to change.",
+    "m_player_action": "No such action.",
+    "m_player_name": "That is no Minecraft name: 3 to 16 letters, digits or _.",
+    "m_server_unknown": "There is no such server.",
+    "m_backup_missing": "There is no such backup.",
+}

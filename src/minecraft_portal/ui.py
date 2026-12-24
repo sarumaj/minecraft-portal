@@ -1,4 +1,4 @@
-"""What the pages (templates/) show, ready to render: the texts in the person's language, times
+"""What the pages (templates/) show, ready to render: the texts (texts.TEXTS), times
 and sizes as the pages write them, and the rows of the pack page and of the maintainers' cards.
 The templates escape everything (Jinja's autoescape); the texts come as Markup, their fields
 escaped."""
@@ -12,26 +12,23 @@ from collections.abc import Iterable
 
 from markupsafe import Markup, escape
 
-from . import i18n
+from .texts import TEXTS
 from .packs import Pack, safe_name
 from .signup import DECISIONS, Json
 
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
-MESSAGES = frozenset(key[2:] for key in i18n.TEXTS if key.startswith("m_"))
+MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
 # Denials and removals shown to the maintainers for this many days.
 RECENT_DAYS = 30
 STATES = frozenset({"pending", "approved", "denied", "removed"})
 
 
-class Words:  # pylint: disable=too-few-public-methods  # a language's texts
-    """The texts in one language, as Markup with their fields escaped."""
-
-    def __init__(self, lang: str) -> None:
-        self.lang = lang
+class Words:  # pylint: disable=too-few-public-methods  # the texts, as the templates call them
+    """The texts, as Markup with their fields escaped."""
 
     def __call__(self, key: str, **fields: object) -> Markup:
         """The text, escaped, with its fields escaped too."""
-        return escape(i18n.text(self.lang, key)).format(**fields)
+        return escape(TEXTS[key]).format(**fields)
 
 
 def when(value: str | float) -> str:
@@ -46,15 +43,14 @@ def when(value: str | float) -> str:
     return moment.strftime("%Y-%m-%d %H:%M UTC")
 
 
-def size(number: int, lang: str) -> str:
-    """A file size in kB, MB or GB (decimal; a comma in German and Polish)."""
+def size(number: int) -> str:
+    """A file size in kB, MB or GB (decimal)."""
     value, unit = float(number), "B"
     for unit in ("B", "kB", "MB", "GB"):
         if value < 1000 or unit == "GB":
             break
         value /= 1000
-    text = f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
-    return text.replace(".", ",") if lang in ("de", "pl") else text
+    return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
 
 
 def download_href(name: str) -> str:
@@ -100,7 +96,7 @@ def pack_page(  # pylint: disable=too-many-locals  # what the page shows
     which one that is is not known)."""
 
     def meta(pack: Pack) -> Markup:
-        return words("pack_meta", size=size(pack.size, words.lang), date=when(pack.mtime))
+        return words("pack_meta", size=size(pack.size), date=when(pack.mtime))
 
     key = current.casefold() if current else ""
     by_name = {pack.name.casefold(): pack for pack in packs}
@@ -173,7 +169,7 @@ def decision_cards(words: Words, states: list[Json], accounts: Json, now: float)
 
     def row(s: Json) -> DecisionRow:
         last = s["history"][-1]
-        action = i18n.text(words.lang, "act_" + str(last["action"]))
+        action = TEXTS["act_" + str(last["action"])]
         return DecisionRow(
             s,
             [action for action, (allowed, _) in DECISIONS.items() if s["status"] in allowed],

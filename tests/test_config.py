@@ -38,6 +38,7 @@ def test_the_defaults(secret: str) -> None:
     assert config.control_status_file == pathlib.Path("/data/control-status/status.json")
     assert (config.backups_dir, config.starts_per_hour) == (pathlib.Path("/data/backups"), 3)
     assert config.servers == ("main",)
+    assert (config.sign_out_url, config.user_domain) == ("", "")
 
 
 def test_every_setting(secret: str) -> None:
@@ -66,6 +67,8 @@ def test_every_setting(secret: str) -> None:
             "BACKUPS_DIR": "/srv/backups",
             "STARTS_PER_HOUR": "1",
             "SERVERS": "main, two",
+            "SIGN_OUT_URL": "https://auth.example.org/logout?rd=https%3A%2F%2Fmc.example.org%2F",
+            "USER_DOMAIN": "example.org",
         }
     )
     assert (config.control_dir, config.control_status_file, config.backups_dir) == (
@@ -74,6 +77,8 @@ def test_every_setting(secret: str) -> None:
         pathlib.Path("/srv/backups"),
     )
     assert config.starts_per_hour == 1 and config.servers == ("main", "two")
+    assert config.sign_out_url == "https://auth.example.org/logout?rd=https%3A%2F%2Fmc.example.org%2F"
+    assert config.user_domain == "example.org"
     assert config.imports_dir == pathlib.Path("/srv/imports")
     assert config.import_status_file == pathlib.Path("/srv/status.json")
     assert (config.max_import, config.import_seconds) == (100 * MB, 600)
@@ -98,6 +103,19 @@ def test_every_setting(secret: str) -> None:
         {"STARTS_PER_HOUR": "0"},
         {"SERVERS": "Main"},
         {"SERVERS": ","},
+        {"SIGN_OUT_URL": "http://auth.example.org/logout"},
+        {"SIGN_OUT_URL": "javascript:alert(1)"},
+        {"SIGN_OUT_URL": "https://"},
+        {"SIGN_OUT_URL": "https://[x/logout"},
+        {"SIGN_OUT_URL": "https://auth.example.org/log out"},
+        {"SIGN_OUT_URL": 'https://auth.example.org/"x'.replace('"', "\u00e4")},
+        {"SIGN_OUT_URL": "https://auth.example.org/" + "x" * 2048},
+        {"SIGN_OUT_URL": "https://auth.example.org:invalid/logout"},
+        {"SIGN_OUT_URL": "https://auth.example.org:99999/logout"},
+        {"SIGN_OUT_URL": "https://auth.example.org\\@evil.org/"},
+        {"SIGN_OUT_URL": "https://user:pw@auth.example.org/logout"},
+        {"USER_DOMAIN": "@example.org"},
+        {"USER_DOMAIN": "example..org"},
     ],
 )
 def test_an_unusable_setting_is_refused(secret: str, changes: dict[str, str]) -> None:

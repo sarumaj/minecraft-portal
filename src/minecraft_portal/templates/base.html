@@ -1,8 +1,10 @@
-{#- Every page: the header with the icon, the site's name and the pages (the import and the
-    backups pages for a maintainer, show_import); a form's answer
-    (message, a key of ui.MESSAGES) above the page's own cards. -#}
+{#- Every page (agent-notes' app chrome): the skip link, the top bar with the brand (the icon and the site's name), the pages (the import
+    and the backups pages for a maintainer, show_import; the current one marked) and who is
+    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first letter) with the
+    sign-out link (sign_out_url, when set); a form's answer (message, a key of ui.MESSAGES) above
+    the page's own cards; the footer with the version and who is signed in. -#}
 <!doctype html>
-<html lang="{{ t.lang }}">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,19 +14,30 @@
 <link rel="stylesheet" href="/static/portal.css">
 </head>
 <body>
-<header>
-<img src="/icon" alt="" width="32" height="32"><span class="title">{{ site }}</span>
-<nav aria-label="{{ site }}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+<a class="brand" href="/"><img src="/icon" alt="" width="32" height="32"><span>{{ site }}</span></a>
+<nav class="nav" aria-label="{{ site }}">
 {%- set links = (("nav_pack", "/"), ("nav_server", "/server"), ("nav_join", "/join"))
     + ((("nav_import", "/import"), ("nav_backups", "/backups")) if show_import else ()) -%}
 {%- for key, href in links -%}
 <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ t(key) }}</a>
 {%- endfor -%}
 </nav>
+{% if person_name or sign_out_url %}
+<div class="user">
+{%- if person_name %}<span class="chip" title="{{ person_user }}"><span class="avatar" aria-hidden="true">{{ initial }}</span><span class="name">{{ person_name }}</span></span>{% endif -%}
+{%- if sign_out_url %}<a class="sign-out" href="{{ sign_out_url }}">{{ t("sign_out") }}</a>{% endif -%}
+</div>
+{% endif %}
 </header>
-<main>
+<main id="main">
 {% if message %}<section class="card msg"><p role="status">{{ t("m_" + message) }}</p></section>{% endif %}
 {% block cards %}{% endblock %}
 </main>
+<footer class="footer">
+<span>minecraft-portal {{ version }}</span>
+{% if person_name %}<span>{{ t("signed_in_as", name=person_name) }}</span>{% endif %}
+</footer>
 </body>
 </html>

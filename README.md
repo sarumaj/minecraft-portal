@@ -31,7 +31,9 @@ names in and sends the mails, `minecraft-import` checks an uploaded world and pu
 and reports its state).
 
 Flask with Jinja templates under gunicorn (Python 3.14), no JavaScript, no external asset;
-English, German and Polish by the browser's `Accept-Language`; light and dark.
+English only (`<html lang="en">`); light and dark. Every page has the same frame: a skip link,
+the top bar (the icon and the site's name, the pages, who is signed in and the sign-out link
+when `SIGN_OUT_URL` is set) and the footer (`minecraft-portal <version>`, who is signed in).
 
 ## Modes
 
@@ -83,7 +85,8 @@ Every other path is 404 in every mode, and each mode answers 404 for the others'
 form's answer names a fixed message (`?m=<key>`); nothing a person typed is ever reflected.
 
 The proxy's routes, all behind the same forward authentication (which must pass
-`Remote-User`, `Remote-Groups` and `Remote-Email` and strip the client's copies):
+`Remote-User`, `Remote-Groups` and `Remote-Email`, optionally `Remote-Name`, and strip the
+client's copies):
 
 | Rule                                                                                        | Container |
 |---------------------------------------------------------------------------------------------|-----------|
@@ -157,8 +160,16 @@ needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every containe
 | `MAX_CONNECTIONS`     | `32`                               | connections served at once (more wait in the queue)                |
 | `PORT`                | `8080`                             | the port                                                           |
 | `TITLE`               | `Minecraft`                        | the name in the header and the tab                                 |
+| `SIGN_OUT_URL`        | (none: no link)                    | the header's sign-out link, an `https://` address (see below)      |
+| `USER_DOMAIN`         | (none)                             | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)  |
 
 A wrong setting stops the container at its start (exit 2, the reason on stderr).
+
+`SIGN_OUT_URL` is a plain link (GET), at most 2048 printable ASCII characters without spaces;
+for Authelia its logout with the way back, URL-encoded:
+`https://<authelia>/logout?rd=https%3A%2F%2F<portal host>%2F`. `USER_DOMAIN` is for an
+Authelia whose users are mail addresses: the name the portal keeps (tokens, `by`,
+`requested_by`) is the part before `@<USER_DOMAIN>`; any other address is refused.
 
 ## File contracts
 
@@ -172,6 +183,9 @@ JSON list, one object per request, appended:
 {"id": "<16 hex>", "name": "<Minecraft name>", "kind": "self|friend", "note": "<≤200 chars>",
  "requested_by": "<Remote-User>", "requested_by_email": "<Remote-Email>", "created": "2026-12-14T10:00:00Z"}
 ```
+
+The note is a friend's alone: the form shows it only while "For a friend" is chosen (CSS), and a
+request for oneself is written with `"note": ""` whatever was sent.
 
 **`decisions.json`** (written by `decide` alone): a JSON list of
 `{"id", "name", "action": "approve|deny|remove", "by", "at"}`. A request's state is its
@@ -268,7 +282,7 @@ already for that server, and the person asked fewer than `STARTS_PER_HOUR` times
 the files: the host keeps finished requests' files a day). At most ten requests may be
 unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
 (`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is
-no person's name of `[A-Za-z0-9._-]{1,64}` writes nothing. The host treats every request as untrusted (its
+no person's name of `[A-Za-z0-9._-]{1,64}` is refused before (Security, Who). The host treats every request as untrusted (its
 checks are its own) and does the work; nothing a person typed is ever sent to the server's
 console but a checked Minecraft name. Leftovers of a broken-off write are removed after a day.
 
@@ -314,6 +328,13 @@ by hand), else other.
   with the server's state and the person's starts); the stop, the restart, the players, the
   settings, the backups page, a backup's download (checked in `view`), a backup now and a
   restore: maintainers.
+- **The person** (`Remote-User`): its copies (gunicorn joins a header sent more than once with
+  commas), each without the whitespace around it, must all be alike, and the name, after
+  `@<USER_DOMAIN>` is taken off, must be of `[A-Za-z0-9._-]{1,64}`. Anything else is refused in
+  every mode (403, "Your account name cannot be used here") but `/healthz`, the style and the
+  icon, and described on stderr without the value (`refused: a Remote-User the portal cannot use:
+  copies=… length=… classes=… comma=… space=… at=…`). `Remote-Name` (optional) is only shown:
+  valid UTF-8, printable, at most 64 characters, else the name is shown.
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for
   the hour it was made and the 11 after); a POST with `Sec-Fetch-Site` other than
   `same-origin`/`none`, or an `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded` (uploads
@@ -421,7 +442,9 @@ networks:      # each with the proxy alone, internal (no way out)
 ```
 
 The proxy's five routers as in [Routes](#routes), each through the forward authentication
-that passes `Remote-User`, `Remote-Groups` and `Remote-Email`; the uploads' routers need no body
+that passes `Remote-User`, `Remote-Groups`, `Remote-Email` and `Remote-Name`; every container
+gets `SIGN_OUT_URL` (Authelia's logout, `rd` the portal's address) and, with Authelia's users
+named by mail, `USER_DOMAIN`; the uploads' routers need no body
 limit below `MAX_UPLOAD_MB` and `MAX_IMPORT_MB`, and a read timeout of at least the upload's
 time (`IMPORT_SECONDS` for a world). `view` also sets `MAX_IMPORT_MB` (the page says the
 limit). `<data>/imports` belongs to the portal's user, `<data>/import-status` to the host (root,

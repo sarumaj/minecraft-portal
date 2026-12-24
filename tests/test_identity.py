@@ -1,0 +1,200 @@
+"""Who the portal takes the person for: the proxy's Remote-User as gunicorn hands it over (a
+header sent twice is joined with a comma, whitespace around it dropped, names in any case, one with
+an underscore dropped), a login of the form <name>@<USER_DOMAIN>, the refusal of one that cannot be
+used in every mode (described on stderr, never the value), and the header and footer that show who
+is signed in (Remote-Name, else the name) with the sign-out link."""
+
+# The test names say what each test checks.
+# pylint: disable=missing-function-docstring
+
+from __future__ import annotations
+
+import pathlib
+import socket
+import urllib.parse
+from typing import cast
+
+import pytest
+from conftest import NOW, SECRET, Portal, family, handle, maintainer, make_config, text
+from flask import Flask
+from gunicorn.config import Config as GunicornConfig
+from gunicorn.http.parser import RequestParser
+from gunicorn.http.wsgi import create
+
+from minecraft_portal import __version__, control, signup
+from minecraft_portal import app as portal
+from minecraft_portal.security import describe, display_name, make_token, remote_user
+
+
+def gunicorn_headers(*lines: bytes) -> dict[str, str]:
+    """The HTTP_* entries gunicorn's own parser makes of a request with these header lines."""
+    raw = b"GET / HTTP/1.1\r\nHost: mc.example.org\r\n" + b"".join(line + b"\r\n" for line in lines) + b"\r\n"
+    config = GunicornConfig()
+    parsed = next(iter(RequestParser(config, [raw], ("192.0.2.1", 1))))
+    _, environ = create(parsed, cast(socket.socket, None), ("192.0.2.1", 1), ("192.0.2.2", 8080), config)
+    return {key: str(value) for key, value in environ.items() if key.startswith("HTTP_REMOTE")}
+
+
+@pytest.mark.parametrize(
+    ("lines", "wanted"),
+    [
+        ((b"Remote-User: dawid",), "dawid"),
+        ((b"Remote-User:   dawid  \t",), "dawid"),
+        ((b"Remote-User: dawid", b"Remote-User: dawid"), "dawid"),
+        ((b"Remote-User: dawid", b"remote-user: dawid", b"REMOTE-USER:  dawid "), "dawid"),
+        ((b"Remote_User: eve", b"Remote-User: dawid"), "dawid"),
+        ((b"Remote_User: eve",), ""),
+        ((b"Remote-User: dawid", b"Remote-User: eve"), None),
+        ((b"Remote-User: ", b"Remote-User: dawid"), None),
+        ((b"Remote-User: dawid@example.org",), None),
+        ((b"Remote-User: anna smith",), None),
+    ],
+)
+def test_the_name_is_taken_as_gunicorn_hands_the_header_over(lines: tuple[bytes, ...], wanted: str | None) -> None:
+    environ = gunicorn_headers(*lines)
+    values = [environ["HTTP_REMOTE_USER"]] if "HTTP_REMOTE_USER" in environ else []
+    assert remote_user(values) == wanted
+
+
+@pytest.mark.parametrize(
+    ("values", "domain", "wanted"),
+    [
+        (["dawid@example.org"], "example.org", "dawid"),
+        (["Dawid@Example.ORG"], "example.org", "Dawid"),
+        (["dawid@example.org", "dawid@example.org"], "example.org", "dawid"),
+        (["dawid@example.org, dawid@example.org"], "example.org", "dawid"),
+        (["dawid@other.org"], "example.org", None),
+        (["dawid@sub.example.org"], "example.org", None),
+        (["@example.org"], "example.org", None),
+        (["a@b@example.org"], "example.org", None),
+        (["dawid"], "example.org", "dawid"),
+        (["dawid", "eve"], "", None),
+        (["dawid", "dawid"], "", "dawid"),
+        ([], "example.org", ""),
+        ([""], "", None),
+        ([" , "], "", None),
+        (["a" * 65], "", None),
+    ],
+)
+def test_a_login_with_the_configured_domain_is_its_name(values: list[str], domain: str, wanted: str | None) -> None:
+    assert remote_user(values, domain) == wanted
+
+
+def test_the_description_of_a_refused_name_never_holds_it() -> None:
+    said = describe(["Dawid.C@example.org", "x y,ä\x01"])
+    assert "Dawid" not in said and "example" not in said and "x y" not in said
+    assert said.startswith("copies=2 parts=3 length=")
+    for part in ("lower", "upper", "dot_dash_underscore", "other_ascii", "non_ascii", "control"):
+        assert part in said
+    assert "comma=True" in said and "space=True" in said and "at=True" in said
+    assert describe([]) == "copies=0 parts=0 length=0 classes=none comma=False space=False at=False"
+
+
+@pytest.mark.parametrize(
+    ("values", "wanted"),
+    [
+        ([], "dawid"),
+        (["Dawid Ciepiela"], "Dawid Ciepiela"),
+        ([" Dawid ", "Dawid"], "Dawid"),
+        (["Ciepiela, Dawid"], "Ciepiela, Dawid"),
+        (["Łukasz".encode().decode("latin-1")], "Łukasz"),
+        (["\xff\xfe"], "dawid"),
+        (["a\x01b"], "dawid"),
+        (["x" * 65], "dawid"),
+        (["  "], "dawid"),
+    ],
+)
+def test_the_display_name_is_remote_name_when_it_is_usable(values: list[str], wanted: str) -> None:
+    assert display_name(values, "dawid") == wanted
+
+
+def joined(app: Flask, method: str, path: str, remote: str, **extra: str) -> tuple[int, str, str]:
+    """A request with Remote-User as gunicorn hands it over (HTTP_REMOTE_USER as given)."""
+    environ = {"HTTP_REMOTE_USER": remote, "HTTP_REMOTE_GROUPS": "family,maintainers", "HTTP_HOST": "mc.example.org"}
+    response = app.test_client().open(path, method=method, environ_overrides=environ | extra)
+    return response.status_code, response.headers.get("location", ""), response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "control"])
+def test_every_mode_refuses_a_name_it_cannot_use_and_logs_only_its_shape(
+    site: Portal, mode: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app: Flask = getattr(site, mode)
+    path = {"view": "/server", "decide": "/join/decide", "packs": "/packs/delete", "imports": "/import/cancel"}
+    status, _, body = joined(app, "POST" if mode != "view" else "GET", path.get(mode, "/server/start"), "dawid,eve")
+    assert status == 403 and "Your account name cannot be used here" in body
+    assert "dawid" not in body and "eve" not in body
+    err = capsys.readouterr().err
+    assert "refused: a Remote-User the portal cannot use: copies=1 parts=2 length=9" in err and "comma=True" in err
+    assert "dawid" not in err and "eve" not in err
+
+
+def test_the_open_paths_answer_without_a_usable_name(site: Portal) -> None:
+    for path in ("/healthz", "/static/portal.css", "/icon", "/favicon.ico"):
+        assert joined(site.view, "GET", path, "a,b")[0] == 200
+
+
+def test_a_header_sent_twice_alike_starts_the_server(site: Portal) -> None:
+    (site.root / "control-status" / "status.json").write_text(
+        '{"servers": {"main": {"server": {"state": "sleeping", "players": [], "updated": "2026-12-14T10:00:00Z"}}}}'
+    )
+    body = urllib.parse.urlencode({"token": make_token(SECRET, "start", "dawid", NOW)}).encode()
+    headers = family("dawid, dawid") | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "none"}
+    response = handle(site.control, "POST", "/server/start", headers, body)
+    assert response.headers["location"] == "/server?m=start_asked"
+    assert [r["by"] for r in control.list_requests(site.root / "control")] == ["dawid"]
+
+
+def test_the_owners_login_starts_the_server_with_the_user_domain(tmp_path: pathlib.Path, site: Portal) -> None:
+    """Authelia's users are mail addresses (<name>@<domain>): with USER_DOMAIN the name is theirs."""
+    del tmp_path
+    (site.root / "control-status" / "status.json").write_text(
+        '{"servers": {"main": {"server": {"state": "sleeping", "players": [], "updated": "2026-12-14T10:00:00Z"}}}}'
+    )
+    login = {"remote-user": "dawid@example.org", "remote-groups": "family,admins,two_factor,maintainers"}
+    refused = site.post("/server/start", maintainer() | login, purpose="start")
+    assert refused.status == 403
+    writer = portal.create_app(make_config(site.root, "control", user_domain="example.org"))
+    view = portal.create_app(make_config(site.root, "view", user_domain="example.org"))
+    page = text(handle(view, "GET", "/server", maintainer() | login))
+    assert "Signed in as dawid" in page
+    token = make_token(SECRET, "start", "dawid", NOW)
+    headers = maintainer() | login | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "none"}
+    response = handle(writer, "POST", "/server/start", headers, urllib.parse.urlencode({"token": token}).encode())
+    assert response.headers["location"] == "/server?m=start_asked"
+    assert [r["by"] for r in control.list_requests(site.root / "control")] == ["dawid"]
+
+
+def test_the_header_shows_who_is_signed_in_and_the_footer_the_version(site: Portal) -> None:
+    page = text(handle(site.view, "GET", "/", family() | {"remote-name": "<Anna & Co>"}))
+    assert '<span class="avatar" aria-hidden="true">&lt;</span><span class="name">&lt;Anna &amp; Co&gt;</span>' in page
+    assert "Signed in as &lt;Anna &amp; Co&gt;" in page and "<Anna" not in page
+    assert f"<span>minecraft-portal {__version__}</span>" in page
+    assert 'class="sign-out"' not in page and '<html lang="en">' in page
+    plain = text(handle(site.view, "GET", "/join", family()))
+    assert '<span class="avatar" aria-hidden="true">A</span><span class="name">anna</span>' in plain
+
+
+def test_the_sign_out_link_is_shown_when_set(tmp_path: pathlib.Path, site: Portal) -> None:
+    del tmp_path
+    url = "https://auth.example.org/logout?rd=https%3A%2F%2Fmc.example.org%2F&x=1"
+    view = portal.create_app(make_config(site.root, "view", sign_out_url=url))
+    page = text(handle(view, "GET", "/server", family()))
+    assert f'<a class="sign-out" href="{url.replace("&", "&amp;")}">Sign out</a>' in page
+    nobody = text(handle(view, "GET", "/", {"host": "mc.example.org"}))
+    assert "Sign out" in nobody and "Signed in as" not in nobody and 'class="avatar"' not in nobody
+
+
+def test_the_friend_note_is_shown_only_for_a_friend(site: Portal) -> None:
+    page = text(handle(site.view, "GET", "/join", family()))
+    assert '<input type="radio" name="kind" value="friend" id="kind-friend">' in page
+    assert '<label class="friend-note">' in page and 'name="note"' in page
+    style = handle(site.view, "GET", "/static/portal.css").body.decode()
+    assert ".friend-note{display:none}" in style
+    assert "form:has(#kind-friend:checked) .friend-note{display:block}" in style
+
+
+def test_the_files_still_refuse_a_name_outside_the_allowlist() -> None:
+    """Behind who(): signup's own check, for a caller that skipped it."""
+    with pytest.raises(signup.Refused, match="user"):
+        signup.valid_user("dawid@example.org")

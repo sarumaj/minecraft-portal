@@ -29,7 +29,9 @@ POST from another site and one without its form's token, and answers only its ow
                                     a backup now, a restore, then 303 to /backups   (maintainers)
     all     GET  /healthz           the health check
 
-A GET of a writer's path (in whichever mode it reaches) is sent to its page (303).
+A GET of a writer's path (in whichever mode it reaches) is sent to its page (303). A Remote-User
+the portal cannot use (security.remote_user) is refused in every mode, with a description of it
+(never the value) on stderr.
 """
 
 from __future__ import annotations
@@ -46,14 +48,24 @@ import urllib.parse
 from collections.abc import Callable, Iterator
 from typing import Any, BinaryIO, Protocol, cast
 
-from flask import Flask, Response, g, redirect, render_template, request
+from flask import Flask, Response, current_app, g, redirect, render_template, request
 from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTooLarge
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import branding, control, i18n, imports, packs, signup, ui
+from . import __version__, branding, control, imports, packs, signup, ui
 from .config import Config
-from .security import Unreadable, in_group, make_token, read_capped, same_site, token_valid
+from .security import (
+    Unreadable,
+    describe,
+    display_name,
+    in_group,
+    make_token,
+    read_capped,
+    remote_user,
+    same_site,
+    token_valid,
+)
 
 # A form's body at most (the requests', the decisions', a deletion's).
 BODY_MAX = 4096
@@ -112,6 +124,9 @@ REQUEST_SECONDS = 10
 DOWNLOAD_SECONDS = 3600
 SOCKET_SECONDS = 30
 CHUNK = 1 << 16
+# What answers with no person: the health check, the style and the icon (the refusal's page shows
+# them).
+OPEN_PATHS = frozenset({"/healthz", "/static/portal.css", "/icon", "/favicon.ico"})
 
 
 class BodyError(Exception):
@@ -155,14 +170,43 @@ def see_other(location: str) -> Response:
     return cast(Response, redirect(location, 303))
 
 
+# The texts, as the templates and ui's rows take them.
+WORDS = ui.Words()
+
+
+@dataclasses.dataclass(frozen=True)
+class Who:
+    """The person the proxy names: user "" when it names none, None when its Remote-User cannot
+    be used; name, what the pages show (Remote-Name, else user)."""
+
+    user: str | None
+    name: str
+
+
+def who() -> Who:
+    """The request's person (security.remote_user, with the configured USER_DOMAIN), read once a
+    request; a Remote-User that cannot be used is described on stderr, never shown."""
+    found = g.get("who")
+    if isinstance(found, Who):
+        return found
+    values = request.headers.getlist("Remote-User")
+    user = remote_user(values, cast(Portal, current_app.extensions["portal"]).config.user_domain)
+    if user is None:
+        print(f"refused: a Remote-User the portal cannot use: {describe(values)}", file=sys.stderr, flush=True)
+    name = display_name(request.headers.getlist("Remote-Name"), user) if user else ""
+    g.who = found = Who(user, name)
+    return found
+
+
 def person() -> dict[str, str]:
-    """The request's headers, names in lower case (the proxy's Remote-* among them)."""
-    return {key.lower(): value for key, value in request.headers.items()}
-
-
-def words() -> ui.Words:
-    """The texts in the language the browser asks for."""
-    return ui.Words(i18n.choose(request.headers.get("Accept-Language", "")))
+    """The request's headers, names in lower case (the proxy's Remote-* among them), with
+    remote-user the person's name (who()), or without it when there is none to use."""
+    headers = {key.lower(): value for key, value in request.headers.items()}
+    headers.pop("remote-user", None)
+    user = who().user
+    if user:
+        headers["remote-user"] = user
+    return headers
 
 
 def read(size: int) -> bytes:
@@ -212,9 +256,22 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
     # Pages.
 
     def page(self, template: str, status: int = 200, **context: Any) -> Response:
-        """A page in the person's language (the import page in the header for a maintainer)."""
+        """A page with the header (the import and backups pages for a maintainer; who is signed
+        in, the sign-out link) and the footer (the version, who is signed in)."""
         show_import = self.maintainer(person())
-        html = render_template(template, t=words(), site=self.config.title, show_import=show_import, **context)
+        name = who().name
+        html = render_template(
+            template,
+            t=WORDS,
+            site=self.config.title,
+            show_import=show_import,
+            person_name=name,
+            person_user=who().user or "",
+            initial=name[:1].upper(),
+            sign_out_url=self.config.sign_out_url,
+            version=__version__,
+            **context,
+        )
         return Response(html, status, content_type="text/html; charset=utf-8")
 
     def page_error(self, status: int, key: str) -> Response:
@@ -234,13 +291,13 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         maintainer = self.maintainer(headers)
         token = make_token(self.config.secret, PURPOSE_PACKS, headers["remote-user"], self.clock())
         content = ui.pack_page(
-            words(),
+            WORDS,
             packs.list_packs(self.config.packs_dir),
             packs.current_pack(self.config.packs_dir),
             packs.failed_pack(self.config.applied_dir),
             maintainer,
         )
-        max_upload = ui.size(self.config.max_upload, words().lang)
+        max_upload = ui.size(self.config.max_upload)
         token = token if maintainer else ""
         return self.page("pack.html", page=content, token=token, max_upload=max_upload, message=self.message())
 
@@ -260,7 +317,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             request_token=make_token(secret, PURPOSE_REQUEST, user, now) if family else "",
             decide_token=make_token(secret, PURPOSE_DECIDE, user, now) if maintainer else "",
             mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == user] if family else [],
-            cards=ui.decision_cards(words(), states, self.accounts(), now) if maintainer else [],
+            cards=ui.decision_cards(WORDS, states, self.accounts(), now) if maintainer else [],
             note_max=signup.NOTE_MAX,
             when=ui.when,
             state_class=ui.state_class,
@@ -282,9 +339,9 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             imports=found,
             token=make_token(self.config.secret, PURPOSE_IMPORT, headers["remote-user"], self.clock()),
             cancel_token=make_token(self.config.secret, PURPOSE_CANCEL, headers["remote-user"], self.clock()),
-            max_import=ui.size(self.config.max_import, words().lang),
+            max_import=ui.size(self.config.max_import),
             parts=imports.PARTS,
-            size=functools.partial(ui.size, lang=words().lang),
+            size=ui.size,
             when=ui.when,
             state_class=ui.import_state_class,
             message=self.message(),
@@ -337,7 +394,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             "backups.html",
             backups=control.list_backups(self.config.backups_dir),
             token=make_token(self.config.secret, PURPOSE_BACKUPS, headers["remote-user"], now),
-            size=functools.partial(ui.size, lang=words().lang),
+            size=ui.size,
             when=ui.when,
             href=ui.backup_href,
             message=self.message(),
@@ -530,9 +587,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         server_id = form.get("server", control.MAIN)
         if server_id not in self.config.servers:
             return see_other(f"{page}?m=server_unknown")
+        # A name of security.USER (who()): the files' "by" takes it.
         user, now = person()["remote-user"], self.clock()
-        if not control.USER.fullmatch(user):
-            return see_other(back(page, server_id, "user"))
         try:
             with packs.locked(self.config.control_dir):
                 status = control.read_status(self.config.control_status_file, now, server_id)
@@ -857,6 +913,13 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
             route(old + "/<path:_rest>", old + "/", moved)
 
     @app.before_request
+    def identity() -> Response | None:
+        # A Remote-User that cannot be used is no person: refused everywhere but the open paths.
+        if request.path not in OPEN_PATHS and who().user is None:
+            return portal.page_error(403, "m_user")
+        return None
+
+    @app.before_request
     def deadline() -> Response | None:
         # A body in chunks has no length to check before it is read: refused.
         if request.headers.get("Transfer-Encoding"):
@@ -874,7 +937,7 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
 
     @app.after_request
     def headers(response: Response) -> Response:
-        for key, value in (SECURITY_HEADERS | {"Vary": "Accept-Language"}).items():
+        for key, value in SECURITY_HEADERS.items():
             response.headers.setdefault(key, value)
         return response
 

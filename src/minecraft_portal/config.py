@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import urllib.parse
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -13,6 +14,10 @@ SECRET_MIN = 32
 MB = 1_000_000
 GROUP = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+DOMAIN = re.compile(
+    r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
+URL_MAX = 2048
 RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
 
 
@@ -52,6 +57,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     max_connections: int = 32
     port: int = 8080
     title: str = "Minecraft"
+    sign_out_url: str = ""
+    user_domain: str = ""
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Config:
@@ -81,6 +88,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         if not servers or any(not SERVER_ID.fullmatch(item) for item in servers):
             raise ConfigError(f"SERVERS holds server ids ([a-z0-9][a-z0-9-]{{0,31}}), not {servers!r}")
         applied = environ.get("APPLIED_DIR", "")
+        user_domain = environ.get("USER_DOMAIN", "")
+        if user_domain and not DOMAIN.fullmatch(user_domain):
+            raise ConfigError(f"USER_DOMAIN is no domain name: {user_domain!r}")
         return cls(
             mode=mode,
             secret=secret,
@@ -110,7 +120,27 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
             port=number(environ, "PORT", 8080, 1),
             title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",
+            sign_out_url=sign_out(environ.get("SIGN_OUT_URL", "")),
+            user_domain=user_domain,
         )
+
+
+def sign_out(url: str) -> str:
+    """SIGN_OUT_URL: empty (no sign-out link) or an https address of at most URL_MAX printable
+    ASCII characters without spaces or backslashes, with a host (and a usable port), without
+    credentials; ConfigError otherwise."""
+    if not url:
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname if "@" not in parts.netloc else None  # no credentials
+        _ = parts.port  # a port that is no number, or out of range, raises here
+    except ValueError:  # a broken [IPv6] host or port
+        host = None
+    plain_ascii = url.isascii() and all(33 <= ord(char) <= 126 and char != "\\" for char in url)
+    if len(url) > URL_MAX or not plain_ascii or not url.startswith("https://") or not host:
+        raise ConfigError(f"SIGN_OUT_URL is an https address, not {url!r}")
+    return url
 
 
 def number(environ: Mapping[str, str], key: str, default: int, least: int) -> int:

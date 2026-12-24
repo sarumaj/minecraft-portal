@@ -7,14 +7,22 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import stat
+import unicodedata
 import urllib.parse
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
 # A form's token holds this many hours.
 TOKEN_HOURS = 12
+# A person's name as the portal uses it (the tokens, the files the host reads: minecraft-whitelist
+# and minecraft-control refuse a whole file with another).
+USER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# A header value's optional whitespace (RFC 9110, 5.6.3) and a display name's length at most.
+OWS = " \t"
+DISPLAY_MAX = 64
 
 
 class Unreadable(Exception):
@@ -29,6 +37,69 @@ def groups_of(header: str) -> set[str]:
 def in_group(headers: Mapping[str, str], group: str) -> bool:
     """Whether the person the proxy names (Remote-User) is in the group (Remote-Groups)."""
     return bool(headers.get("remote-user") and group and group in groups_of(headers.get("remote-groups", "")))
+
+
+def single(values: Sequence[str]) -> str | None:
+    """A header's one value from what arrived: gunicorn joins a header sent more than once with
+    commas (Werkzeug's test client keeps the copies apart). The parts, without their optional
+    whitespace, when they are all alike; "" without the header; None when the copies differ."""
+    parts = [part.strip(OWS) for value in values for part in value.split(",")]
+    if not parts:
+        return ""
+    return parts[0] if all(part == parts[0] for part in parts) else None
+
+
+def remote_user(values: Sequence[str], domain: str = "") -> str | None:
+    """The person's name from the proxy's Remote-User copies: "" when there is none, None when it
+    cannot be used (copies that differ, an empty one, or a name outside USER). A login of the form
+    <name>@<domain> (Authelia's, when its users are mail addresses) is <name> for the configured
+    domain alone; any other address is refused."""
+    if not values:
+        return ""
+    value = single(values)
+    if not value:
+        return None
+    if domain and value.lower().endswith("@" + domain.lower()):
+        value = value[: -len(domain) - 1]
+    return value if USER.fullmatch(value) else None
+
+
+def describe(values: Sequence[str]) -> str:
+    """What a refused Remote-User looks like, for the log, without the value itself (a person's
+    name or address): the copies the WSGI server kept apart, the comma-separated parts (gunicorn
+    joins copies so), the length, the kinds of characters, a comma, space or @."""
+    joined = ",".join(values)
+    parts = len(joined.split(",")) if values else 0
+    kinds = {
+        "lower": any(c.isascii() and c.islower() for c in joined),
+        "upper": any(c.isascii() and c.isupper() for c in joined),
+        "digit": any(c.isascii() and c.isdigit() for c in joined),
+        "dot_dash_underscore": any(c in "._-" for c in joined),
+        "other_ascii": any(c.isascii() and c.isprintable() and not c.isalnum() and c not in "._-" for c in joined),
+        "non_ascii": any(not c.isascii() for c in joined),
+        "control": any(not c.isprintable() for c in joined),
+    }
+    present = ",".join(key for key, found in kinds.items() if found) or "none"
+    return (
+        f"copies={len(values)} parts={parts} length={len(joined)} classes={present} comma={',' in joined} "
+        f"space={' ' in joined or chr(9) in joined} at={'@' in joined}"
+    )
+
+
+def display_name(values: Sequence[str], user: str) -> str:
+    """The name to show for the person: the proxy's Remote-Name (optional; UTF-8 in the header,
+    which WSGI hands over as Latin-1), at most DISPLAY_MAX printable characters, one copy of it
+    when it came more than once; else user."""
+    value = single(values)
+    if value is None:  # copies that differ, or a name with a comma in it: shown as it came
+        value = ",".join(values).strip(OWS)
+    try:
+        value = value.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return user
+    if not 0 < len(value) <= DISPLAY_MAX or any(unicodedata.category(c).startswith("C") for c in value):
+        return user
+    return value
 
 
 def make_token(secret: bytes, purpose: str, user: str, now: float) -> str:
