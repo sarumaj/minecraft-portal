@@ -59,7 +59,7 @@ the writer containers, which answer with a redirect (303) back to the page.
 | GET    | `/join`                       | `view`    | the sign-up page (family, maintainers)                      |
 | POST   | `/join`                       | `view`    | a request (family), then 303 to `/join`                     |
 | GET    | `/import`                     | `view`    | the world import page (maintainers)                         |
-| GET    | `/server`                     | `view`    | the server page (family, maintainers)                       |
+| GET    | `/server[?server=<id>]`       | `view`    | the server page (family, maintainers)                       |
 | GET    | `/backups`                    | `view`    | the world backups page (maintainers)                        |
 | GET    | `/backups/<name>`             | `view`    | a world backup's download, as an attachment (maintainers)   |
 | GET    | `/icon`, `/favicon.ico`       | `view`    | the icon (the deployment's, else a neutral one)             |
@@ -142,6 +142,7 @@ needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every containe
 | `CONTROL_STATUS_FILE` | `/data/control-status/status.json` | `minecraft-control`'s status: the server, players, requests        |
 | `BACKUPS_DIR`         | `/data/backups`                    | the world backups (`view` lists and serves them)                   |
 | `STARTS_PER_HOUR`     | `3`                                | starts a person may ask for an hour                                |
+| `SERVERS`             | `main`                             | the servers' ids the control forms may name, comma-separated       |
 | `BRANDING_DIR`        | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there |
 | `FAMILY_GROUP`        | `family`                           | the group that uses the portal and asks                            |
 | `MAINTAINER_GROUP`    | `maintainers`                      | the group that decides, uploads and deletes                        |
@@ -246,7 +247,7 @@ files 0640): one request per action, `<id>.json` with `<id>` its UTC time and 8 
 over) and linked into place whole, never over another file:
 
 ```json
-{"id": "<id>", "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings",
+{"id": "<id>", "server": "main", "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
  "player": "<Minecraft name, op|deop|kick|ban|pardon>",
  "backup": "<a name in the backups folder, restore>",
@@ -255,12 +256,15 @@ over) and linked into place whole, never over another file:
               "max_players": "1…100"}}
 ```
 
-`player` matches `[A-Za-z0-9_]{3,16}`; `backup` `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz`
+`server` is the server the request is for, one of `SERVERS` (`[a-z0-9][a-z0-9-]{0,31}`; today
+`main` alone: the forms carry it, `main` when they name none; a host's job takes the requests of
+its own server). `player` matches `[A-Za-z0-9_]{3,16}`; `backup` `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz`
 (no `..`); `settings` holds those a maintainer changed (any of the six, never one the status
 says the deployment sets, nor one left as the page showed it, so a page shown before another
 maintainer's change does not undo it), each one of its values. A start is written only while the status
 says the server neither runs nor is being changed (`online`, `starting`, `busy`), no start waits
-already, and the person asked fewer than `STARTS_PER_HOUR` times in the last hour (counted from
+already for that server, and the person asked fewer than `STARTS_PER_HOUR` times in the last hour
+(each server's starts apart) (counted from
 the files: the host keeps finished requests' files a day). At most ten requests may be
 unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
 (`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is
@@ -271,14 +275,18 @@ console but a checked Minecraft name. Leftovers of a broken-off write are remove
 **`control-status/status.json`** (the host's, read only, at most 1 MB):
 
 ```json
-{"server": {"state": "online|starting|sleeping|stopped|failed|busy", "players": ["<name>"],
+{"servers": {"main": {
+ "server": {"state": "online|starting|sleeping|stopped|failed|busy", "players": ["<name>"],
             "max_players": 20, "version": "<Minecraft version>", "pack": "<the server's copy>.mrpack",
             "sleep_minutes": 15, "updated": "<time>"},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"]},
  "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false},
  "requests": {"<id>": {"action": "<action>", "by": "<Remote-User>", "created": "<time>",
-                       "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}
+                       "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}}}
 ```
+
+One entry per server id (each host job writes its own under the status file's lock); the server
+page shows `?server=<id>` (one of `SERVERS`, `main` by default).
 
 `sleep_minutes` 0: the server never sleeps. `ops` are the portal's operators (a maintainer may
 take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the settings

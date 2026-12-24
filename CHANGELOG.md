@@ -23,7 +23,8 @@ Unreleased section.
   `minecraft-control`, whose status `view` reads from `CONTROL_STATUS_FILE`; `view` lists and
   serves the backups from `BACKUPS_DIR` (read-only). New mounts `/data/control` (`control` rw),
   `/data/control-status` (`view`, `control` ro) and `/data/backups` (`view` ro), and a proxy
-  route for the control paths.
+  route for the control paths. Every request names its server (`server`, one of `SERVERS`,
+  default `main`) and the status has an entry per server, for more servers later.
 
 ## 0.3.0 - 2026-12-24
 
