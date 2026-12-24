@@ -491,12 +491,15 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                 raise imports.ImportRefused("import_filename")
             return imports.Incoming(folder, self.config.max_import, imports.kind_of(name))
 
-        form = Upload(PURPOSE_IMPORT, open_archive, "import_nofile", frozenset({"part"}))
+        form = Upload(PURPOSE_IMPORT, open_archive, "import_nofile", frozenset({"part", "player"}))
 
         def place() -> None:
             archive = cast(imports.Incoming, form.sinks[0])
             import_id = imports.new_id(now)
             chosen = set(form.values.get("part", []))
+            player = form.values.get("player", [""])[0].strip()
+            if not imports.PLAYER.fullmatch(player):
+                raise imports.ImportRefused("import_player")
             request_data = {
                 "id": import_id,
                 "archive": import_id + imports.SUFFIXES[archive.kind],
@@ -504,6 +507,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                 "name": form.name,
                 "size": archive.size,
                 "parts": ["map", *(part for part in imports.PARTS if part in chosen)],
+                "player": player,
                 "by": person()["remote-user"],
                 "created": imports.stamp(now),
             }
