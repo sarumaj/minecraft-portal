@@ -174,3 +174,10 @@ def test_the_time_and_size_as_the_pages_show_them() -> None:
 @pytest.mark.parametrize("target", ["/join/admin", "/files/x", "/download"])
 def test_the_old_addresses_are_for_get_alone(site: Portal, target: str) -> None:
     assert handle(site.view, "POST", target, maintainer()).status == 405
+
+
+@pytest.mark.parametrize(("target", "status"), [("/join//", 200), ("/packs//a.mrpack", 404), ("/join//admin", 404)])
+def test_doubled_slashes_are_not_merged_into_a_redirect(site: Portal, target: str, status: int) -> None:
+    response = handle(site.view, "GET", target, family())
+    assert response.status == status
+    assert "location" not in response.headers

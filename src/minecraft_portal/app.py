@@ -45,8 +45,11 @@ from .security import Unreadable, in_group, make_token, read_capped, same_site, 
 BODY_MAX = 4096
 # What an upload's body may hold besides the file: the token and the parts' headers.
 UPLOAD_OVERHEAD = 65536
-# An upload's parts at most (the token, the file, and a few a browser may add).
+# An upload's parts at most (the token, the file, and a few a browser may add), a part's
+# headers at most, a token at most.
 MAX_PARTS = 8
+HEADERS_MAX = 8192
+TOKEN_MAX = 256
 STATUS_MAX = 1_000_000
 ACCOUNT = re.compile(r"^[0-9a-f]{32}$")
 # A boundary as RFC 2046 allows it (1 to 70 characters of its set, a space not last).
@@ -103,8 +106,12 @@ def words() -> ui.Words:
 def read(size: int) -> bytes:
     """Up to size bytes of what is left of the body, b"" at its end; BodyError when the client
     stops sending, or is too slow for the request's deadline."""
-    if time.monotonic() > cast(float, g.deadline):
+    left = cast(float, g.deadline) - time.monotonic()
+    if left <= 0:
         raise BodyError("too slow")
+    if g.sock is not None:
+        # A read that waits ends with the deadline too.
+        g.sock.settimeout(min(SOCKET_SECONDS, left))
     try:
         return request.stream.read(size)
     except (OSError, HTTPException) as error:  # a socket's timeout, a body cut short
@@ -372,22 +379,21 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             drain()
             return see_other("/?m=space")
         holder: list[packs.Incoming] = []
+        placed = False
         try:
             name = self.receive(boundary, now, holder)
             holder[0].place(name)
+            placed = True
         except packs.PackRefused as refusal_key:
-            for incoming in holder:
-                incoming.discard()
             drain()
             return see_other(f"/?m={refusal_key}")
         except BodyError:
-            for incoming in holder:
-                incoming.discard()
             return plain(400, "bad request\n")
-        except BaseException:
-            for incoming in holder:
-                incoming.discard()
-            raise
+        finally:
+            # Whatever went wrong, nothing of an upload not placed stays.
+            if not placed:
+                for incoming in holder:
+                    incoming.discard()
         return see_other("/?m=uploaded")
 
     def receive(  # pylint: disable=too-many-branches,too-many-locals  # one per kind of part
@@ -397,9 +403,9 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         the file, written to an Incoming put into holder; the file's name. PackRefused for a
         missing or wrong token, no file, a name not allowed or a file too large; BodyError for a
         body that is no well-formed form or does not arrive."""
-        # Its buffer holds a chunk at most: it is fed one only when it needs more.
-        decoder = MultipartDecoder(boundary, max_parts=MAX_PARTS)
-        token, token_ok, name, part, ended, seen = b"", False, "", "", False, False
+        # Its buffer: a chunk and what it keeps of the one before (a part's headers at most).
+        decoder = MultipartDecoder(boundary, max_form_memory_size=CHUNK + HEADERS_MAX, max_parts=MAX_PARTS)
+        token, token_ok, token_seen, name, part, ended, seen = b"", False, False, "", "", False, False
         while True:
             try:
                 event = decoder.next_event()
@@ -411,7 +417,10 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                     raise BodyError("the body ends in a part")
                 chunk = read(CHUNK)
                 ended = not chunk
-                decoder.receive_data(chunk or None)
+                try:
+                    decoder.receive_data(chunk or None)
+                except RequestEntityTooLarge as error:
+                    raise BodyError("a part's headers are too long") from error
             elif isinstance(event, Epilogue):
                 if not seen:
                     raise BodyError("no part")
@@ -426,17 +435,18 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                     raise packs.PackRefused("filename")
                 holder.append(packs.Incoming(self.config.packs_dir, self.config.max_upload))
                 part = "file"
-            elif isinstance(event, Field) and event.name == "token" and not holder:
-                part = "token"
+            elif isinstance(event, Field) and event.name == "token" and not holder and not token_seen:
+                part, token_seen = "token", True
             elif isinstance(event, (Field, File)):
                 part = ""
             elif isinstance(event, Data) and part == "file":
                 holder[0].write(event.data)
                 part = "file" if event.more_data else ""
             elif isinstance(event, Data) and part == "token":
-                token = (token + event.data)[:BODY_MAX]
+                # A token is far shorter: one longer is no token.
+                token = (token + event.data)[: TOKEN_MAX + 1]
                 if not event.more_data:
-                    text = token[:256].decode("utf-8", "replace")
+                    text = token.decode("utf-8", "replace")
                     token_ok = token_valid(self.config.secret, PURPOSE_PACKS, person()["remote-user"], text, now)
                     part = ""
         if not holder:
@@ -465,6 +475,8 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
     portal = Portal(config, clock)
     view = config.mode == "view"
     app = Flask(__name__, static_folder=None)
+    # //join is no page (no redirect to /join): paths are matched as they come.
+    app.url_map.merge_slashes = False
     app.extensions["portal"] = portal
     app.jinja_env.trim_blocks = app.jinja_env.lstrip_blocks = True
     style = (pathlib.Path(__file__).parent / "static" / "portal.css").read_bytes()
@@ -500,9 +512,9 @@ def create_app(  # pylint: disable=too-many-locals  # the handlers are its local
         # A body in chunks has no length to check before it is read: refused.
         if request.headers.get("Transfer-Encoding"):
             return plain(400, "bad request\n")
-        sock = request.environ.get("gunicorn.socket")
-        if sock is not None:
-            sock.settimeout(SOCKET_SECONDS)
+        g.sock = request.environ.get("gunicorn.socket")
+        if g.sock is not None:
+            g.sock.settimeout(SOCKET_SECONDS)
         upload = request.method == "POST" and request.path == "/packs/upload"
         g.deadline = time.monotonic() + (config.upload_seconds if upload else REQUEST_SECONDS)
         return None

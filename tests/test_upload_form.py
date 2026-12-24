@@ -105,3 +105,10 @@ def test_an_upload_without_a_usable_boundary_is_refused(site: Portal, kind: str)
 def test_a_quoted_boundary_in_any_case_is_read(site: Portal) -> None:
     body, _ = multipart([("token", None, token())], [("file", "a.mrpack", modpack())])
     assert send(site, body, 'Multipart/Form-Data; boundary="----WebKitFormBoundaryX3abcDEF"') == (303, "/?m=uploaded")
+
+
+def test_a_second_token_field_is_not_added_to_the_first(site: Portal) -> None:
+    good = token()
+    body, _ = multipart([("token", None, good[:10]), ("token", None, good[10:])], [("file", "a.mrpack", modpack())])
+    assert send(site, body) == (303, "/?m=token")
+    assert not files(site)
