@@ -1,0 +1,269 @@
+"""The modpacks folder (PACKS_DIR), shared with the host's minecraft-pack: the .mrpack files
+the maintainers upload, and CURRENT.txt, which minecraft-pack writes ("The server runs <name>").
+minecraft-pack puts the server on the newest valid upload (by modification time), so an upload
+is written beside its place under a hidden name and linked into place whole, and a deletion
+never takes the pack the server runs. Only .mrpack files and CURRENT.txt belong in the folder.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import fcntl
+import json
+import os
+import re
+import secrets
+import stat
+import zipfile
+from collections.abc import Generator
+from pathlib import Path, PurePosixPath
+from typing import Any, BinaryIO, cast
+
+from .security import Unreadable, read_capped
+
+SUFFIX = ".mrpack"
+INDEX = "modrinth.index.json"
+CURRENT = "CURRENT.txt"
+# minecraft-pack's marker, in its applied folder, of a modpack the server did not become
+# healthy with (the server's copy's name).
+FAILED = ".failed"
+# An upload's name: letters, digits, space, ".", "_", "+", "-" (as the Modrinth App names its
+# exports), starting with a letter or digit, no "..", ending in .mrpack.
+UPLOAD_NAME = re.compile(r"^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9 ._+-]{0,95}\.mrpack$")
+# The files an upload is written to until it is whole: hidden (minecraft-pack passes over hidden
+# names) and ending in .mrpack (minecraft-pack removes everything else from the folder).
+INCOMING = re.compile(r"^\.incoming-[0-9a-f]{16}\.mrpack$")
+INCOMING_STALE = 86400
+INDEX_MAX = 16_000_000
+ENTRIES_MAX = 100_000
+CHUNK = 1 << 16
+
+
+class PackRefused(Exception):
+    """An upload or a deletion turned down; the message is a message key (ui.MESSAGES)."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Pack:
+    """An uploaded modpack: its name, size and upload time (modification time)."""
+
+    name: str
+    size: int
+    mtime: float
+
+
+def list_packs(packs_dir: Path) -> list[Pack]:
+    """The .mrpack files at the top of the folder, newest first (as minecraft-pack orders
+    them: modification time, then name); hidden files, links and folders are left out."""
+    packs: list[Pack] = []
+    try:
+        with os.scandir(packs_dir) as entries:
+            for entry in entries:
+                if entry.name.startswith(".") or not entry.name.lower().endswith(SUFFIX):
+                    continue
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                packs.append(Pack(entry.name, info.st_size, info.st_mtime))
+    except OSError as error:
+        raise Unreadable(f"{packs_dir}: {error.strerror}") from error
+    return sorted(packs, key=lambda pack: (pack.mtime, pack.name), reverse=True)
+
+
+def find_pack(packs_dir: Path, name: str) -> Pack | None:
+    """The listed pack of exactly this name (no path is ever made from a name not listed)."""
+    return next((pack for pack in list_packs(packs_dir) if pack.name == name), None)
+
+
+def current_pack(packs_dir: Path) -> str | None:
+    """The upload the server runs, from minecraft-pack's CURRENT.txt: its name, "" when the
+    server has no modpack yet, None while that is not known (no file, or not understood)."""
+    try:
+        data = read_capped(packs_dir / CURRENT, 4096)
+    except Unreadable:
+        return None
+    if data is None:
+        return None
+    text = data.decode("utf-8", "replace").strip()
+    if text == "The server has no modpack yet":
+        return ""
+    match = re.fullmatch(r"The server runs (.+)", text)
+    return match.group(1) if match else None
+
+
+def safe_name(name: str) -> str:
+    """The name minecraft-pack gives the server's copy of an upload (its safe_name)."""
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", PurePosixPath(name).stem).strip("._") or "modpack"
+    return f"{stem}.mrpack"
+
+
+def failed_pack(applied_dir: Path | None) -> str:
+    """The server's copy's name of the modpack the server did not become healthy with
+    (minecraft-pack's marker), or ""."""
+    if applied_dir is None:
+        return ""
+    try:
+        data = read_capped(applied_dir / FAILED, 4096)
+    except Unreadable:
+        return ""
+    return data.decode("utf-8", "replace").strip() if data else ""
+
+
+def check_modpack(path: Path) -> str:  # pylint: disable=too-many-return-statements  # one per problem
+    """ "" when the file is a Modrinth modpack for Minecraft (a zip with a modrinth.index.json
+    naming the game, every path inside it relative and within it), else a message key."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            infos = archive.infolist()
+            if len(infos) > ENTRIES_MAX:
+                return "zip"
+            if any(not safe_path(info.filename) for info in infos):
+                return "traversal"
+            try:
+                info = archive.getinfo(INDEX)
+            except KeyError:
+                return "index"
+            if info.file_size > INDEX_MAX:
+                return "index"
+            with archive.open(info) as file:
+                data = file.read(INDEX_MAX + 1)
+    except zipfile.BadZipFile, zipfile.LargeZipFile, OSError, RuntimeError, NotImplementedError, EOFError:
+        return "zip"
+    if len(data) > INDEX_MAX:
+        return "index"
+    try:
+        index: Any = json.loads(data)
+    except ValueError:
+        return "index"
+    if not isinstance(index, dict):
+        return "index"
+    fields = cast(dict[str, Any], index)
+    if fields.get("game") != "minecraft" or not isinstance(fields.get("files", []), list):
+        return "index"
+    for item in cast(list[Any], fields.get("files", [])):
+        if not isinstance(item, dict) or not safe_path(str(cast(dict[str, Any], item).get("path", ""))):
+            return "traversal"
+    return ""
+
+
+def safe_path(name: str) -> bool:
+    """Whether a path inside a modpack stays within where it is unpacked: relative, no "..",
+    no backslash, no drive."""
+    if not name or name.startswith("/") or "\\" in name or "\0" in name:
+        return False
+    parts = PurePosixPath(name).parts
+    return ".." not in parts and not (parts and ":" in parts[0])
+
+
+@contextlib.contextmanager
+def locked(packs_dir: Path) -> Generator[int]:
+    """The folder, open and locked (flock on the folder itself: no lock file, which
+    minecraft-pack would remove), for a change by this mode."""
+    handle = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield handle
+    finally:
+        os.close(handle)
+
+
+def free_bytes(packs_dir: Path) -> int:
+    """The space left for an upload."""
+    info = os.statvfs(packs_dir)
+    return info.f_bavail * info.f_frsize
+
+
+def remove_stale(packs_dir: Path, now: float) -> None:
+    """Removes uploads broken off (a crash) more than a day ago."""
+    with os.scandir(packs_dir) as entries:
+        for entry in entries:
+            if INCOMING.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
+                if now - entry.stat(follow_symlinks=False).st_mtime > INCOMING_STALE:
+                    with contextlib.suppress(OSError):
+                        os.unlink(entry.path)
+
+
+class Incoming:
+    """An upload being written: a hidden file in the folder, made by this process alone (never
+    an existing file or a link), removed unless it is placed."""
+
+    def __init__(self, packs_dir: Path, limit: int) -> None:
+        self.packs_dir = packs_dir
+        self.limit = limit
+        self.size = 0
+        self.path = packs_dir / f".incoming-{secrets.token_hex(8)}{SUFFIX}"
+        handle = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640)
+        self.file: BinaryIO = os.fdopen(handle, "wb")
+
+    def write(self, chunk: bytes) -> None:
+        """Appends a chunk; PackRefused("large") beyond the limit."""
+        self.size += len(chunk)
+        if self.size > self.limit:
+            raise PackRefused("large")
+        self.file.write(chunk)
+
+    def place(self, name: str) -> None:
+        """Checks the whole file and puts it at name, in one step and never over another file
+        (also none whose name differs only in case); PackRefused otherwise."""
+        self.file.flush()
+        os.fsync(self.file.fileno())
+        self.file.close()
+        problem = check_modpack(self.path)
+        if problem:
+            raise PackRefused(problem)
+        os.chmod(self.path, 0o640)
+        with locked(self.packs_dir) as folder:
+            if any(pack.name.casefold() == name.casefold() for pack in list_packs(self.packs_dir)):
+                raise PackRefused("exists")
+            # Its time is the upload's end: minecraft-pack takes the newest.
+            os.utime(self.path)
+            try:
+                os.link(self.path.name, name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+            except FileExistsError as error:
+                raise PackRefused("exists") from error
+            os.unlink(self.path.name, dir_fd=folder)
+            os.fsync(folder)
+
+    def discard(self) -> None:
+        """Removes the file (when it was not placed)."""
+        with contextlib.suppress(OSError):
+            self.file.close()
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.path)
+
+
+def delete_pack(packs_dir: Path, name: str) -> None:
+    """Deletes an uploaded pack; PackRefused when it is not listed, is the one the server runs,
+    or which one that is is not known."""
+    with locked(packs_dir) as folder:
+        pack = find_pack(packs_dir, name)
+        if pack is None:
+            raise PackRefused("missing")
+        current = current_pack(packs_dir)
+        if current is None:
+            raise PackRefused("nocurrent")
+        if current and current.casefold() == pack.name.casefold():
+            raise PackRefused("current")
+        info = os.stat(pack.name, dir_fd=folder, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
+            raise PackRefused("missing")
+        os.unlink(pack.name, dir_fd=folder)
+        os.fsync(folder)
+
+
+def open_pack(packs_dir: Path, name: str) -> tuple[BinaryIO, int] | None:
+    """A listed pack opened for its download, with its size; None when there is none."""
+    pack = find_pack(packs_dir, name)
+    if pack is None:
+        return None
+    try:
+        handle = os.open(packs_dir / pack.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    file = os.fdopen(handle, "rb")
+    info = os.fstat(file.fileno())
+    if not stat.S_ISREG(info.st_mode):
+        file.close()
+        return None
+    return file, info.st_size

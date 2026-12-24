@@ -1,0 +1,51 @@
+# The portal itself needs Python's standard library alone (3.14); these are the tools for its
+# tests, type checks and formatting (pinned, installed with `pip install --group dev`, pip >=
+# 25.1; Renovate proposes updates).
+
+[project]
+name = "minecraft-portal"
+version = "0.1.0"
+description = "The web portal of a family's Minecraft server: the modpack page and the sign-up page"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "black==26.12.0",
+    "coverage==7.13.1",
+    "pylint==4.2.1",
+    # With Node.js as a wheel: plain pyright downloads Node.js at its first run (nodeenv).
+    "pyright[nodejs]==1.1.414",
+    "pytest==9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["src/minecraft_portal"]
+branch = true
+
+[tool.pyright]
+include = ["src", "tests"]
+extraPaths = ["src", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+
+[tool.pylint.main]
+source-roots = ["src"]
+py-version = "3.14"
+
+# black's line length below; pylint's default of 100 flags lines black writes.
+[tool.pylint.format]
+max-line-length = 120
+
+[tool.black]
+line-length = 120
+target-version = ["py314"]

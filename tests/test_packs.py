@@ -1,0 +1,408 @@
+"""The pack page and its writer (packs): the listing with the server's pack from minecraft-pack's
+CURRENT.txt, the downloads, and the maintainers' uploads (streamed, capped, a zip with a Minecraft
+index, names allowed, no traversal, never over another file, placed whole) and deletions (never
+the server's pack)."""
+
+# The test names say what each test checks.
+# pylint: disable=missing-function-docstring
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import pathlib
+
+import pytest
+from conftest import NOW, BytesBody, Portal, family, maintainer, modpack, multipart, stranger, text
+
+from minecraft_portal import app as portal
+from minecraft_portal import packs
+from minecraft_portal.security import make_token
+
+
+def put(site: Portal, name: str, content: bytes = b"", mtime: float = NOW) -> pathlib.Path:
+    path = site.packs_dir / name
+    path.write_bytes(content or modpack())
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+def current(site: Portal, name: str | None) -> None:
+    text_ = f"The server runs {name}\n" if name else "The server has no modpack yet\n"
+    (site.packs_dir / "CURRENT.txt").write_text(text_)
+
+
+def names(site: Portal) -> list[str]:
+    return sorted(p.name for p in site.packs_dir.iterdir())
+
+
+# The page.
+
+
+def test_the_page_shows_the_servers_pack_and_every_upload_newest_first(site: Portal) -> None:
+    put(site, "Family 1.0.mrpack", mtime=NOW - 200)
+    put(site, "Family-1.1.mrpack", mtime=NOW - 100)
+    current(site, "Family-1.1.mrpack")
+    page = text(site.get("/", family()))
+    assert page.index("Family-1.1.mrpack") < page.index("Family 1.0.mrpack")
+    assert 'href="/packs/Family%201.0.mrpack"' in page and "download" in page
+    assert ">current<" in page
+    # The family downloads only: no upload or delete form.
+    assert "/packs/upload" not in page and "/packs/delete" not in page
+
+
+def test_the_maintainers_get_the_upload_and_deletion_of_all_but_the_servers_pack(site: Portal) -> None:
+    put(site, "a.mrpack", mtime=NOW - 200)
+    put(site, "b.mrpack", mtime=NOW - 100)
+    current(site, "b.mrpack")
+    page = text(site.get("/", maintainer()))
+    assert 'action="/packs/upload"' in page and 'enctype="multipart/form-data"' in page
+    assert page.count('action="/packs/delete"') == 1
+    assert 'name="name" value="a.mrpack"' in page
+
+
+def test_a_newer_upload_is_marked_next_and_a_failed_one_failed(site: Portal) -> None:
+    put(site, "a.mrpack", mtime=NOW - 200)
+    put(site, "New Pack.mrpack", mtime=NOW - 100)
+    current(site, "a.mrpack")
+    assert ">next<" in text(site.get("/", family()))
+    (site.root / "applied" / ".failed").write_text("New_Pack.mrpack")
+    page = text(site.get("/", family()))
+    assert ">failed<" in page and "did not start" in page
+
+
+def test_no_pack_and_an_unknown_current_pack(site: Portal) -> None:
+    assert "No modpack has been uploaded yet." in text(site.get("/", family()))
+    put(site, "a.mrpack")
+    page = text(site.get("/", maintainer()))
+    assert "not known yet" in page
+    # While the server's pack is not known, nothing may be deleted.
+    assert "/packs/delete" not in page
+    current(site, None)
+    assert "The server has no modpack yet." in text(site.get("/", family()))
+
+
+def test_hidden_files_links_folders_and_other_files_are_not_listed(site: Portal, tmp_path: pathlib.Path) -> None:
+    put(site, "a.mrpack")
+    put(site, ".incoming-0123456789abcdef.mrpack")
+    (site.packs_dir / "notes.txt").write_text("x")
+    (site.packs_dir / "dir.mrpack").mkdir()
+    secret = tmp_path / "secret.mrpack"
+    secret.write_text("secret")
+    (site.packs_dir / "link.mrpack").symlink_to(secret)
+    assert [p.name for p in packs.list_packs(site.packs_dir)] == ["a.mrpack"]
+    assert site.get("/packs/link.mrpack", family()).status == 404
+    assert site.get("/packs/.incoming-0123456789abcdef.mrpack", family()).status == 404
+
+
+def test_the_page_is_for_the_family_and_the_maintainers_alone(site: Portal) -> None:
+    put(site, "a.mrpack")
+    assert site.get("/", stranger()).status == 403
+    assert site.get("/packs/a.mrpack", stranger()).status == 403
+    assert site.get("/", {}).status == 403
+
+
+def test_a_message_after_a_form_is_a_fixed_text(site: Portal) -> None:
+    assert "Uploaded." in text(site.get("/?m=uploaded", maintainer()))
+    assert 'role="status"' not in text(site.get("/?m=nonsense", maintainer()))
+
+
+# Downloads.
+
+
+def test_a_download_is_the_file_as_an_attachment(site: Portal) -> None:
+    content = modpack()
+    put(site, "Family 1.0.mrpack", content)
+    response = site.get("/packs/Family%201.0.mrpack", family())
+    assert response.status == 200 and response.file is not None
+    assert response.length == len(content) and response.file.read() == content
+    response.file.close()
+    disposition = response.headers["content-disposition"]
+    assert disposition.startswith('attachment; filename="Family 1.0.mrpack"')
+    assert "filename*=UTF-8''Family%201.0.mrpack" in disposition
+    assert response.headers["content-type"] == "application/x-modrinth-modpack+zip"
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["/packs/missing.mrpack", "/packs/..%2Fstatus%2Fstatus.json", "/packs/%2e%2e/requests", "/packs/%ff.mrpack"],
+)
+def test_a_download_of_anything_but_a_listed_pack_is_not_found(site: Portal, target: str) -> None:
+    assert site.get(target, family()).status == 404
+
+
+def test_a_legacy_name_with_odd_characters_downloads_with_a_safe_fallback(site: Portal) -> None:
+    put(site, 'Fäm"ily.mrpack')
+    response = site.get("/packs/F%C3%A4m%22ily.mrpack", family())
+    assert response.status == 200 and response.file is not None
+    response.file.close()
+    assert 'filename="F_m_ily.mrpack"' in response.headers["content-disposition"]
+
+
+# Uploads.
+
+
+def test_a_maintainer_uploads_a_modpack(site: Portal) -> None:
+    response = site.upload(maintainer(), "Family 1.2.mrpack", modpack())
+    assert (response.status, response.headers["location"]) == (303, "/?m=uploaded")
+    assert names(site) == ["Family 1.2.mrpack"]
+    path = site.packs_dir / "Family 1.2.mrpack"
+    assert path.read_bytes() == modpack()
+    assert os.stat(path).st_mode & 0o777 == 0o640
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (b"not a zip at all", "zip"),
+        (modpack(index=False), "index"),
+        (modpack(index=b"{not json"), "index"),
+        (modpack(index=["a list"]), "index"),
+        (modpack(index={"game": "terraria", "files": []}), "index"),
+        (modpack(index={"game": "minecraft", "files": "x"}), "index"),
+        (modpack(extra={"../evil.jar": b"x"}), "traversal"),
+        (modpack(extra={"/etc/evil": b"x"}), "traversal"),
+        (modpack(extra={"overrides\\..\\evil": b"x"}), "traversal"),
+        (modpack(index={"game": "minecraft", "files": [{"path": "../../mods/x.jar"}]}), "traversal"),
+        (modpack(index={"game": "minecraft", "files": [{"path": "C:/x.jar"}]}), "traversal"),
+        (modpack(index={"game": "minecraft", "files": ["mods/x.jar"]}), "traversal"),
+    ],
+)
+def test_an_upload_that_is_no_modpack_is_refused_and_leaves_nothing(site: Portal, content: bytes, message: str) -> None:
+    response = site.upload(maintainer(), "x.mrpack", content)
+    assert response.headers["location"] == f"/?m={message}"
+    assert names(site) == []
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "../x.mrpack",
+        "a/b.mrpack",
+        ".hidden.mrpack",
+        "x.zip",
+        "x.mrpack.exe",
+        "a..b.mrpack",
+        "-x.mrpack",
+        "CURRENT.txt",
+        "ä.mrpack",
+        "x" * 100 + ".mrpack",
+        'x".mrpack',
+    ],
+)
+def test_an_upload_name_not_allowed_is_refused(site: Portal, filename: str) -> None:
+    response = site.upload(maintainer(), filename, modpack())
+    assert response.headers["location"] == "/?m=filename"
+    assert names(site) == []
+
+
+def test_an_upload_never_replaces_a_file_also_not_one_differing_in_case(site: Portal) -> None:
+    put(site, "Family.mrpack", b"old")
+    assert (
+        site.upload(maintainer(), "family.MRPACK".replace("MRPACK", "mrpack"), modpack()).headers["location"]
+        == "/?m=exists"
+    )
+    assert site.upload(maintainer(), "Family.mrpack", modpack()).headers["location"] == "/?m=exists"
+    assert (site.packs_dir / "Family.mrpack").read_bytes() == b"old"
+    assert names(site) == ["Family.mrpack"]
+
+
+def test_an_upload_larger_than_the_cap_is_refused(site: Portal) -> None:
+    small = dataclasses.replace(site.packs.config, max_upload=1000)
+    app = portal.App(small)
+    big = modpack(extra={"overrides/big.bin": os.urandom(5000)})
+    body, kind = multipart([("token", None, make_token(small.secret, "packs", "dawid", NOW).encode())])
+    body, kind = multipart(
+        [("token", None, make_token(small.secret, "packs", "dawid", NOW).encode())], [("file", "big.mrpack", big)]
+    )
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    # Within the cap plus the form's overhead: read and refused as it arrives.
+    response = app.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    assert response.headers["location"] == "/?m=large"
+    assert names(site) == []
+    # Far beyond: refused before a byte is read.
+    huge = BytesBody(b"x" * 70_000)
+    response = app.handle(portal.Request("POST", "/packs/upload", headers, huge), NOW)
+    assert response.status == 413 and response.close
+    assert huge.data.tell() == 0
+
+
+def test_an_upload_without_room_on_the_disk_is_refused(site: Portal) -> None:
+    app = portal.App(dataclasses.replace(site.packs.config, min_free=10**18))
+    body, kind = multipart([("token", None, b"x")], [("file", "a.mrpack", modpack())])
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    response = app.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    assert response.headers["location"] == "/?m=space"
+
+
+def test_an_upload_needs_the_token_before_the_file(site: Portal) -> None:
+    assert site.upload(maintainer(), "a.mrpack", modpack(), token="bad").headers["location"] == "/?m=token"
+    other = make_token(b"0123456789abcdef0123456789abcdef-test", "request", "dawid", NOW)
+    assert site.upload(maintainer(), "a.mrpack", modpack(), token=other).headers["location"] == "/?m=token"
+    # The file first, the token after it: refused before the file is written.
+    body, kind = multipart([], [("file", "a.mrpack", modpack())])
+    body = body.replace(b"--\r\n", b"\r\n") + b'Content-Disposition: form-data; name="token"\r\n\r\nx\r\n'
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    assert response.headers["location"] == "/?m=token"
+    assert names(site) == []
+
+
+def test_an_upload_without_a_file_is_refused(site: Portal) -> None:
+    assert site.upload(maintainer(), "", b"").headers["location"] == "/?m=nofile"
+    token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "dawid", NOW)
+    body, kind = multipart([("token", None, token.encode())])
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(body)), NOW)
+    assert response.headers["location"] == "/?m=nofile"
+
+
+@pytest.mark.parametrize("headers", [family(), stranger(), {}])
+def test_only_a_maintainer_uploads_or_deletes(site: Portal, headers: dict[str, str]) -> None:
+    put(site, "a.mrpack")
+    current(site, None)
+    assert site.upload(headers, "b.mrpack", modpack()).status == 403
+    assert site.post("/packs/delete", headers, name="a.mrpack").status == 403
+    assert names(site) == ["CURRENT.txt", "a.mrpack"]
+
+
+def test_an_upload_or_a_deletion_from_another_site_is_refused(site: Portal) -> None:
+    put(site, "a.mrpack")
+    current(site, None)
+    cross = maintainer() | {"sec-fetch-site": "cross-site"}
+    body, kind = multipart([("token", None, b"x")], [("file", "b.mrpack", modpack())])
+    response = site.packs.handle(
+        portal.Request("POST", "/packs/upload", cross | {"content-type": kind}, BytesBody(body)), NOW
+    )
+    assert response.status == 403
+    assert site.post("/packs/delete", cross, name="a.mrpack").status == 403
+    assert names(site) == ["CURRENT.txt", "a.mrpack"]
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["text/plain", "multipart/form-data", "multipart/form-data; boundary=", 'multipart/form-data; boundary="a b"'],
+)
+def test_an_upload_that_is_no_form_with_a_file_is_refused(site: Portal, kind: str) -> None:
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, BytesBody(b"x")), NOW)
+    assert response.status == 415
+
+
+def test_a_broken_body_leaves_nothing(site: Portal) -> None:
+    token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "dawid", NOW)
+    body, kind = multipart([("token", None, token.encode())], [("file", "a.mrpack", modpack())])
+    headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
+    cut = BytesBody(body[: len(body) // 2])
+    cut.declared = len(body)  # a body that ends early
+    response = site.packs.handle(portal.Request("POST", "/packs/upload", headers, cut), NOW)
+    assert response.status == 400
+    assert names(site) == []
+
+
+def test_a_stale_broken_off_upload_is_removed_at_the_next(site: Portal) -> None:
+    stale = put(site, ".incoming-0123456789abcdef.mrpack", b"x", mtime=NOW - 2 * 86400)
+    fresh = put(site, ".incoming-fedcba9876543210.mrpack", b"x", mtime=NOW - 60)
+    site.upload(maintainer(), "a.mrpack", modpack())
+    assert not stale.exists() and fresh.exists()
+
+
+def test_the_upload_is_the_newest_file_for_minecraft_pack(site: Portal) -> None:
+    put(site, "old.mrpack", mtime=NOW - 1000)
+    site.upload(maintainer(), "new.mrpack", modpack())
+    assert [p.name for p in packs.list_packs(site.packs_dir)][0] == "new.mrpack"
+
+
+# Deletions.
+
+
+def test_a_maintainer_deletes_an_old_pack(site: Portal) -> None:
+    put(site, "a.mrpack", mtime=NOW - 200)
+    put(site, "b.mrpack", mtime=NOW - 100)
+    current(site, "b.mrpack")
+    response = site.post("/packs/delete", maintainer(), name="a.mrpack")
+    assert (response.status, response.headers["location"]) == (303, "/?m=deleted")
+    assert names(site) == ["CURRENT.txt", "b.mrpack"]
+
+
+def test_the_servers_pack_is_never_deleted(site: Portal) -> None:
+    put(site, "a.mrpack")
+    current(site, "a.mrpack")
+    assert site.post("/packs/delete", maintainer(), name="a.mrpack").headers["location"] == "/?m=current"
+    # Also not when the server's pack is not known.
+    (site.packs_dir / "CURRENT.txt").unlink()
+    assert site.post("/packs/delete", maintainer(), name="a.mrpack").headers["location"] == "/?m=nocurrent"
+    (site.packs_dir / "CURRENT.txt").write_text("garbage")
+    assert site.post("/packs/delete", maintainer(), name="a.mrpack").headers["location"] == "/?m=nocurrent"
+    assert (site.packs_dir / "a.mrpack").exists()
+
+
+def test_a_newer_upload_not_yet_the_servers_may_be_deleted(site: Portal) -> None:
+    put(site, "a.mrpack", mtime=NOW - 200)
+    put(site, "broken.mrpack", mtime=NOW - 100)
+    current(site, "a.mrpack")
+    assert site.post("/packs/delete", maintainer(), name="broken.mrpack").headers["location"] == "/?m=deleted"
+
+
+@pytest.mark.parametrize("name", ["missing.mrpack", "CURRENT.txt", "../requests/requests.json", "link.mrpack", ""])
+def test_a_deletion_of_anything_but_a_listed_pack_is_refused(site: Portal, name: str, tmp_path: pathlib.Path) -> None:
+    current(site, None)
+    target = tmp_path / "target.mrpack"
+    target.write_text("x")
+    (site.packs_dir / "link.mrpack").symlink_to(target)
+    assert site.post("/packs/delete", maintainer(), name=name).headers["location"] == "/?m=missing"
+    assert target.exists() and (site.packs_dir / "CURRENT.txt").exists()
+
+
+def test_a_deletion_needs_its_token(site: Portal) -> None:
+    put(site, "a.mrpack")
+    current(site, None)
+    assert site.post("/packs/delete", maintainer(), token="x", name="a.mrpack").headers["location"] == "/?m=token"
+    assert (site.packs_dir / "a.mrpack").exists()
+
+
+# The pieces.
+
+
+def test_minecraft_packs_copy_name_is_matched() -> None:
+    assert packs.safe_name("New Pack (2).mrpack") == "New_Pack_2.mrpack"
+    assert packs.safe_name("###.mrpack") == "modpack.mrpack"
+
+
+def test_current_pack_reads_minecraft_packs_sentence(tmp_path: pathlib.Path) -> None:
+    assert packs.current_pack(tmp_path) is None
+    (tmp_path / "CURRENT.txt").write_text("The server runs A B.mrpack\n")
+    assert packs.current_pack(tmp_path) == "A B.mrpack"
+    (tmp_path / "CURRENT.txt").write_bytes(b"x" * 5000)
+    assert packs.current_pack(tmp_path) is None
+
+
+def test_the_failure_marker_is_optional(tmp_path: pathlib.Path) -> None:
+    assert packs.failed_pack(None) == ""
+    assert packs.failed_pack(tmp_path) == ""
+    (tmp_path / ".failed").mkdir()
+    assert packs.failed_pack(tmp_path) == ""
+
+
+def test_a_huge_index_is_refused(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(packs, "INDEX_MAX", 100)
+    path = tmp_path / "x.mrpack"
+    path.write_bytes(modpack(index={"game": "minecraft", "files": [], "pad": "x" * 200}))
+    assert packs.check_modpack(path) == "index"
+    monkeypatch.setattr(packs, "ENTRIES_MAX", 0)
+    assert packs.check_modpack(path) == "zip"
+
+
+def test_a_valid_modpack_passes(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "x.mrpack"
+    path.write_bytes(modpack(extra={"overrides/config/a.toml": b"x"}))
+    assert packs.check_modpack(path) == ""
+    path.write_bytes(modpack(index=json.loads(json.dumps({"game": "minecraft"}))))
+    assert packs.check_modpack(path) == ""
+
+
+def test_a_missing_packs_folder_is_a_503(site: Portal) -> None:
+    site.packs_dir.rename(site.root / "gone")
+    assert site.get("/", family()).status == 503
+    assert site.get("/packs/a.mrpack", family()).status == 503

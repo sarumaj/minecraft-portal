@@ -1,0 +1,145 @@
+---
+# The portal: formatting, lint, strict types and the tests with their coverage; then the image,
+# built and started once for every change, and pushed to the registry for the HomeLab's
+# minecraft role (README.md, Deployment) from main, a version tag and the weekly run.
+name: CI
+# A failed job mails whoever started the run. Renovate's bot has no mailbox: when its
+# branch fails, Renovate opens a pull request, which mails the repository's watchers.
+# yaml-language-server-disable Property enable-email-notifications is not allowed.
+enable-email-notifications: true
+"on":
+  push:
+    # renovate/all-patch: patches merge without a pull request once CI passes.
+    branches: [main, renovate/all-patch]
+    # A release: the image gets the version's tags.
+    tags: ["v*"]
+  pull_request:
+  # Weekly, an image of main on the newest base image's packages (Alpine, Python's patches).
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: docker
+    # The Python of the image (Dockerfile), on Debian: pyright's Node.js wheel needs glibc.
+    container: docker.io/library/python:3.14-trixie
+    timeout-minutes: 20
+    steps:
+      # The image has no Node.js for actions/checkout.
+      - name: Check out
+        run: &checkout |
+          git init -q . && git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          auth=$(printf 'ci:%s' "${{ github.token }}" | base64 -w0)
+          git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      # pyproject.toml's pyright settings expect the tools in .venv.
+      - name: Install the tools
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q --upgrade pip
+          .venv/bin/pip install -q --group dev
+
+      - name: black
+        run: .venv/bin/black --check src tests
+
+      - name: pylint
+        run: .venv/bin/pylint src tests
+
+      - name: pyright
+        run: .venv/bin/pyright
+
+      # As a user other than root: the tests check file modes and refusals root would pass.
+      - name: Tests
+        id: tests
+        run: |
+          useradd --create-home tester
+          chown -R tester .
+          su tester -c '.venv/bin/coverage run -m pytest --junitxml=junit.xml && .venv/bin/coverage xml'
+
+      # The results and the coverage as one comment on the pull request (dawid/ci-actions),
+      # also when tests failed.
+      - name: Test report
+        if: always() && steps.tests.outcome != 'skipped'
+        uses: https://git.ciepiela.org/dawid/ci-actions/test-report@main
+        with:
+          junit: junit.xml
+          coverage: coverage.xml
+
+  # Built in the rootless Docker of ubuntu-latest (dawid's runner; docker jobs have no Docker),
+  # from the newest base image and without cache, and started once (read-only, as the HomeLab
+  # runs it) to answer its health check. Pushed only from main, a version tag, the weekly run
+  # and a manual one; a pull request's image is built and checked only.
+  image:
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        run: *checkout
+
+      - name: Tags
+        id: tags
+        shell: bash
+        run: |
+          image="${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY,,}"
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            version=${GITHUB_REF#refs/tags/v}
+            tags="$image:$version $image:latest"
+          else
+            tags="$image:main $image:sha-${GITHUB_SHA::12}"
+          fi
+          push=false
+          if [[ $GITHUB_EVENT_NAME != pull_request && ($GITHUB_REF == refs/heads/main || $GITHUB_REF == refs/tags/v*) ]]; then
+            push=true
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "push=$push" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        shell: bash
+        run: |
+          args=()
+          for tag in ${{ steps.tags.outputs.tags }}; do args+=(-t "$tag"); done
+          docker build --pull --no-cache --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "${args[@]}" .
+
+      # Each mode starts with a secret of its own, read-only, without capabilities, and answers
+      # its health check.
+      - name: Start the image
+        shell: bash
+        run: |
+          image=$(echo "${{ steps.tags.outputs.tags }}" | cut -d' ' -f1)
+          for mode in view decide packs; do
+            docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+              -e MODE="$mode" -e SECRET_FILE=/tmp/secret --entrypoint sh "$image" -c '
+                head -c 48 /dev/urandom | base64 > /tmp/secret
+                python3 -I -m minecraft_portal & sleep 2
+                python3 -I -m minecraft_portal.health && echo "$MODE healthy"'
+          done
+
+      # The owner's token for the registry (secret PACKAGES_TOKEN, set by the homelab's
+      # forgejo role: forgejo_package_writers): the run's own token may not push there.
+      - name: Sign in to the registry
+        if: steps.tags.outputs.push == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        shell: bash
+        run: >-
+          printf '%s' "$PACKAGES_TOKEN"
+          | docker login "${GITHUB_SERVER_URL#https://}" -u "${GITHUB_REPOSITORY_OWNER}" --password-stdin
+
+      - name: Push
+        if: steps.tags.outputs.push == 'true'
+        shell: bash
+        run: for tag in ${{ steps.tags.outputs.tags }}; do docker push "$tag"; done
+
+      - name: Sign out
+        if: always() && steps.tags.outputs.push == 'true'
+        run: docker logout "${GITHUB_SERVER_URL#https://}" || true
