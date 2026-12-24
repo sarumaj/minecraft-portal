@@ -1,6 +1,8 @@
-{#- A short page saying what went wrong (key: a fixed text). -#}
+{#- A short page saying what went wrong (key: a fixed text), with the way back (the servers, or
+    the front page without a person). -#}
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% set title = t(key) %}
 {% block cards %}
-<section class="card"><p>{{ t(key) }}</p><p><a href="/">{{ t("back") }}</a></p></section>
+<section class="card"><h1 class="sr-only">{{ t(key) }}</h1><p class="callout danger">{{ icon("cross") }}<span>{{ t(key) }}</span></p><p><a href="{{ '/servers' if person_name else '/' }}">{{ t("back") }}</a></p></section>
 {% endblock %}

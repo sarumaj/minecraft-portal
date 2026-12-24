@@ -72,7 +72,7 @@ def test_the_maintainers_get_the_page_with_the_upload_and_what_to_bring(site: Po
     assert page.index('name="token"') < page.index('name="part"') < page.index('name="file"')
     assert 'value="settings">' in page and 'value="players" checked>' in page
     assert "No world has been imported yet." in page
-    assert '<a href="/s/main/import" aria-current="page">Import</a>' in page
+    assert '<a href="/s/main/import" aria-current="page">' in page and "<span>Import</span>" in page
 
 
 def test_the_family_and_strangers_get_no_import_page_or_link(site: Portal) -> None:

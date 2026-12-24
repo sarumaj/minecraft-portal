@@ -9,6 +9,7 @@ import json
 import os
 import re
 import stat
+import threading
 import unicodedata
 import urllib.parse
 from collections.abc import Mapping, Sequence
@@ -23,6 +24,30 @@ USER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 # A header value's optional whitespace (RFC 9110, 5.6.3) and a display name's length at most.
 OWS = " \t"
 DISPLAY_MAX = 64
+
+
+class Limit:  # pylint: disable=too-few-public-methods  # one check
+    """At most `most` requests for each key in a window of `seconds` (a fixed window, every key
+    forgotten when it ends). At most `keys` keys a window (memory stays bounded): once they are
+    there, every new key shares one count (OVERFLOW), and a key already limited stays so."""
+
+    OVERFLOW = "*"
+
+    def __init__(self, most: int, seconds: float, keys: int = 10_000) -> None:
+        self.most, self.seconds, self.keys = most, seconds, keys
+        self.start = 0.0
+        self.counts: dict[str, int] = {}
+        self.lock = threading.Lock()
+
+    def allow(self, key: str, now: float) -> bool:
+        """Counts a request for key at now; whether it is within the limit."""
+        with self.lock:
+            if not self.start <= now < self.start + self.seconds:
+                self.start, self.counts = now, {}
+            if key not in self.counts and len(self.counts) >= self.keys:
+                key = self.OVERFLOW
+            count = self.counts[key] = self.counts.get(key, 0) + 1
+            return count <= self.most
 
 
 class Unreadable(Exception):

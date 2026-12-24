@@ -1,126 +1,181 @@
-{#- A server's page (control.read_status, server): the server's state, who is online, its Minecraft
-    version and modpack, its owner and managers for everyone signed in, and the start while it
-    neither runs nor is being changed (start_token: for those who may start it, may_start; other:
-    the server that runs now, if another). For its managers and the maintainers (manages) the
-    recent requests with the host's states, and while requests may be made (controls) the stop and
-    the restart (server_token), the players (players_token: op, deop, kick, ban, pardon) and the
-    settings (settings_token; those the inventory sets shown, not changed). Every form names its
-    server and instance and a fixed action; the host does the work. -#}
+{#- A server's page (control.read_status, server): the status card (its scene, the state as the
+    page's heading, who is online as faces, its Minecraft version, modpack, sleep, owner and
+    managers) for everyone signed in, with the start while it neither runs nor is being changed
+    (start_token: for those who may start it, may_start; its words by the state, start_key;
+    other: the server that runs now, if another); "Play on it" for those who do not manage it.
+    For its managers and the maintainers (manages), below "For the maintainers": while requests
+    may be made (controls) the stop and the restart (server_token, each behind a confirmation),
+    the players (players_token: op, deop, kick; ban behind a confirmation; pardon) and the settings
+    (settings_token; those the inventory sets shown, not changed); then the recent requests with
+    the host's states. Every form names its server and instance and a fixed action; the host does
+    the work. -#}
 {% extends "base.html" %}
+{% from "icons.html" import icon, lamp %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
+{% set state = scene(server.state) %}
 {% block cards %}
-<section class="card"><h1>{{ t("server_title") }}</h1>
-<p><span class="badge {{ state_class(server.state) }}">{{ t("server_state_" + (server.state or "unknown")) }}</span></p>
-<p>{{ t("server_is_" + (server.state or "unknown")) }}</p>
-{% if server.state in ("online", "starting") %}
-<p>{{ t("server_players", online=server.players | length, most=server.max_players or "?") }}{% if server.players %}: {{ server.players | join(", ") }}{% endif %}</p>
-{% endif %}
-{% if server.version %}<p class="muted">{{ t("server_version", version=server.version) }}</p>{% endif %}
-{% if server.pack %}<p class="muted">{{ t("server_pack", pack=server.pack) }}</p>{% endif %}
-{% if server.sleep_minutes %}<p class="muted">{{ t("server_sleeps", minutes=server.sleep_minutes) }}</p>{% endif %}
-{% if server.updated %}<p class="muted">{{ t("server_updated_old" if server.stale else "server_updated", date=when(server.updated)) }}</p>{% endif %}
-<p class="muted">{{ t("server_owner", owner=owner) if owner else t("server_no_owner") }}
-{%- if here.server.managers %} · {{ t("server_managers", managers=here.server.managers | join(", ")) }}{% endif %}</p>
-{% if other %}<p class="muted">{{ t("server_other_running", title=other.title) }}</p>{% endif %}
+<section class="card status is-{{ state }}" aria-labelledby="h-status">
+<div class="scene" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
+<h1 id="h-status"><span class="eyebrow">{{ t("status_eyebrow") }}</span><span class="state-word">{{ t("state_word_" + state) }}</span></h1>
+<p>{{ t("server_is_" + state) }}</p>
 {% if start_token %}
-<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ start_token }}">{% include "ids.html" %}
-<button>{{ t("server_start") }}</button></form>
+<form class="start" method="post" action="/server/start"><input type="hidden" name="token" value="{{ start_token }}">{% include "ids.html" %}
+<button class="go big">{{ icon("play") }} {{ t(start_key(server.state)) }}</button></form>
 {% elif server.startable and not may_start and here.server.active %}
-<p class="muted">{{ t("server_start_whitelist") }}</p>
+{% set join %}<a href="{{ here.server.href('join') }}">{{ t("nav_join") }}</a>{% endset %}
+<p class="callout">{{ icon("lock") }}<span>{{ t("server_start_whitelist", join=join) }}</span></p>
 {% endif %}
-{% if controls and server.running %}
-<div class="actions">
-<details><summary>{{ t("server_restart") }}</summary><form method="post" action="/server/restart">
-<input type="hidden" name="token" value="{{ server_token }}">{% include "ids.html" %}
-<button class="danger">{{ t("server_restart_confirm") }}</button></form></details>
-<details><summary>{{ t("server_stop") }}</summary><form method="post" action="/server/stop">
-<input type="hidden" name="token" value="{{ server_token }}">{% include "ids.html" %}
-<button class="danger">{{ t("server_stop_confirm") }}</button></form></details>
-</div>
-<p class="muted">{{ t("server_stop_hint") }}</p>
-{% endif %}
-</section>
-{% if manages %}
-<section class="card"><h2>{{ t("requests_heading") }}</h2>
-{% if shown %}<ul class="items">
-{% for item in shown %}
-<li><span class="what">{{ t("action_" + item.action) }}
-<small>{{ t("request_meta", user=item.by or "?", date=when(item.created)) }}</small>
-<small>{{ t("ctl_" + item.message) if item.message else t("is_unknown") }}</small></span>
-<span class="badge {{ request_class(item.state) }}">{{ t("request_state_" + item.state) }}</span></li>
+{% if other %}<p class="hint">{{ t("server_other_running", title=other.title) }}</p>{% endif %}
+{% if server.state in ("online", "starting") %}
+<p><strong>{{ t("server_players", online=server.players | length, most=server.max_players or "?") }}</strong></p>
+<span class="xp {{ xp(server.players | length, server.max_players) }}" aria-hidden="true"><span></span></span>
+{% if server.players %}
+<ul class="faces" aria-label="{{ t('players_online') }}">
+{% for name in server.players %}
+{% set initials, colour = face(name) %}
+<li><span class="face {{ colour }} lg" aria-hidden="true">{{ initials }}</span>{{ name }}
+{%- if name in server.ops or name in server.inventory_ops %}<span class="tag">{{ t("operator") }}</span>{% endif %}</li>
 {% endfor %}
 </ul>
-{% else %}<p class="muted">{{ t("no_requests") }}</p>
 {% endif %}
+{% endif %}
+<dl class="facts">
+{% if server.version %}<dt>{{ t("fact_version") }}</dt><dd>{{ server.version }}</dd>{% endif %}
+{% if server.pack %}<dt>{{ t("fact_pack") }}</dt><dd><a href="{{ here.server.href('packs') }}">{{ server.pack }}</a></dd>{% endif %}
+{% if server.sleep_minutes %}<dt>{{ t("fact_sleeps") }}</dt><dd>{{ t("fact_sleeps_value", minutes=server.sleep_minutes) }}</dd>{% endif %}
+<dt>{{ t("fact_owner") }}</dt><dd>{{ owner if owner else t("fact_no_owner") }}</dd>
+{% if here.server.managers %}<dt>{{ t("fact_managers") }}</dt><dd>{{ here.server.managers | join(", ") }}</dd>{% endif %}
+</dl>
+{% if server.updated %}<p class="hint">{{ t("server_updated_old" if server.stale else "server_updated", date=when(server.updated)) }}</p>{% endif %}
+</section>
+{% if not manages %}
+<section class="card" aria-labelledby="h-play">
+<div class="card-head">{{ icon("map") }}<h2 id="h-play">{{ t("play_heading") }}</h2></div>
+{% if here.server.address %}<p class="address"><span>{{ t("address") }}</span><code class="addr">{{ here.server.address }}</code></p>
+<p class="hint">{{ t("play_hint") }}</p>{% endif %}
+{% set join %}<a href="{{ here.server.href('join') }}">{{ t("nav_join") }}</a>{% endset %}
+{% set pack %}<a href="{{ here.server.href('packs') }}">{{ t("play_pack_link") }}</a>{% endset %}
+<ol class="steps">
+<li><span><strong>{{ t("play_list") }}</strong>{{ t("play_list_text", join=join) }}</span></li>
+<li><span><strong>{{ t("play_pack") }}</strong>{{ t("play_pack_text", pack=pack) }}</span></li>
+</ol>
+</section>
+{% endif %}
+{% if manages %}
+<p class="zone">{{ t("zone") }}</p>
+{% if controls and server.running %}
+<section class="card" aria-labelledby="h-controls">
+<div class="card-head">{{ icon("gear") }}<h2 id="h-controls">{{ t("controls_heading") }}</h2></div>
+<p class="muted">{{ t("server_stop_hint") }}</p>
+<div class="actions">
+{% for action, name in (("restart", "restart"), ("stop", "stop")) %}
+<details class="confirm"><summary>{{ icon(name) }}<span class="when-closed">{{ t("server_" + action) }}…</span><span class="when-open">{{ t("keep_running") }}</span></summary>
+<div class="confirm-body"><p>{{ t("server_" + action + "_what") }}</p>
+<form method="post" action="/server/{{ action }}"><input type="hidden" name="token" value="{{ server_token }}">{% include "ids.html" %}
+<button class="danger">{{ icon(name) }} {{ t("server_" + action + "_confirm") }}</button></form></div></details>
+{% endfor %}
+</div>
 </section>
 {% endif %}
 {% if controls %}
-<section class="card"><h2>{{ t("players_heading") }}</h2>
+<section class="card" aria-labelledby="h-players">
+<div class="card-head">{{ icon("friends") }}<h2 id="h-players">{{ t("players_heading") }}</h2></div>
 <p class="muted">{{ t("players_hint") }}</p>
+<h3>{{ t("online_now") }}</h3>
 {% if server.players %}<ul class="items">
 {% for name in server.players %}
-<li><span class="what">{{ name }}</span><span class="actions">
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
-<input type="hidden" name="player" value="{{ name }}"><button name="action" value="kick" class="quiet">{{ t("player_kick") }}</button></form>
+{% set initials, colour = face(name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
+{%- if name in server.ops or name in server.inventory_ops %}<span class="badge role">{{ t("operator") }}</span>{% endif %}</span></span>
+<span class="actions">
 {%- if name not in server.ops and name not in server.inventory_ops %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
-<input type="hidden" name="player" value="{{ name }}"><button name="action" value="op" class="quiet">{{ t("player_op") }}</button></form>
+<input type="hidden" name="player" value="{{ name }}"><button name="action" value="op" class="quiet small">{{ t("player_op") }}</button></form>
 {%- endif %}
-<details><summary>{{ t("player_ban") }}</summary><form method="post" action="/server/players">
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
+<input type="hidden" name="player" value="{{ name }}"><button name="action" value="kick" class="quiet small">{{ t("player_kick") }}</button></form>
+<details class="confirm"><summary><span class="when-closed">{{ t("player_ban") }}…</span><span class="when-open">{{ t("player_ban_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("player_ban_what", name=name) }}</p><form method="post" action="/server/players">
 <input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}<input type="hidden" name="player" value="{{ name }}">
-<button name="action" value="ban" class="danger">{{ t("player_ban_confirm") }}</button></form></details>
+<button name="action" value="ban" class="danger">{{ t("player_ban_name", name=name) }}</button></form></div></details>
 </span></li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("nobody_online") }}</p>
 {% endif %}
-<h2>{{ t("ops_heading") }}</h2>
+<h3>{{ t("ops_heading") }}</h3>
 {% if server.ops or server.inventory_ops %}<ul class="items">
 {% for name in server.inventory_ops %}
-<li><span class="what">{{ name }}<small>{{ t("op_inventory") }}</small></span></li>
+{% set initials, colour = face(name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong><small>{{ icon("lock") }} {{ t("op_inventory") }}</small></span></span></li>
 {% endfor %}
 {% for name in server.ops %}
-<li><span class="what">{{ name }}</span><span class="actions">
+{% set initials, colour = face(name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong></span></span><span class="actions">
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
-<input type="hidden" name="player" value="{{ name }}"><button name="action" value="deop" class="quiet">{{ t("player_deop") }}</button></form>
+<input type="hidden" name="player" value="{{ name }}"><button name="action" value="deop" class="quiet small">{{ t("player_deop") }}</button></form>
 </span></li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("none") }}</p>
 {% endif %}
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
-<label>{{ t("name_label") }} <input type="text" name="player" required minlength="3" maxlength="16"
- pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-<div class="actions"><button name="action" value="op">{{ t("player_op") }}</button>
-<button name="action" value="ban" class="danger">{{ t("player_ban") }}</button></div></form>
-<h2>{{ t("bans_heading") }}</h2>
+<h3>{{ t("bans_heading") }}</h3>
 {% if server.bans %}<ul class="items">
 {% for name in server.bans %}
-<li><span class="what">{{ name }}</span><span class="actions">
+{% set initials, colour = face(name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong></span></span><span class="actions">
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
-<input type="hidden" name="player" value="{{ name }}"><button name="action" value="pardon" class="quiet">{{ t("player_pardon") }}</button></form>
+<input type="hidden" name="player" value="{{ name }}"><button name="action" value="pardon" class="quiet small">{{ t("player_pardon") }}</button></form>
 </span></li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("nobody_banned") }}</p>
 {% endif %}
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
+<label for="player-name">{{ t("name_label") }}<small>{{ t("player_name_hint") }}</small></label>
+<input type="text" id="player-name" name="player" required minlength="3" maxlength="16"
+ pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="form-actions"><button name="action" value="op" class="quiet">{{ t("player_op") }}</button>
+<details class="confirm"><summary><span class="when-closed">{{ t("player_ban") }}…</span><span class="when-open">{{ t("player_ban_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("player_ban_typed_what") }}</p>
+<button name="action" value="ban" class="danger">{{ t("player_ban_confirm") }}</button></div></details></div></form>
 </section>
-<section class="card"><h2>{{ t("settings_heading") }}</h2>
+<section class="card" aria-labelledby="h-settings">
+<div class="card-head">{{ icon("gear") }}<h2 id="h-settings">{{ t("settings_heading") }}</h2></div>
 <p class="muted">{{ t("settings_hint") }}</p>
-{% if server.restart_pending %}<p><span class="badge pending">{{ t("settings_pending") }}</span></p>{% endif %}
+{% if server.restart_pending %}<p><span class="badge pending">{{ icon("clock") }}<span>{{ t("settings_pending") }}</span></span></p>{% endif %}
 <form method="post" action="/server/settings"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
+<div class="settings">
 {% for key, values in settings.items() %}
 {% set chosen = server.settings.get(key, "") %}
-<label>{{ t("setting_" + key) }}
+{% set locked = key in server.locked %}
+<label for="set-{{ key }}">{{ t("setting_" + key) }}
 <input type="hidden" name="shown_{{ key }}" value="{{ chosen }}">
-<select name="{{ key }}"{% if key in server.locked %} disabled{% endif %}>
+<select id="set-{{ key }}" name="{{ key }}"{% if locked %} disabled aria-describedby="set-{{ key }}-why"{% endif %}>
 {% if not chosen %}<option value="" selected>{{ t("setting_unknown") }}</option>{% endif %}
 {% for value in values %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ t("value_" + value) if not value.isdigit() else value }}</option>{% endfor %}
 </select>
-<small>{{ t("setting_locked") if key in server.locked else t("setting_now") if key in live_settings else t("setting_next_start") }}</small></label>
+{% if locked %}<span class="when locked" id="set-{{ key }}-why">{{ icon("lock") }} {{ t("setting_locked") }}</span>
+{%- elif key in live_settings %}<span class="when now">{{ icon("check") }} {{ t("setting_now") }}</span>
+{%- else %}<span class="when later">{{ icon("clock") }} {{ t("setting_next_start") }}</span>{% endif %}</label>
 {% endfor %}
-<button>{{ t("settings_button") }}</button></form>
+</div>
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div></form>
+</section>
+{% endif %}
+<section class="card" aria-labelledby="h-recent">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-recent">{{ t("requests_heading") }}</h2></div>
+{% if shown %}<ul class="items">
+{% for item in shown %}
+<li><span class="what"><strong>{{ t("action_" + item.action) }}</strong>
+<small>{{ t("request_meta", user=item.by or "?", date=when(item.created)) }}</small>
+<small>{{ t("ctl_" + item.message) if item.message else t("is_unknown") }}</small></span>
+<span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("no_requests") }}</p>
+{% endif %}
 </section>
 {% endif %}
 {% endblock %}

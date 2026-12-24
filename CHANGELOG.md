@@ -8,6 +8,12 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- A new look, Minecraft's own interface: pixel borders, bevelled buttons, grass and dirt, 8×8 icons, a status scene per server state with the start's words by state ("Wake the server up", "Start the server", "Try to start it"), players as faces with an XP-style bar, the maintainers' area set apart, light and dark, phone first, no motion with reduced motion. The headings' font Pixelify Sans (SIL OFL 1.1) is served by the portal (`font-src 'self'`).
+- Every destructive action asks first: stop, restart, ban (also of a typed name), remove (on the join page, a direct button before), delete, restore, an import's cancel.
+- A public front page at `/` (owner decision): the servers' titles, addresses, states and player counts, how to join and Sign in, no names; cached and rate-limited, never reading the proxy's headers. The servers page moves to `/servers`; `/signin` (behind the sign-in) leads there. The README names the exact paths the proxy may route without its sign-in.
+
 ## 0.5.0 - 2026-12-24
 
 ### Added

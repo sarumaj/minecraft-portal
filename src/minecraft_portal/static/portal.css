@@ -1,111 +1,364 @@
-/* The pages' look: the pack page the family knows (File Browser with the start page's icon),
-   light and dark, fine on a phone. Served by the portal itself (CSP style-src 'self'). */
+/* The pages' look: Minecraft's own interface (square pixel borders, bevelled buttons, grass and
+   dirt, 8x8 icons; the approved mockup of 2026-12-24), light and dark by
+   prefers-color-scheme, phone first. Served by the portal itself (CSP style-src 'self'), with
+   the headings' font (Pixelify Sans, SIL OFL 1.1, static/fonts/OFL.txt; font-src 'self'): without
+   it everything falls back to the system font. */
+@font-face{font-family:'Pixelify Sans';src:url(/static/fonts/PixelifySans.woff2) format('woff2');font-weight:400 700;font-display:swap}
 :root{
   color-scheme:light dark;
-  --bg:#fafafa;
-  --surface:#fff;
-  --ink:#212121;
-  --muted:#5f6b73;
-  --line:rgba(0,0,0,.12);
-  --accent:#1976d2;
-  --accent-ink:#fff;
-  --shadow:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.12);
-  --pending-bg:#fff3e0;
-  --pending:#9a4a06;
-  --approved-bg:#e8f5e9;
-  --approved:#1b5e20;
-  --denied-bg:#ffebee;
-  --denied:#b71c1c;
-  --removed-bg:#eceff1;
-  --removed:#37474f;
-  --surface-2:rgba(0,0,0,.05);
-  --accent-soft:rgba(33,150,243,.12);
-  --focus:#1976d2;
+  /* shared tokens (agent-notes/app-chrome.md section 5), the portal's own values */
+  --bg:#eef2e6;
+  --surface:#ffffff;
+  --surface-2:#e3e9d8;
+  --line:#a9b39c;
+  --ink:#1c2117;
+  --muted:#4d5745;
+  --accent:#2d6e2a;
+  --accent-ink:#ffffff;
+  --accent-soft:#dcecd3;
+  --ok:#23661f;      --ok-soft:#dcf0d6;
+  --warn:#8a5300;    --warn-soft:#fbedc8;
+  --danger:#a3241b;  --danger-soft:#fbe1dd;
+  --focus:#1259b8;
+  --radius:0;
+  --shadow:0 -3px 0 var(--line),0 3px 0 var(--line),-3px 0 0 var(--line),3px 0 0 var(--line),0 9px 0 var(--drop);
+  --mono:ui-monospace,SFMono-Regular,'JetBrains Mono',Menlo,Consolas,monospace;
+  /* the portal's own tokens */
+  --pixel-font:'Pixelify Sans',system-ui,sans-serif;
+  --body-font:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;
+  --drop:rgba(28,33,23,.16);
+  --edge:#1b1d18;
+  --sleep:#3f4f8a;   --sleep-soft:#e3e6f6;
+  --stone:#c6c6c6;   --stone-hi:#f4f4f4;  --stone-lo:#7b7b7b;  --stone-ink:#1b1d18;
+  --go:#3a7d2e;      --go-hi:#6cbf4f;     --go-lo:#22521b;     --go-ink:#ffffff;
+  --tnt:#b3261e;     --tnt-hi:#e2554a;    --tnt-lo:#6e140f;    --tnt-ink:#ffffff;
+  --grass:#5d9c3b;   --grass-hi:#7cbd4f;  --dirt:#866043;      --dirt-lo:#5f4330;  --dirt-ink:#f3e9dc;
+  --lamp-frame:#3b2a1d; --lamp-off:#6b4a2e; --lamp-off-hi:#8d6a45; --lamp-on:#f4b23c; --lamp-on-hi:#fff1b8;
+  --sky-day-1:#8fc8f2; --sky-day-2:#d4ecfb;
+  --sky-night-1:#141c3d; --sky-night-2:#33457a;
+  --sky-red-1:#6d2a24; --sky-red-2:#c06a4a;
+  --sky-grey-1:#8a949c; --sky-grey-2:#c9d0d5;
+  --star:#fffbe0;
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#141d24;
-    --surface:#20292f;
-    --ink:rgba(255,255,255,.87);
-    --muted:rgba(255,255,255,.62);
-    --line:rgba(255,255,255,.14);
-    --accent:#64b5f6;
-    --accent-ink:#0d1b24;
-    --shadow:0 1px 3px rgba(0,0,0,.4);
-    --pending-bg:rgba(255,152,0,.18);
-    --pending:#ffcc80;
-    --approved-bg:rgba(76,175,80,.18);
-    --approved:#a5d6a7;
-    --denied-bg:rgba(244,67,54,.18);
-    --denied:#ef9a9a;
-    --removed-bg:rgba(144,164,174,.18);
-    --removed:#cfd8dc;
-    --surface-2:rgba(255,255,255,.06);
-    --accent-soft:rgba(100,181,246,.16);
-    --focus:#64b5f6;
+    --bg:#11151a;
+    --surface:#1b2128;
+    --surface-2:#262e37;
+    --line:#46525e;
+    --ink:#ecf0e8;
+    --muted:#aeb8ab;
+    --accent:#86d36f;
+    --accent-ink:#0f1d0b;
+    --accent-soft:#1f3520;
+    --ok:#8ad97c;      --ok-soft:#1d3320;
+    --warn:#f3c560;    --warn-soft:#3a2f12;
+    --danger:#ff8f84;  --danger-soft:#3d1d1b;
+    --focus:#6ec8ff;
+    --drop:rgba(0,0,0,.45);
+    --edge:#000000;
+    --sleep:#aab8ff;   --sleep-soft:#232a48;
+    --stone:#3a3f45;   --stone-hi:#5d636a;  --stone-lo:#1e2226;  --stone-ink:#f0f0f0;
+    --go:#3a7d2e;      --go-hi:#5aa845;     --go-lo:#1b4215;
+    --tnt:#a8281f;     --tnt-hi:#d0493f;    --tnt-lo:#5a100c;
+    --sky-day-1:#3f77a8; --sky-day-2:#7fb0d6;
+    --sky-night-1:#070b1c; --sky-night-2:#1b2a4a;
+    --sky-grey-1:#3c444b; --sky-grey-2:#5c666e;
   }
 }
+
+/* ---------- base ---------- */
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,-apple-system,'Segoe UI',sans-serif}
-.skip{position:absolute;left:1rem;top:-3rem;z-index:2;padding:.45rem .9rem;border-radius:4px;background:var(--accent);color:var(--accent-ink);text-decoration:none}
-.skip:focus{top:.5rem}
-.topbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:.5rem 1rem;min-height:4rem;padding:.5rem 1rem;background:var(--surface);box-shadow:0 0 5px rgba(0,0,0,.1);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.brand{display:inline-flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none;font-size:1.15rem;font-weight:500}
-.brand img{width:2rem;height:2rem;border-radius:6px}
-.nav{display:flex;flex-wrap:wrap;gap:.25rem}
-.nav a{color:var(--muted);text-decoration:none;padding:.45rem .75rem;border-radius:999px;font-weight:500}
-.nav a:hover{color:var(--ink);background:var(--surface-2)}
-.nav a[aria-current]{color:var(--accent);background:var(--accent-soft)}
-.user{margin-left:auto;display:flex;align-items:center;gap:.75rem;min-width:0;color:var(--muted);font-size:.9rem}
-.chip{display:inline-flex;align-items:center;gap:.5rem;min-width:0}
-.chip .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:14rem}
-.avatar{flex:none;width:1.9rem;height:1.9rem;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-weight:700}
-.sign-out{color:var(--accent);text-decoration:none;padding:.3rem .65rem;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
-.sign-out:hover{background:var(--surface-2)}
-.footer{max-width:48rem;margin:0 auto;padding:1rem 1rem 2rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;color:var(--muted);font-size:.85rem;border-top:1px solid var(--line)}
-@media (max-width:40rem){.nav{order:3;width:100%}.user{margin-left:auto}.chip .name{max-width:9rem}}
-main{max-width:48rem;margin:0 auto;padding:1rem}
-.card{background:var(--surface);border-radius:5px;box-shadow:var(--shadow);margin:0 0 1rem;padding:1rem 1.25rem}
-.card h1,.card h2{margin:0 0 .5rem;font-size:1.1rem;font-weight:500}
-.card p{margin:.25rem 0 .75rem}
-.msg{border-left:4px solid var(--accent)}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 var(--body-font)}
+h1,h2,h3,.brand span,.state-word{font-family:var(--pixel-font);font-weight:600;letter-spacing:.01em;line-height:1.2}
+h1{font-size:1.75rem;margin:0 0 .5rem}
+h2{font-size:1.3rem;margin:0 0 .5rem}
+h3{font-size:1.1rem;margin:0 0 .35rem}
+a{color:var(--accent);text-underline-offset:.18em}
+code,.addr{font-family:var(--mono);font-size:.95em}
 .muted,small{color:var(--muted)}
-a{color:var(--accent)}
-label{display:block;margin:.6rem 0}
-.choice{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem}
-.choice label{display:inline-flex;align-items:center;gap:.4rem;margin:.2rem 0}
-input[type=text],input[type=file]{display:block;width:100%;margin-top:.25rem;padding:.55rem .65rem;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px}
-input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-button,.button{display:inline-block;font:inherit;font-weight:500;border:0;border-radius:4px;padding:.45rem 1rem;background:var(--accent);color:var(--accent-ink);cursor:pointer;text-decoration:none}
-button.quiet,.button.quiet{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
-button.danger{background:var(--denied);color:var(--surface)}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.px{width:1em;height:1em;flex:none;fill:currentColor;vertical-align:-.12em}
+
+/* ---------- chrome (app-chrome.md section 1) ---------- */
+.skip{position:absolute;left:1rem;top:-4rem;z-index:5;padding:.6rem 1rem;background:var(--accent);color:var(--accent-ink);font-weight:700;text-decoration:none;border:3px solid var(--edge)}
+.skip:focus{top:.5rem}
+.topbar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;min-height:4rem;padding:.5rem 1rem;background:var(--surface);border-bottom:3px solid var(--edge)}
+.topbar::after{content:"";position:absolute;left:0;right:0;top:100%;height:9px;pointer-events:none;
+  background:linear-gradient(var(--grass) 0 4px,transparent 4px),
+    repeating-linear-gradient(90deg,var(--grass) 0 8px,transparent 8px 12px,var(--grass) 12px 16px,transparent 16px 24px);
+  background-size:100% 100%,24px 9px}
+.brand{display:inline-flex;align-items:center;gap:.6rem;min-height:2.75rem;color:var(--ink);text-decoration:none;font-size:1.2rem}
+.brand img,.brand svg{width:2rem;height:2rem}
+.nav{display:flex;flex-wrap:wrap;gap:.25rem}
+.nav a{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;padding:.35rem .6rem;color:var(--muted);font-weight:600;text-decoration:none;border:3px solid transparent}
+.nav a:hover{color:var(--ink);background:var(--surface-2)}
+.nav a[aria-current="page"]{color:var(--ink);background:var(--surface-2);border-color:var(--edge);box-shadow:inset 0 -4px 0 var(--accent)}
+.user{margin-left:auto;display:flex;align-items:center;gap:.6rem;min-width:0;color:var(--muted);font-size:.95rem}
+.chip{display:inline-flex;align-items:center;gap:.5rem;min-width:0}
+.chip .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:14rem;color:var(--ink)}
+.avatar{flex:none;width:2.25rem;height:2.25rem;display:grid;place-items:center;font-weight:800;background:var(--accent-soft);color:var(--accent);border:3px solid var(--edge)}
+.sign-out{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .8rem;color:var(--accent);font-weight:600;text-decoration:none;border:3px solid var(--line);white-space:nowrap}
+.sign-out:hover{background:var(--surface-2)}
+main{max-width:52rem;margin:0 auto;padding:1.75rem 1rem 1.5rem}
+.footer{position:relative;margin-top:2.5rem;padding:1.4rem 1rem 1.6rem;background:var(--dirt-lo);color:var(--dirt-ink);font-size:.9rem;
+  background-image:linear-gradient(90deg,rgba(0,0,0,.14) 50%,transparent 50%),linear-gradient(rgba(255,255,255,.06) 50%,transparent 50%);
+  background-size:22px 14px,34px 26px}
+.footer::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px;
+  background:linear-gradient(transparent 0 2px,var(--grass) 2px),repeating-linear-gradient(90deg,var(--grass-hi) 0 6px,var(--grass) 6px 14px);
+  background-size:100% 100%,14px 2px;background-repeat:no-repeat,repeat-x}
+.footer-in{max-width:52rem;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem}
+@media (max-width:40rem){.nav{order:3;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.nav a{justify-content:center;gap:.3rem;min-width:0;padding:.3rem .15rem;font-size:.9rem}.chip .name{max-width:8rem}}
+
+/* ---------- the server strip (base.html's .where, on a server's pages) ---------- */
+.where{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;margin:0 0 1.5rem;padding:.75rem 1rem;background:var(--surface-2);border:3px solid var(--line)}
+.where .block{width:2rem;height:2rem;flex:none}
+.where strong{font-family:var(--pixel-font);font-size:1.15rem}
+.where .switch{margin-left:auto;display:flex;align-items:flex-end;gap:.5rem}
+.where .switch label{display:flex;align-items:center;gap:.5rem;margin:0;font-size:.9rem;color:var(--muted)}
+.where .switch select{min-height:2.75rem;margin:0;width:auto}
+
+/* ---------- cards ---------- */
+.card{background:var(--surface);box-shadow:var(--shadow);margin:0 3px 2rem;padding:1.15rem 1.25rem}
+.card > :last-child{margin-bottom:0}
+.card p{margin:.3rem 0 .8rem}
+.card-head{display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem}
+.card-head h2,.card-head h1{margin:0}
+.card-head .px{font-size:1.3rem;color:var(--accent)}
+.msg{display:flex;gap:.75rem;align-items:flex-start;background:var(--accent-soft);box-shadow:0 -3px 0 var(--accent),0 3px 0 var(--accent),-3px 0 0 var(--accent),3px 0 0 var(--accent)}
+.msg .px{font-size:1.4rem;color:var(--accent);margin-top:.15rem}
+.msg p{margin:0}
+.callout{display:flex;gap:.7rem;align-items:flex-start;padding:.75rem .9rem;margin:.6rem 0 .9rem;background:var(--surface-2);border-left:6px solid var(--accent)}
+.callout .px{font-size:1.2rem;margin-top:.2rem;color:var(--accent)}
+.callout.danger{background:var(--danger-soft);border-left-color:var(--danger)}
+.callout.danger .px{color:var(--danger)}
+.callout p{margin:0}
+.callout p + p{margin-top:.35rem}
+
+/* ---------- buttons: Minecraft's bevelled blocks ---------- */
+button,.button{--b:var(--stone);--b-hi:var(--stone-hi);--b-lo:var(--stone-lo);--b-ink:var(--stone-ink);
+  display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:2.875rem;padding:.4rem 1.1rem;
+  font:700 1rem/1.2 var(--body-font);color:var(--b-ink);background:var(--b);text-decoration:none;cursor:pointer;
+  border:3px solid var(--edge);border-radius:0;
+  box-shadow:inset 3px 3px 0 var(--b-hi),inset -3px -4px 0 var(--b-lo)}
+button:hover,.button:hover{filter:brightness(1.08)}
+button:active,.button:active{box-shadow:inset 3px 4px 0 var(--b-lo),inset -3px -3px 0 var(--b-hi);transform:translateY(1px)}
+button .px,.button .px{font-size:1.05em}
+.go{--b:var(--go);--b-hi:var(--go-hi);--b-lo:var(--go-lo);--b-ink:var(--go-ink)}
+.danger{--b:var(--tnt);--b-hi:var(--tnt-hi);--b-lo:var(--tnt-lo);--b-ink:var(--tnt-ink)}
+.quiet{--b:var(--surface);--b-hi:var(--surface);--b-lo:var(--surface-2);--b-ink:var(--accent);border-color:var(--line)}
+.big{width:100%;min-height:3.75rem;font-size:1.25rem;padding:.6rem 1.25rem}
+.big .px{font-size:1.25em}
+@media (min-width:40rem){.big{width:auto;min-width:18rem}}
+.small{min-height:2.75rem;padding:.25rem .8rem;font-size:.95rem}
+button:disabled{opacity:.55;cursor:not-allowed;filter:grayscale(.6)}
+
+/* ---------- confirm-before (details/summary), for every destructive action ---------- */
+details.confirm{display:inline-block}
+details.confirm > summary{list-style:none;display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.25rem .85rem;cursor:pointer;
+  font-weight:700;color:var(--danger);background:var(--surface);border:3px dashed var(--danger)}
+details.confirm > summary::-webkit-details-marker{display:none}
+details.confirm > summary .when-open{display:none}
+details.confirm[open] > summary{color:var(--muted);border-style:solid;border-color:var(--line)}
+details.confirm[open] > summary .when-open{display:inline}
+details.confirm[open] > summary .when-closed{display:none}
+details.confirm[open]{display:block;flex-basis:100%}
+.confirm-body{margin:.6rem 0 .25rem;padding:.8rem .9rem;background:var(--danger-soft);border:3px solid var(--danger)}
+.confirm-body p{margin:0 0 .65rem}
+.confirm-body form{margin:0}
+
+/* ---------- badges (always a word, an icon only beside it) ---------- */
+.badge{display:inline-flex;align-items:center;gap:.35rem;padding:.1rem .55rem;font-size:.85rem;font-weight:700;line-height:1.5;border:2px solid currentColor;white-space:nowrap}
+.badge .px{font-size:.85em}
+.badge.ok,.badge.approved{color:var(--ok);background:var(--ok-soft)}
+.badge.warn,.badge.pending{color:var(--warn);background:var(--warn-soft)}
+.badge.bad,.badge.denied{color:var(--danger);background:var(--danger-soft)}
+.badge.sleep{color:var(--sleep);background:var(--sleep-soft)}
+.badge.off,.badge.removed{color:var(--muted);background:var(--surface-2)}
+.badge.role{color:var(--accent);background:var(--accent-soft)}
+
+/* ---------- forms ---------- */
+label{display:block;margin:.8rem 0;font-weight:600}
+label small,.hint{display:block;font-weight:400;font-size:.9rem;color:var(--muted)}
+input[type=text],input[type=file],select{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
+  font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:3px solid var(--line);border-radius:0;
+  box-shadow:inset 3px 3px 0 var(--drop)}
+input[type=text]:focus-visible,select:focus-visible{border-color:var(--focus);outline-offset:2px}
+input[type=file]{padding:.35rem}
+input[type=file]::file-selector-button{margin-right:.75rem;min-height:2.4rem;padding:0 .9rem;font:700 .95rem var(--body-font);color:var(--stone-ink);background:var(--stone);
+  border:3px solid var(--edge);box-shadow:inset 3px 3px 0 var(--stone-hi),inset -3px -3px 0 var(--stone-lo);cursor:pointer}
+select:disabled{opacity:.7;cursor:not-allowed}
+.form-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}
+fieldset{border:0;padding:0;margin:.6rem 0}
+legend{font-weight:600;padding:0;margin-bottom:.4rem}
+
+/* "For me / For a friend": big tiles, the note only for a friend (no JS) */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.tile{position:relative;margin:0}
+.tile input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.tile span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;min-height:5.5rem;padding:.6rem;text-align:center;
+  font-weight:700;background:var(--surface);border:3px solid var(--line);box-shadow:inset -3px -4px 0 var(--surface-2)}
+.tile .px{font-size:1.8rem;color:var(--muted)}
+.tile input:checked + span{border-color:var(--edge);background:var(--accent-soft);box-shadow:inset 0 -6px 0 var(--accent)}
+.tile input:checked + span .px{color:var(--accent)}
+.tile input:focus-visible + span{outline:3px solid var(--focus);outline-offset:3px}
+/* Shown by default (a browser without :has shows it always); hidden while "For me" is chosen. */
+form:has(#kind-self:checked) .friend-note{display:none}
+
+/* ---------- lists ---------- */
 ul.items{list-style:none;margin:0;padding:0}
-ul.items li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.75rem 0;border-top:1px solid var(--line)}
-ul.items li:first-child{border-top:0}
-.what{flex:1 1 15rem;min-width:0;overflow-wrap:anywhere}
+ul.items > li{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.9rem 0;border-top:3px dotted var(--line)}
+ul.items > li:first-child{border-top:0;padding-top:.3rem}
+.what{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
+.what > strong{display:block}
 .what small{display:block}
-.badge{display:inline-block;padding:.05rem .6rem;border-radius:1rem;font-size:.8rem;font-weight:500}
-.pending{background:var(--pending-bg);color:var(--pending)}
-.approved{background:var(--approved-bg);color:var(--approved)}
-.denied{background:var(--denied-bg);color:var(--denied)}
-.removed{background:var(--removed-bg);color:var(--removed)}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .actions form{margin:0}
-details summary{cursor:pointer;color:var(--denied);list-style:none;padding:.45rem .25rem}
-details summary::-webkit-details-marker{display:none}
-details[open] summary{color:var(--muted)}
-.pack{font-size:1.05rem;font-weight:500}
-fieldset{border:1px solid var(--line);border-radius:4px;margin:.6rem 0;padding:.25rem .9rem .5rem}
-legend{padding:0 .3rem;color:var(--muted)}
-fieldset label{display:flex;align-items:center;gap:.4rem;margin:.3rem 0}
-select{display:block;margin-top:.25rem;padding:.45rem .6rem;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px}
-select:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-label small{display:block}
-.card form + h2,.card ul + h2,.card p + h2{margin-top:1.25rem}
-.friend-note{display:none}
-form:has(#kind-friend:checked) .friend-note{display:block}
-.switch{display:flex;align-items:center;gap:.5rem;margin:0}
-.switch label{display:flex;align-items:center;gap:.4rem;margin:0;color:var(--muted)}
-.switch select{margin:0}
-.where{margin:0 0 1rem;color:var(--muted);overflow-wrap:anywhere}
-.where strong{color:var(--ink);font-weight:500}
+.lead{display:flex;align-items:center;gap:.75rem}
+
+/* ---------- faces: a blocky head from the name's initials ---------- */
+.face{--hair:#3b2416;--skin:#e0ac7e;flex:none;display:inline-grid;place-items:end center;width:2.75rem;height:2.75rem;padding-bottom:.2rem;
+  font:700 .7rem/1 var(--pixel-font);color:#1d140c;background:linear-gradient(#1d140c,#1d140c) 24% 44%/18% 12% no-repeat,linear-gradient(#1d140c,#1d140c) 76% 44%/18% 12% no-repeat,linear-gradient(var(--hair) 0 30%,var(--skin) 30%);border:3px solid var(--edge);
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
+.face.f1{--hair:#e8c15a;--skin:#f3d2b3}
+.face.f2{--hair:#b5501f;--skin:#f1c7a5}
+.face.f3{--hair:#1f1f1f;--skin:#c99064}
+.face.f4{--hair:#3f8f3a;--skin:#6cbc5a}
+.face.f5{--hair:#6b3fa0;--skin:#edc39e}
+.face.f6{--hair:#2a5ea8;--skin:#dcae86}
+.face.f7{--hair:#7a7a7a;--skin:#e6b48c}
+.face.lg{width:3.5rem;height:3.5rem;font-size:.85rem;padding-bottom:.25rem}
+.faces{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.75rem;margin:.5rem 0 0;padding:0}
+.faces li{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.6rem .3rem;text-align:center;font-weight:600;font-size:.95rem;
+  background:var(--surface-2);overflow-wrap:anywhere}
+.faces .tag{font-size:.75rem;font-weight:700;color:var(--accent)}
+
+/* ---------- XP bar for "n of m players" (width as a class: no style="") ---------- */
+.xp{display:block;height:12px;margin:.35rem 0 .2rem;background:#2a2a2a;border:2px solid var(--edge);
+  background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(0,0,0,.55) calc(10% - 2px) 10%)}
+.xp > span{display:block;height:100%;background:linear-gradient(#b8f25a 0 40%,#7ec13a 40%);width:0}
+.xp.x1>span{width:10%}.xp.x2>span{width:20%}.xp.x3>span{width:30%}.xp.x4>span{width:40%}.xp.x5>span{width:50%}
+.xp.x6>span{width:60%}.xp.x7>span{width:70%}.xp.x8>span{width:80%}.xp.x9>span{width:90%}.xp.x10>span{width:100%}
+
+/* ---------- the status scene: sky by state, a redstone lamp on the grass ---------- */
+.scene{position:relative;height:9.5rem;margin:-1.15rem -1.25rem 1rem;overflow:hidden;background:linear-gradient(var(--sky-1),var(--sky-2));
+  --sky-1:var(--sky-grey-1);--sky-2:var(--sky-grey-2);border-bottom:3px solid var(--edge)}
+.scene::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.1rem;
+  background:linear-gradient(var(--grass-hi) 0 4px,var(--grass) 4px 9px,var(--dirt) 9px);
+  background-image:linear-gradient(var(--grass-hi) 0 4px,var(--grass) 4px 9px,transparent 9px),
+    linear-gradient(90deg,rgba(0,0,0,.16) 50%,transparent 50%),linear-gradient(rgba(0,0,0,.1) 50%,transparent 50%);
+  background-size:100% 100%,18px 12px,30px 18px;background-color:var(--dirt)}
+.scene .lamp{position:absolute;left:50%;bottom:2.1rem;width:4.5rem;height:4.5rem;transform:translateX(-50%);z-index:1}
+.scene.sm{height:6rem;margin:-1.15rem -1.25rem .9rem}
+.scene.sm::after{height:1.4rem}
+.scene.sm .lamp{width:2.75rem;height:2.75rem;bottom:1.4rem}
+.block .g1{fill:var(--grass-hi)}.block .g2{fill:var(--grass)}.block .d1{fill:var(--dirt)}.block .d2{fill:var(--dirt-lo)}
+.lamp .lf{fill:var(--lamp-frame)}
+.lamp .lc{fill:var(--lamp-off)}
+.lamp .lh{fill:var(--lamp-off-hi)}
+.is-online .scene,.is-starting .scene,.is-busy .scene{--sky-1:var(--sky-day-1);--sky-2:var(--sky-day-2)}
+.is-sleeping .scene,.is-stopped .scene{--sky-1:var(--sky-night-1);--sky-2:var(--sky-night-2)}
+.is-failed .scene{--sky-1:var(--sky-red-1);--sky-2:var(--sky-red-2)}
+.is-online .lamp .lc,.is-starting .lamp .lc{fill:var(--lamp-on)}
+.is-online .lamp .lh,.is-starting .lamp .lh{fill:var(--lamp-on-hi)}
+.is-online .lamp{filter:drop-shadow(0 0 10px rgba(255,196,64,.85));animation:glow 2.4s steps(4) infinite alternate}
+.is-starting .lamp{animation:flicker 1.2s steps(2) infinite}
+.is-failed .lamp .lc{fill:#7a2a20}
+/* the night: stars and a square moon, as background layers of the scene */
+.is-sleeping .scene::before,.is-stopped .scene::before{content:"";position:absolute;inset:0;
+  background:
+    linear-gradient(var(--star),var(--star)) 12% 18%/4px 4px no-repeat,
+    linear-gradient(var(--star),var(--star)) 28% 42%/3px 3px no-repeat,
+    linear-gradient(var(--star),var(--star)) 70% 22%/4px 4px no-repeat,
+    linear-gradient(var(--star),var(--star)) 88% 48%/3px 3px no-repeat,
+    linear-gradient(var(--star),var(--star)) 46% 12%/3px 3px no-repeat,
+    linear-gradient(#e9e6cf,#e9e6cf) 82% 14%/22px 22px no-repeat}
+/* the day: a square sun and a blocky cloud */
+.is-online .scene::before{content:"";position:absolute;inset:0;
+  background:
+    linear-gradient(#fff6a8,#fff6a8) 84% 16%/26px 26px no-repeat,
+    linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,.9)) 14% 22%/64px 12px no-repeat,
+    linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,.9)) 18% 14%/34px 10px no-repeat}
+.zzz{position:absolute;left:calc(50% + 2.6rem);bottom:6.2rem;z-index:1;font:700 1.1rem var(--pixel-font);color:#dfe6ff}
+.zzz span{display:inline-block;animation:zzz 2.4s steps(6) infinite}
+.zzz span:nth-child(2){font-size:1.3rem;animation-delay:.4s}
+.zzz span:nth-child(3){font-size:1.6rem;animation-delay:.8s}
+@keyframes glow{from{filter:drop-shadow(0 0 6px rgba(255,196,64,.6))}to{filter:drop-shadow(0 0 16px rgba(255,196,64,.95))}}
+@keyframes flicker{50%{opacity:.55}}
+@keyframes zzz{0%{transform:translateY(0);opacity:0}30%{opacity:1}100%{transform:translateY(-1.1rem);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.zzz span{opacity:1}}
+
+/* the status heading */
+.status h1{margin:0 0 .25rem}
+.eyebrow{display:block;font:600 .85rem var(--body-font);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.state-word{font-size:2.1rem}
+.is-online .state-word{color:var(--ok)}
+.is-starting .state-word,.is-busy .state-word{color:var(--warn)}
+.is-sleeping .state-word{color:var(--sleep)}
+.is-failed .state-word{color:var(--danger)}
+.is-stopped .state-word,.is-unknown .state-word{color:var(--muted)}
+.start{margin:1rem 0 .4rem}
+.start + .hint{margin-bottom:.5rem}
+
+/* facts: version, modpack, owner */
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem;margin:.75rem 0 0}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+
+/* the address: one tap selects all of it (user-select:all), no copy button needed */
+.address{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:.5rem 0}
+.addr{display:inline-block;padding:.45rem .7rem;font-size:1.05rem;font-weight:700;color:var(--ink);background:var(--bg);border:3px solid var(--edge);user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
+
+/* how to join: numbered steps as pixel slots */
+.steps{list-style:none;counter-reset:step;margin:.5rem 0 0;padding:0;display:grid;gap:.75rem}
+.steps li{counter-increment:step;display:grid;grid-template-columns:2.6rem 1fr;gap:.8rem;align-items:start}
+.steps li::before{content:counter(step);display:grid;place-items:center;width:2.6rem;height:2.6rem;font:700 1.2rem var(--pixel-font);
+  color:var(--stone-ink);background:var(--stone);border:3px solid var(--edge);box-shadow:inset 3px 3px 0 var(--stone-hi),inset -3px -3px 0 var(--stone-lo)}
+.steps strong{display:block}
+
+/* server cards (the list, the front page) */
+.grid{display:grid;gap:2rem 1.25rem;margin:0 0 2.25rem}
+@media (min-width:40rem){.grid{grid-template-columns:1fr 1fr}}
+.grid .card{margin-bottom:0;display:flex;flex-direction:column}
+.server-card h2,.server-card h3{margin:0 0 .25rem}
+.server-card h2 a{color:var(--ink);text-decoration:none}
+.server-card h2 a:hover{text-decoration:underline}
+.server-card .badges{display:flex;flex-wrap:wrap;gap:.4rem;margin:.2rem 0 .5rem}
+.server-card .open{margin-top:auto;padding-top:.75rem}
+.server-card .open .button{width:100%}
+
+/* the front page's hero */
+.hero{text-align:center}
+.hero .scene{height:11rem}
+.hero .blocks{position:absolute;left:50%;bottom:2.1rem;transform:translateX(-50%);display:flex;align-items:flex-end;z-index:1}
+.hero .blocks svg{width:3.5rem;height:3.5rem;margin:0 -1px}
+.hero .blocks .lamp{position:static;transform:none;width:3.5rem;height:3.5rem}
+.hero .blocks .stack{display:flex;flex-direction:column}
+.hero p{max-width:34rem;margin-left:auto;margin-right:auto}
+.hero .button{margin:.5rem 0 .25rem}
+
+/* the current modpack: an enchanted shimmer around it */
+.current{position:relative;box-shadow:0 -3px 0 #8a5cf6,0 3px 0 #8a5cf6,-3px 0 0 #8a5cf6,3px 0 0 #8a5cf6,0 9px 0 var(--drop)}
+.current .pack-name{display:flex;align-items:center;gap:.75rem;font:600 1.25rem var(--pixel-font);overflow-wrap:anywhere}
+.current .pack-name .px{font-size:2rem;color:#8a5cf6;flex:none}
+.current .pack-name{animation:shimmer 3s steps(6) infinite alternate}
+@keyframes shimmer{from{text-shadow:0 0 0 transparent}to{text-shadow:0 0 10px rgba(138,92,246,.55)}}
+li.is-current{background:var(--accent-soft);margin:0 -.6rem;padding-left:.6rem;padding-right:.6rem}
+
+/* settings */
+.settings{display:grid;gap:0 1.25rem}
+@media (min-width:40rem){.settings{grid-template-columns:1fr 1fr}}
+.when{display:inline-flex;align-items:center;gap:.3rem;margin-top:.3rem;font-size:.85rem;font-weight:600}
+.when.now{color:var(--ok)}
+.when.later{color:var(--warn)}
+.when.locked{color:var(--muted)}
+
+/* the maintainers' area: set apart, calm */
+.zone{margin:2.5rem 0 1.25rem;display:flex;align-items:center;gap:.75rem;color:var(--muted);font:600 1rem var(--pixel-font)}
+.zone::before,.zone::after{content:"";flex:1;height:0;border-top:3px dashed var(--line)}
+
+/* the import's parts: a checkbox before its words */
+.check{display:flex;align-items:flex-start;gap:.6rem;margin:.5rem 0;font-weight:400}
+.check input{width:1.25rem;height:1.25rem;margin:.2rem 0 0;flex:none;accent-color:var(--accent)}

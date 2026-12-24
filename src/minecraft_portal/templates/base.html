@@ -1,11 +1,14 @@
 {#- Every page (agent-notes' app chrome): the skip link; the top bar with the brand (the icon and
-    the site's name), the pages (on a server's pages, here: app.Here, that server's pages: the
-    import page for a maintainer, the backups page for its managers and the maintainers; the
-    current one marked), the server switcher (a GET form, with more than one server) and who is
-    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first
-    letter) with the sign-out link (sign_out_url, when set); the server's title, address and the
-    person's role; the read-only notice (read_only); a form's answer (message, a key of
-    ui.MESSAGES) above the page's own cards; the footer with the version and who is signed in. -#}
+    the site's name, to the servers, or to the public front page without a person), the pages
+    (on a server's pages, here: app.Here, that server's pages: the import page for a maintainer,
+    the backups page for its managers and the maintainers; the current one marked), and who is
+    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first letter)
+    with the sign-out link (sign_out_url, when set), or Sign in on the public front page (public);
+    the server strip (its title, address, the person's role and the server switcher, a GET form,
+    with more than one server); the registry and read-only notices (read_only); a form's answer
+    (message, a key of ui.MESSAGES) above the page's own cards; the footer with the version and
+    who is signed in. -#}
+{% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -19,24 +22,23 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
-<a class="brand" href="/"><img src="/icon" alt="" width="32" height="32"><span>{{ site }}</span></a>
+<a class="brand" href="{{ '/servers' if person_name else '/' }}"><img src="/icon" alt="" width="32" height="32"><span>{{ site }}</span></a>
+{% if person_name %}
 <nav class="nav" aria-label="{{ site }}">
-{%- set links = [("nav_servers", "/")] -%}
+{%- set links = [("nav_servers", "/servers", "grid")] -%}
 {%- if here -%}
-{%- set links = links + [("nav_server", here.server.href()), ("nav_pack", here.server.href("packs")), ("nav_join", here.server.href("join"))] -%}
-{%- if here.role.maintainer %}{% set links = links + [("nav_import", here.server.href("import"))] %}{% endif -%}
-{%- if here.role.manages %}{% set links = links + [("nav_backups", here.server.href("backups"))] %}{% endif -%}
+{%- set links = links + [("nav_server", here.server.href(), "play"), ("nav_pack", here.server.href("packs"), "book"), ("nav_join", here.server.href("join"), "door")] -%}
+{%- if here.role.maintainer %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}
+{%- if here.role.manages %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest")] %}{% endif -%}
 {%- endif -%}
-{%- for key, href in links -%}
-<a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ t(key) }}</a>
+{%- for key, href, name in links -%}
+<a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ t(key) }}</span></a>
 {%- endfor -%}
 </nav>
-{% if here and here.all.servers | length > 1 %}
-<form class="switch" method="get" action="/s"><label>{{ t("switch_label") }} <select name="id">
-{% for item in here.all.servers %}<option value="{{ item.id }}"{% if item.id == here.server.id %} selected{% endif %}>{{ item.title }}</option>{% endfor %}
-</select></label><button class="quiet">{{ t("switch_button") }}</button></form>
 {% endif %}
-{% if person_name or sign_out_url %}
+{% if public %}
+<div class="user"><a class="button go small" href="/signin">{{ icon("key") }} {{ t("sign_in") }}</a></div>
+{% elif person_name or sign_out_url %}
 <div class="user">
 {%- if person_name %}<span class="chip" title="{{ person_user }}"><span class="avatar" aria-hidden="true">{{ initial }}</span><span class="name">{{ person_name }}</span></span>{% endif -%}
 {%- if sign_out_url %}<a class="sign-out" href="{{ sign_out_url }}">{{ t("sign_out") }}</a>{% endif -%}
@@ -44,17 +46,24 @@
 {% endif %}
 </header>
 <main id="main">
-{% if here %}<p class="where"><strong>{{ here.server.title }}</strong>{% if here.server.address %} · <code>{{ here.server.address }}</code>{% endif %}
-{% if here.role.name %} · {{ t("role_" + here.role.name) }}{% endif %}</p>
-{% if here.server.state != "active" %}<section class="card msg"><p>{{ t("server_registry_" + here.server.state) }}</p></section>{% endif %}
+{% if here %}
+<div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>
+{%- if here.server.address %}<code class="addr">{{ here.server.address }}</code>{% endif %}
+{%- if here.role.name %}<span class="badge role">{{ icon("person") }}<span>{{ t("role_" + here.role.name) }}</span></span>{% endif %}
+{%- if here.all.servers | length > 1 %}
+<form class="switch" method="get" action="/s"><label for="switch-id">{{ t("switch_label") }}<select id="switch-id" name="id">
+{% for item in here.all.servers %}<option value="{{ item.id }}"{% if item.id == here.server.id %} selected{% endif %}>{{ item.title }}</option>{% endfor %}
+</select></label><button class="small">{{ t("switch_button") }}</button></form>
+{%- endif %}</div>
+{% if here.server.state != "active" %}<p class="callout">{{ icon("clock" if here.server.state == "creating" else "cross") }}<span>{{ t("server_registry_" + here.server.state) }}</span></p>{% endif %}
 {% endif %}
-{% if read_only %}<section class="card msg"><p>{{ t("read_only_notice") }}</p></section>{% endif %}
-{% if message %}<section class="card msg"><p role="status">{{ t("m_" + message) }}</p></section>{% endif %}
+{% if read_only %}<p class="callout">{{ icon("lock") }}<span>{{ t("read_only_notice") }}</span></p>{% endif %}
+{% if message %}<section class="card msg" role="status">{{ icon("check" if message in done else "cross") }}<p>{{ t("m_" + message) }}</p></section>{% endif %}
 {% block cards %}{% endblock %}
 </main>
-<footer class="footer">
+<footer class="footer"><div class="footer-in">
 <span>minecraft-portal {{ version }}</span>
 {% if person_name %}<span>{{ t("signed_in_as", name=person_name) }}</span>{% endif %}
-</footer>
+</div></footer>
 </body>
 </html>

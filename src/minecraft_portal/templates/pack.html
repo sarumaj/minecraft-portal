@@ -1,29 +1,40 @@
-{#- The pack page (ui.pack_page): the server's modpack, every uploaded one, and for a
-    maintainer (token: the packs form's token, "" for anyone else) the upload and deletions. -#}
+{#- The pack page (ui.pack_page): the server's modpack with its download and how to import it,
+    every uploaded one (the server's marked), and for a maintainer (token: the packs form's
+    token, "" for anyone else) the upload and deletions (each behind a confirmation). -#}
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
 {% block cards %}
-<section class="card"><h1>{{ t("pack_title") }}</h1><p>{{ t("pack_intro") }}</p></section>
-<section class="card"><h2>{{ t("current_heading") }}</h2>
+<h1>{{ t("pack_title") }}</h1>
+<p class="muted">{{ t("pack_intro") }}</p>
+<section class="card{% if page.top is not none %} current{% endif %}" aria-labelledby="h-current">
+<h2 id="h-current">{{ t("current_heading") }}</h2>
 {% if page.top is none %}<p class="muted">{{ t(page.top_key) }}</p>
-{% else %}<p class="pack">{{ page.top.name }}</p>
+{% else %}<p class="pack-name">{{ icon("book") }}<span>{{ page.top.name }}</span></p>
 {% if page.top.href %}<p class="muted">{{ page.top.meta }}</p>
-<p><a class="button" href="{{ page.top.href }}" download>{{ t("download") }}</a></p>{% endif %}
+<p><a class="button go big" href="{{ page.top.href }}" download>{{ icon("download") }} {{ t("download") }}</a></p>{% endif %}
+<ol class="steps">
+{% for key in ("pack_step_open", "pack_step_import", "pack_step_play") %}
+<li><span><strong>{{ t(key) }}</strong>{{ t(key + "_text") }}</span></li>
+{% endfor %}
+</ol>
 {% endif %}
 </section>
-<section class="card"><h2>{{ t("all_packs") }}</h2>
+<section class="card" aria-labelledby="h-all">
+<div class="card-head">{{ icon("book") }}<h2 id="h-all">{{ t("all_packs") }}</h2></div>
 {% if page.rows %}
-{% if page.hint %}<p class="muted">{{ t(page.hint) }}</p>{% endif %}
+{% if page.hint %}<p class="callout{% if page.hint == 'failed_hint' %} danger{% endif %}">{{ icon("cross" if page.hint == "failed_hint" else "clock") }}<span>{{ t(page.hint) }}</span></p>{% endif %}
 <ul class="items">
 {% for row in page.rows %}
-<li><span class="what">{{ row.name }}<small>{{ row.meta }}</small></span>
-{%- if row.badge %}<span class="badge {{ row.badge }}">{{ t(row.badge_text) }}</span>{% endif -%}
-<span class="actions"><a class="button quiet" href="{{ row.href }}" download>{{ t("download") }}</a>
+<li{% if row.badge_text == "badge_current" %} class="is-current"{% endif %}><span class="what"><strong>{{ row.name }}</strong><small>{{ row.meta }}</small></span>
+{%- if row.badge %}<span class="badge {{ row.badge }}">{{ icon(badge_icon(row.badge)) }}<span>{{ t(row.badge_text) }}</span></span>{% endif -%}
+<span class="actions"><a class="button quiet small" href="{{ row.href }}" download>{{ icon("download") }} {{ t("download") }}</a>
 {%- if token and row.deletable %}
-<details><summary>{{ t("delete") }}</summary><form method="post" action="/packs/delete">
+<details class="confirm"><summary><span class="when-closed">{{ t("delete") }}…</span><span class="when-open">{{ t("delete_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("delete_what", name=row.name) }}</p><form method="post" action="/packs/delete">
 <input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="name" value="{{ row.name }}">
-<button class="danger">{{ t("delete_confirm") }}</button></form></details>
+<button class="danger">{{ t("delete_confirm") }}</button></form></div></details>
 {%- endif %}</span></li>
 {% endfor %}
 </ul>
@@ -31,12 +42,14 @@
 {% endif %}
 </section>
 {% if token %}
-<section class="card"><h2>{{ t("upload_heading") }}</h2>
+<section class="card" aria-labelledby="h-upload">
+<div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("upload_heading") }}</h2></div>
 <p class="muted">{{ t("upload_hint", size=max_upload) }}</p>
 <form method="post" action="/packs/upload?{{ upload_query }}" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{ token }}">
-<label>{{ t("file_label") }} <input type="file" name="file" accept=".mrpack" required></label>
-<button>{{ t("upload_button") }}</button></form>
+<label for="pack-file">{{ t("file_label") }}</label>
+<input type="file" id="pack-file" name="file" accept=".mrpack" required>
+<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("upload_button") }}</button></div></form>
 </section>
 {% endif %}
 {% endblock %}

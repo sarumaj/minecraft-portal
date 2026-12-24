@@ -160,8 +160,10 @@ def test_every_refusal_has_a_message() -> None:
 
 def test_the_header_links_the_servers_pages_and_marks_the_current_one(site: Portal) -> None:
     page = text(handle(site.view, "GET", "/s/main/join", family()))
-    assert '<a href="/">Servers</a>' in page and '<a href="/s/main/packs">Modpack</a>' in page
-    assert '<a href="/s/main/join" aria-current="page">Join</a>' in page
+    assert '<a href="/servers"><svg class="px i-grid"' in page and "<span>Servers</span>" in page
+    assert '<a href="/s/main/packs"><svg class="px i-book"' in page and "<span>Modpack</span>" in page
+    assert '<a href="/s/main/join" aria-current="page"><svg class="px i-door"' in page
+    assert page.count('aria-current="page"') == 1
     assert '<link rel="icon" href="/icon">' in page
 
 

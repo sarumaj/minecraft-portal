@@ -75,24 +75,25 @@ def approve_self(site: Portal, server: str, user: str, name: str) -> None:
 def test_the_servers_page_lists_every_server_with_its_address_owner_and_role(site: Portal) -> None:
     online = {"state": "online", "players": ["Alex_1"], "max_players": 8, "updated": STAMP}
     control_status(site, main={"server": online})
-    shown = page(site, "/", family("maciej"))
-    assert "1 of 8 players online" in shown
+    shown = page(site, "/servers", family("maciej"))
+    assert "1 of 8 players online" in shown and '<span class="xp x1" aria-hidden="true">' in shown
     assert shown.index("Minecraft") < shown.index("Creative")
     assert '<a href="/s/main/">Minecraft</a>' in shown and '<a href="/s/creative/">Creative</a>' in shown
-    assert "<code>creative.minecraft.example.org</code>" in shown and "Owner: dawid" in shown
+    assert '<code class="addr">creative.minecraft.example.org</code>' in shown and "Owner: dawid" in shown
     assert "you manage it" in shown and "you play" in shown and ">online<" in shown
-    assert "you own it" in page(site, "/", maintainer())
-    assert site.get("/", stranger()).status == 403
+    assert '<section class="card server-card is-online"' in shown
+    assert "you own it" in page(site, "/servers", maintainer())
+    assert site.get("/servers", stranger()).status == 403
 
 
 def test_the_header_switches_between_the_servers_and_names_the_one_shown(site: Portal) -> None:
     shown = page(site, "/s/creative/packs", family())
     assert '<form class="switch" method="get" action="/s">' in shown
     assert '<option value="creative" selected>Creative</option>' in shown
-    assert "<strong>Creative</strong> · <code>creative.minecraft.example.org</code>" in shown
+    assert '<strong>Creative</strong><code class="addr">creative.minecraft.example.org</code>' in shown
     assert "<title>Modpack · Creative</title>" in shown
     assert site.get("/s?id=creative", family()).headers["location"] == "/s/creative/"
-    assert site.get("/s?id=../etc", family()).headers["location"] == "/"
+    assert site.get("/s?id=../etc", family()).headers["location"] == "/servers"
     servers_status(site.root, creative=None)
     assert 'class="switch"' not in page(site, "/s/main/packs", family())
     assert site.get("/s/creative/packs", family()).status == 404
@@ -103,7 +104,7 @@ def test_each_server_links_its_own_pages_and_shows_its_owner_and_managers(site: 
     for href in ("/s/creative/", "/s/creative/packs", "/s/creative/join", "/s/creative/backups"):
         assert f'href="{href}"' in shown
     assert 'href="/s/creative/import"' not in shown
-    assert "Owner: dawid · Managers: maciej" in shown
+    assert "<dt>Owner</dt><dd>dawid</dd>" in shown and "<dt>Managers</dt><dd>maciej</dd>" in shown
     assert 'href="/s/main/backups"' not in page(site, "/s/main/", family("maciej"))
 
 
@@ -188,7 +189,8 @@ def test_each_servers_status_is_its_own_and_another_instances_is_not_shown(site:
         main={"server": {"state": "online", "players": ["Alex_1"], "max_players": 9, "updated": STAMP}},
         creative={"instance": "f" * 32, "server": {"state": "online", "players": [], "updated": STAMP}},
     )
-    assert "1 of 9 players online: Alex_1" in page(site, "/s/main/", family())
+    shown = page(site, "/s/main/", family())
+    assert "1 of 9 players online" in shown and "</span>Alex_1</li>" in shown
     # The entry of an older creative (deleted, made again): not known.
     assert "not known" in page(site, "/s/creative/", family())
 
@@ -282,12 +284,12 @@ def test_a_grant_stops_when_its_holder_leaves_the_family_or_the_host_flags_it(si
 def test_without_people_json_the_proxys_groups_decide(site: Portal) -> None:
     (site.root / "people" / "people.json").unlink()
     assert site.post("/server/stop", family("maciej"), server="creative").status == 303
-    assert "Owner: dawid" in page(site, "/s/main/", family())
+    assert "<dt>Owner</dt><dd>dawid</dd>" in page(site, "/s/main/", family())
 
 
 def test_an_owner_no_longer_a_maintainer_is_no_owner(site: Portal) -> None:
     people(site.root, PEOPLE | {"dawid": {"groups": ["family"]}})
-    assert "No owner: any maintainer" in page(site, "/s/main/", family())
+    assert "<dt>Owner</dt><dd>none: any maintainer</dd>" in page(site, "/s/main/", family())
     assert "you are a maintainer" in page(site, "/s/main/", maintainer())
 
 
@@ -299,7 +301,7 @@ def test_only_a_servers_whitelisted_players_its_managers_and_the_maintainers_sta
     # anna's Minecraft name is the inventory's (main's alone): main yes, creative not yet.
     assert 'action="/server/start"' in page(site, "/s/main/", family())
     shown = page(site, "/s/creative/", family())
-    assert 'action="/server/start"' not in shown and "sign up on its Join page first" in shown
+    assert 'action="/server/start"' not in shown and 'ask on its <a href="/s/creative/join">Join</a> page' in shown
     response = site.post("/server/start", family(), server="creative")
     assert response.headers["location"] == "/s/creative/?m=start_whitelist"
     assert not control_requests(site)
@@ -360,7 +362,7 @@ def test_an_upload_for_an_older_instance_is_refused_before_its_body(site: Portal
     assert response.headers["location"] == "/s/creative/packs?m=stale_instance"
     assert not list(site.folder("packs", "creative").iterdir())
     response = site.import_upload(maintainer(), "w.zip", world_zip(), server="nowhere")
-    assert response.headers["location"] == "/?m=server_unknown"
+    assert response.headers["location"] == "/servers?m=server_unknown"
 
 
 @pytest.mark.parametrize("state", ["creating", "deleting", "failed"])
@@ -375,7 +377,8 @@ def test_a_server_not_active_shows_why_and_takes_no_request(site: Portal, state:
     assert response.headers["location"] == "/s/creative/?m=server_unavailable"
     assert not control_requests(site)
     badge = {"creating": "being made", "deleting": "being deleted", "failed": "failed"}[state]
-    assert f'<span class="badge pending">{badge}</span>' in page(site, "/", family())
+    assert '<span class="badge pending"><svg class="px i-clock"' in page(site, "/servers", family())
+    assert f"<span>{badge}</span></span>" in page(site, "/servers", family())
 
 
 # The addresses of before.
@@ -421,7 +424,7 @@ def assert_read_only(site: Portal) -> None:
         assert reply.headers["location"].endswith("?m=read_only"), reply.headers.get("location")
     assert not control_requests(site) and not site.states("creative")
     assert not list(site.folder("packs", "creative").iterdir())
-    for target in ("/", "/s/creative/", "/s/creative/packs", "/s/creative/join", "/s/creative/backups"):
+    for target in ("/servers", "/s/creative/", "/s/creative/packs", "/s/creative/join", "/s/creative/backups"):
         shown = page(site, target, maintainer())
         assert "read-only for now" in shown and 'method="post"' not in shown, target
     assert "read-only for now" in page(site, "/s/creative/import", maintainer())
@@ -451,7 +454,7 @@ def test_without_a_servers_status_the_servers_setting_shows_mains_pages_read_onl
     assert "read-only for now" in shown and 'method="post"' not in shown
     assert site.get("/s/creative/packs", maintainer()).status == 404
     assert site.post("/join", family(), server="main", name="Bob_1").headers["location"] == "/s/main/join?m=read_only"
-    assert "Minecraft" in page(site, "/", family())
+    assert "Minecraft" in page(site, "/servers", family())
 
 
 @pytest.mark.parametrize("version", [2, 0, "1", None, True])

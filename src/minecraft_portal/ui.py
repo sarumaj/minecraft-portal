@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import re
 import urllib.parse
+import zlib
 from collections.abc import Iterable
 
 from markupsafe import Markup, escape
@@ -19,6 +21,10 @@ from .signup import DECISIONS, Json
 
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
 MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
+# The messages that say a form did what it asked (a check beside them; the others a cross).
+DONE = frozenset({"requested", "decided", "uploaded", "deleted", "import_uploaded", "import_cancelled"}) | frozenset(
+    key for key in MESSAGES if key.endswith("_asked")
+)
 # Denials and removals shown to the maintainers for this many days.
 RECENT_DAYS = 30
 STATES = frozenset({"pending", "approved", "denied", "removed"})
@@ -73,6 +79,18 @@ class ServerCard:
     state: str
     role: str
     owner: str
+    players: int = 0
+    max_players: int = 0
+
+
+@dataclasses.dataclass(frozen=True)
+class PublicCard:
+    """A server as the public front page shows it: its title, address, state and how many play,
+    nothing about people."""
+
+    title: str
+    address: str
+    state: str
     players: int = 0
     max_players: int = 0
 
@@ -209,10 +227,68 @@ def import_state_class(state: str) -> str:
     return IMPORT_BADGES.get(state, "removed")
 
 
-# The server's state as a badge class.
-SERVER_BADGES = {"online": "approved", "starting": "pending", "busy": "pending", "failed": "denied"}
+# The server's state as a badge class and the icon beside its word.
+SERVER_BADGES = {
+    "online": "approved",
+    "starting": "pending",
+    "busy": "pending",
+    "failed": "denied",
+    "sleeping": "sleep",
+}
+SERVER_ICONS = {
+    "online": "check",
+    "starting": "clock",
+    "busy": "clock",
+    "failed": "cross",
+    "sleeping": "bed",
+    "stopped": "stop",
+}
+# The game server's states (control.STATES), each with its scene (portal.css: .is-<state>).
+SCENES = frozenset({"online", "starting", "sleeping", "stopped", "failed", "busy"})
+# The start button's text by the state it starts from.
+START_KEYS = {"sleeping": "server_start_sleeping", "failed": "server_start_failed"}
+# A face's colour sets (portal.css: .face.f0 to .f7).
+FACES = 8
 
 
 def server_state_class(state: str) -> str:
-    """The server state's badge class (sleeping, stopped and an unknown one's as removed)."""
+    """The server state's badge class (stopped and an unknown one's as removed)."""
     return SERVER_BADGES.get(state, "removed")
+
+
+# A badge's icon by its class (the request, import and pack states).
+BADGE_ICONS = {"approved": "check", "ok": "check", "pending": "clock", "warn": "clock", "sleep": "bed"}
+
+
+def badge_icon(badge: str) -> str:
+    """The icon beside a badge's word, by its class (denied, removed and the others a cross)."""
+    return BADGE_ICONS.get(badge, "cross")
+
+
+def server_state_icon(state: str) -> str:
+    """The icon beside the server state's word (icons.html)."""
+    return SERVER_ICONS.get(state, "clock")
+
+
+def scene_state(state: str) -> str:
+    """The status scene's state (the card's is-<state> class): a game server state, else unknown."""
+    return state if state in SCENES else "unknown"
+
+
+def start_key(state: str) -> str:
+    """The start button's text key: waking a sleeping server, trying a failed one, else a start."""
+    return START_KEYS.get(state, "server_start")
+
+
+def face(name: str) -> tuple[str, str]:
+    """A player's blocky face: the initials (the first character, and the first after an _ or the
+    next capital letter, if any: Sunny_Builder SB, KaiCraft KC, Alex A) and the colour class,
+    the same for the name in every process (crc32, not hash(), which each process salts)."""
+    found = re.search(r"_([^_])|(?<=.)([A-Z])", name)
+    second = (found.group(1) or found.group(2)) if found else ""
+    return (name[:1] + second).upper(), f"f{zlib.crc32(name.encode()) % FACES}"
+
+
+def xp_class(online: int, most: int) -> str:
+    """The player bar's fill in tenths (portal.css: .xp.x0 to .x10)."""
+    return f"x{min(10, max(0, online) * 10 // most)}" if most > 0 else "x0"

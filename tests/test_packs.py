@@ -467,4 +467,4 @@ def test_a_server_pack_no_longer_listed_is_shown_by_its_name_alone(site: Portal)
     put(site, "b.mrpack")
     current(site, "Gone.mrpack")
     page = text(site.get("/s/main/packs", family()))
-    assert '<p class="pack">Gone.mrpack</p>' in page and "/packs/Gone.mrpack" not in page
+    assert "<span>Gone.mrpack</span></p>" in page and "/packs/Gone.mrpack" not in page

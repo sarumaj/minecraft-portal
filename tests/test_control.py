@@ -73,21 +73,23 @@ def sleeping(site: Portal) -> None:
 def test_everyone_signed_in_sees_the_state_who_is_online_the_version_and_the_pack(site: Portal) -> None:
     status(site)
     shown = page(site, family())
-    assert "online" in shown and "2 of 20 players online: Alex_1, Bob_2" in shown
-    assert "Minecraft 1.21.11" in shown and "Modpack: ourpack-1.3.mrpack" in shown
-    assert "after 15 minutes without players" in shown and "As of 2026-12-14 10:00 UTC." in shown
+    assert '<span class="state-word">Online</span>' in shown and "2 of 20 players online" in shown
+    assert 'lg" aria-hidden="true">A1</span>Alex_1' in shown and ">B2</span>Bob_2" in shown
+    assert "<dt>Minecraft</dt><dd>1.21.11</dd>" in shown
+    assert '<dt>Modpack</dt><dd><a href="/s/main/packs">ourpack-1.3.mrpack</a></dd>' in shown
+    assert "<dd>15 minutes without players</dd>" in shown and "As of 2026-12-14 10:00 UTC." in shown
     # Running: nothing to start; the family has no stop, restart, players or settings.
     assert 'action="/server/start"' not in shown
     for action in ("/server/stop", "/server/restart", "/server/players", "/server/settings"):
         assert action not in shown
-    assert '<a href="/s/main/" aria-current="page">Server</a>' in shown
+    assert '<a href="/s/main/" aria-current="page">' in shown and shown.count('aria-current="page"') == 1
     assert 'href="/s/main/backups"' not in shown
 
 
 def test_a_sleeping_server_offers_the_family_its_start(site: Portal) -> None:
     sleeping(site)
     shown = page(site, family())
-    assert "sleeping" in shown and "Wake it up below" in shown
+    assert '<span class="state-word">Sleeping</span>' in shown and "Wake the server up</button>" in shown
     assert 'action="/server/start"' in shown
     assert make_token(SECRET, "start", "anna", NOW) in shown
     assert "players online" not in shown
@@ -117,12 +119,13 @@ def test_the_maintainers_see_the_controls_the_players_and_the_settings(site: Por
     assert 'name="player" value="Alex_1"><button name="action" value="op"' in shown
     assert 'name="player" value="Bob_2"><button name="action" value="op"' not in shown
     assert 'name="player" value="Bob_2"><button name="action" value="deop"' in shown
-    assert "Steve<small>set by the administrator</small>" in shown
+    assert "<strong>Steve</strong><small>" in shown and "set by the administrator</small>" in shown
     assert 'name="player" value="Griefer"><button name="action" value="pardon"' in shown
     # The settings as they apply, the inventory's not to be changed.
     assert '<option value="hard" selected>hard</option>' in shown
     assert '<option value="12" selected>12</option>' in shown
-    assert '<select name="max_players" disabled>' in shown and "Set by the administrator." in shown
+    assert '<select id="set-max_players" name="max_players" disabled aria-describedby="set-max_players-why">' in shown
+    assert "Set by the administrator." in shown
     assert "Changed settings apply at the next restart" in shown
     # The recent actions, the newest first, with the host's messages.
     assert shown.index("by maciej") < shown.index("by dawid")
@@ -172,7 +175,7 @@ def test_what_the_status_holds_is_checked_and_escaped(site: Portal) -> None:
     )  # fmt: skip
     shown = page(site, maintainer())
     assert "<script>" not in shown and "&lt;script&gt;" not in shown and "<b>" not in shown
-    assert "1 of ? players online: Alex_1" in shown and "Modpack:" not in shown
+    assert "1 of ? players online" in shown and "</span>Alex_1</li>" in shown and "<dt>Modpack</dt>" not in shown
     assert "Griefer" not in shown and "explode" not in shown
     assert "No details." in shown and "by ?" in shown
 
@@ -382,16 +385,16 @@ def test_the_maintainers_see_the_backups_newest_first_with_why_and_their_size(si
         "2026-12-12T090000Z-before-import", "2026-12-10T080000Z-before-ourpack 1.2",
     ]  # fmt: skip
     assert [shown.index(name) for name in order] == sorted(shown.index(name) for name in order)
-    assert "before a modpack switch, 3.0 MB" in shown and "before an import, 2.0 MB" in shown
+    assert "before a modpack switch · 3.0 MB" in shown and "before an import · 2.0 MB" in shown
     assert "backed up by hand" in shown and "before a restore" in shown
     assert "the world a restore by an administrator replaced" in shown and "2026-12-14 12:00 UTC" in shown
     # A backup without a time in its name gets its file's, and is called other.
-    assert "minecraft-world.tar.gz" in shown and "other, 4.0 kB" in shown
+    assert "minecraft-world.tar.gz" in shown and "other · 4.0 kB" in shown
     assert 'href="/s/main/backups/2026-12-10T080000Z-before-ourpack%201.2.tar.gz"' in shown
     assert 'action="/backups/restore"' in shown and 'action="/backups/create"' in shown
     for hidden in (".2026-12-15", "notes.txt", "2026-12-16", "2026-12-17"):
         assert hidden not in shown
-    assert '<a href="/s/main/backups" aria-current="page">Backups</a>' in shown
+    assert '<a href="/s/main/backups" aria-current="page">' in shown and "<span>Backups</span>" in shown
 
 
 def test_without_backups_the_page_says_so(site: Portal) -> None:
@@ -540,7 +543,7 @@ def test_every_host_message_action_and_state_has_a_text() -> None:
     }  # fmt: skip
     assert keys <= ui.MESSAGES
     assert [ui.server_state_class(state) for state in (*control.STATES, "")] == [
-        "approved", "pending", "removed", "removed", "denied", "pending", "removed"
+        "approved", "pending", "sleep", "removed", "denied", "pending", "removed"
     ]  # fmt: skip
 
 
@@ -606,13 +609,13 @@ def test_a_status_with_no_such_day_or_odd_locks_is_read_as_far_as_it_is_right(si
     status(site, {"updated": "2026-02-31T12:00:00Z"}, settings={"locked": [{}, ["x"], "pvp"]})
     shown = page(site, maintainer())
     assert "has not been updated since" in shown
-    assert '<select name="pvp" disabled>' in shown
+    assert '<select id="set-pvp" name="pvp" disabled' in shown
 
 
 def test_a_request_names_its_server_and_only_a_known_one(site: Portal) -> None:
     sleeping(site)
     response = site.post("/server/start", family(), server="other")
-    assert response.headers["location"] == "/?m=server_unknown"
+    assert response.headers["location"] == "/servers?m=server_unknown"
     assert site.get("/s/other", family()).status == 404
     assert 'name="server" value="main"' in page(site, family())
     assert not requests(site)

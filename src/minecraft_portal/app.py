@@ -4,7 +4,11 @@ Every mode checks the person's groups and their role on the server itself on eve
 proxy's headers, the host's servers-status, people.json), refuses a POST from another site and
 one without its form's token, and answers only its own routes:
 
-    view    GET  /                       the servers                       (family or maintainers)
+    view    GET  /                       the public front page: the servers' titles, addresses,
+                                         states and player counts, nothing about people (no
+                                         person: the proxy's headers are not read)
+            GET  /servers                the servers                       (family or maintainers)
+            GET  /signin                 303 to /servers (behind the proxy's sign-in)
             GET  /s?id=<id>              303 to /s/<id>/ (the header's server switcher)
             GET  /s/<id>/                a server's page: its state, who is online, the controls
             GET  /s/<id>/packs           its modpacks                      (family or maintainers)
@@ -16,6 +20,7 @@ one without its form's token, and answers only its own routes:
             POST /join                   a request, then 303 to /s/<id>/join  (family)
             GET  /icon, /favicon.ico     the icon
             GET  /static/portal.css      the pages' style
+            GET  /static/fonts/PixelifySans.woff2   the headings' font
             GET  /server, /join, /join/admin, /import, /backups[/<name>], /packs/<name>,
                  /files[/...], /download[/...]   301 to main's page (the addresses of before)
     decide  POST /join/decide            a decision                        (maintainers, managers)
@@ -40,6 +45,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import ipaddress
 import json
 import pathlib
 import re
@@ -59,6 +65,7 @@ from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDeco
 from . import __version__, branding, control, imports, packs, servers, signup, ui
 from .config import Config
 from .security import (
+    Limit,
     Unreadable,
     describe,
     display_name,
@@ -86,7 +93,8 @@ ACCOUNT = re.compile(r"^[0-9a-f]{32}$")
 # A boundary as RFC 2046 allows it (1 to 70 characters of its set, a space not last).
 BOUNDARY = re.compile(r"^[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]$")
 CSP = (
-    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self';"
+    " frame-ancestors 'none'; base-uri 'none'"
 )
 SECURITY_HEADERS = {
     "Content-Security-Policy": CSP,
@@ -99,6 +107,14 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 STYLE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+# The font never changes under its name (a new one would get another).
+FONT_PATH = "/static/fonts/PixelifySans.woff2"
+FONT_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
+# The public front page: made at most once every FRONT_SECONDS for everyone (the same page for
+# all, so the browsers and the proxy may keep it that long too), at most FRONT_PER_MINUTE a
+# minute for each client (the proxy's X-Real-Ip).
+FRONT_SECONDS = 15
+FRONT_PER_MINUTE = 60
 # The writers' paths, each with its page of a server (Server.href).
 WRITER_PATHS = {
     "/join/decide": "join",
@@ -130,9 +146,10 @@ REQUEST_SECONDS = 10
 DOWNLOAD_SECONDS = 3600
 SOCKET_SECONDS = 30
 CHUNK = 1 << 16
-# What answers with no person: the health check, the style and the icon (the refusal's page shows
-# them).
-OPEN_PATHS = frozenset({"/healthz", "/static/portal.css", "/icon", "/favicon.ico"})
+# What answers with no person, and never reads the proxy's headers: the public front page, the
+# health check, the style, its font and the icon (the refusal's page shows them). The proxy may
+# route these alone without its sign-in (README, Deployment).
+OPEN_PATHS = frozenset({"/", "/healthz", "/static/portal.css", FONT_PATH, "/icon", "/favicon.ico"})
 
 
 class BodyError(Exception):
@@ -238,9 +255,14 @@ class Who:
 
 def who() -> Who:
     """The request's person (security.remote_user, with the configured USER_DOMAIN), read once a
-    request; a Remote-User that cannot be used is described on stderr, never shown."""
+    request; a Remote-User that cannot be used is described on stderr, never shown. Nobody on
+    the open paths: what they answer never depends on the proxy's headers (or a visitor's, where
+    the proxy lets them through without its sign-in)."""
     found = g.get("who")
     if isinstance(found, Who):
+        return found
+    if request.path in OPEN_PATHS:
+        g.who = found = Who("", "")
         return found
     values = request.headers.getlist("Remote-User")
     user = remote_user(values, cast(Portal, current_app.extensions["portal"]).config.user_domain)
@@ -293,6 +315,10 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         self.config = config
         self.clock = clock
         self.uploading = threading.Lock()
+        # The front page as made last (until when it holds, its body), and its limit.
+        self.front: tuple[float, bytes] = (0.0, b"")
+        self.front_lock = threading.Lock()
+        self.front_limit = Limit(FRONT_PER_MINUTE, 60.0)
 
     # Who may do what, on which server.
 
@@ -356,6 +382,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         """A page with the header (the server's pages when it is one of a server's, here; who is
         signed in, the sign-out link) and the footer (the version, who is signed in)."""
         context.setdefault("read_only", here is not None and not here.writable)
+        context.setdefault("public", False)
         name = who().name
         html = render_template(
             template,
@@ -400,6 +427,41 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             return self.page_error(403, only, here)
         return here
 
+    def front_page(self) -> Response:
+        """The public front page, the same for everyone (who(): nobody on it), made at most once
+        every FRONT_SECONDS; 429 beyond FRONT_PER_MINUTE a minute for a client."""
+        now = self.clock()
+        if not self.front_limit.allow(client(), now):
+            return plain(429, f"{WORDS('too_many')}\n", **{"Retry-After": "60"})
+        with self.front_lock:
+            until, body = self.front
+            if now >= until or now < until - FRONT_SECONDS:
+                body = self.page(
+                    "front.html", public=True, cards=self.public_cards(), state_class=ui.server_state_class
+                ).get_data()
+                self.front = (now + FRONT_SECONDS, body)
+        headers = {"Cache-Control": f"public, max-age={FRONT_SECONDS}"}
+        return Response(body, 200, headers, content_type="text/html; charset=utf-8")
+
+    def public_cards(self) -> list[ui.PublicCard]:
+        """The active servers as anybody may see them: title, address, state, how many play (a
+        count: never a name, an owner or a manager)."""
+        cards: list[ui.PublicCard] = []
+        for server in self.servers().servers:
+            if not server.active:
+                continue
+            status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+            players = len(status.players) if status.running else 0
+            cards.append(ui.PublicCard(server.title, server.address, status.state, players, status.max_players))
+        return cards
+
+    def signin(self) -> Response:
+        """Sign in: behind the proxy's sign-in, so a member arrives here signed in; 303 to the
+        servers (refused like every page for anyone else)."""
+        if not self.member(person()):
+            return self.page_error(403, "forbidden")
+        return see_other("/servers")
+
     def servers_page(self) -> Response:
         """The servers: each with its title, address, state, owner and the person's role."""
         headers = person()
@@ -432,7 +494,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
     def switch(self) -> Response:
         """The header's server switcher (a GET form): 303 to the server's page."""
         server_id = request.args.get("id", "")
-        return see_other(f"/s/{server_id}/" if servers.ID.fullmatch(server_id) else "/")
+        return see_other(f"/s/{server_id}/" if servers.ID.fullmatch(server_id) else "/servers")
 
     def pack_page(self, server_id: str) -> Response:
         """A server's pack page for this person."""
@@ -656,7 +718,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         server_unavailable)."""
         here = self.here(fields.get("server", ""))
         if here is None:
-            return see_other("/?m=server_unknown")
+            return see_other("/servers?m=server_unknown")
         if not allowed(here.role):
             return self.page_error(403, "forbidden", here)
         # here.user is a name of security.USER (who(): any other Remote-User is refused before),
@@ -1074,6 +1136,15 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
+def client() -> str:
+    """Who asks, for the front page's limit: the proxy's X-Real-Ip (Traefik's: the address it was
+    reached from, a visitor's own copy replaced) when it is an IP address, else the peer's."""
+    try:
+        return str(ipaddress.ip_address(request.headers.get("X-Real-Ip", "").strip()))
+    except ValueError:
+        return request.remote_addr or ""
+
+
 def back(here: Here, page: str, key: str) -> Response:
     """A form's answer: 303 to the server's page with the message key (both checked: a listed
     server's id, a fixed key)."""
@@ -1140,7 +1211,20 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
     app.url_map.merge_slashes = False
     app.extensions["portal"] = portal
     app.jinja_env.trim_blocks = app.jinja_env.lstrip_blocks = True
-    style = (pathlib.Path(__file__).parent / "static" / "portal.css").read_bytes()
+    # The helpers every template may call (ui's; the texts come as t).
+    helpers: dict[str, Any] = {
+        "scene": ui.scene_state,
+        "state_icon": ui.server_state_icon,
+        "badge_icon": ui.badge_icon,
+        "start_key": ui.start_key,
+        "face": ui.face,
+        "xp": ui.xp_class,
+        "done": ui.DONE,
+    }
+    cast(dict[str, Any], app.jinja_env.globals).update(helpers)
+    static = pathlib.Path(__file__).parent / "static"
+    style = (static / "portal.css").read_bytes()
+    font = (static / "fonts" / "PixelifySans.woff2").read_bytes()
     inner = app.wsgi_app
 
     def trimmed(environ: dict[str, Any], start_response: Any) -> Any:
@@ -1157,7 +1241,9 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
     for path in WRITER_PATHS:
         route(path, path, functools.partial(portal.writer, path), ("GET", "POST"))
     if view:
-        route("/", "servers_page", portal.servers_page)
+        route("/", "front_page", portal.front_page)
+        route("/servers", "servers_page", portal.servers_page)
+        route("/signin", "signin", portal.signin)
         route("/s", "switch", portal.switch)
         route("/s/<server_id>", "server_page", portal.server_page)
         route("/s/<server_id>/packs", "pack_page", portal.pack_page)
@@ -1169,6 +1255,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/icon", "icon", portal.icon)
         route("/favicon.ico", "favicon", portal.icon)
         route("/static/portal.css", "style", lambda: Response(style, 200, STYLE_HEADERS, content_type="text/css"))
+        route(FONT_PATH, "font", lambda: Response(font, 200, FONT_HEADERS, content_type="font/woff2"))
         join = legacy("join")
         route("/join", "join", lambda: portal.post_request() if request.method == "POST" else join(), ("GET", "POST"))
         for old, page in LEGACY.items():

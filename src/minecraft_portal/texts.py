@@ -17,7 +17,7 @@ TEXTS: dict[str, str] = {
         "The server runs the modpack below. Download it and import it in the Modrinth App (Add an instance,"
         " then Import or From file) to play with the same mods."
     ),
-    "current_heading": "Current modpack",
+    "current_heading": "The server runs",
     "no_current": "The server has no modpack yet.",
     "unknown_current": "Which modpack the server runs is not known yet.",
     "download": "Download",
@@ -40,6 +40,14 @@ TEXTS: dict[str, str] = {
     "upload_button": "Upload",
     "delete": "Delete",
     "delete_confirm": "Delete for good",
+    "delete_keep": "Keep it",
+    "delete_what": "The file {name} is deleted for good; the server's own modpack stays.",
+    "pack_step_open": "Open the Modrinth App",
+    "pack_step_open_text": "Add an instance (the + on the left).",
+    "pack_step_import": "Import",
+    "pack_step_import_text": "Choose Import, then From file, and pick the downloaded .mrpack.",
+    "pack_step_play": "Play",
+    "pack_step_play_text": "Start the new instance and add the server's address under Multiplayer.",
     # The world import page (maintainers).
     "import_title": "Import a world",
     "import_intro": (
@@ -84,6 +92,10 @@ TEXTS: dict[str, str] = {
     "import_state_cancelled": "cancelled",
     "import_cancel": "Cancel",
     "import_cancel_confirm": "Cancel this import",
+    "import_cancel_keep": "Keep it waiting",
+    "import_cancel_what": (
+        "The server passes over this import and the world stays as it is; upload it again to import it later."
+    ),
     "import_cancel_asked": "Cancelled; the server passes over it.",
     # The host's messages on an import (its status file).
     "is_waiting": "Waiting for the server to take it (a few minutes).",
@@ -138,8 +150,11 @@ TEXTS: dict[str, str] = {
     "for_me": "For me",
     "for_friend": "For a friend",
     "name_label": "Minecraft name",
-    "note_label": "Note, for a friend (who they are)",
-    "send": "Send",
+    "note_label": "Who is your friend?",
+    "note_hint": 'For the maintainers, e.g. "Kai\'s classmate Ben". At most {most} characters.',
+    "name_hint": "Exactly as in Minecraft: 3 to 16 letters, digits or _",
+    "who_for": "Who is it for?",
+    "send": "Send the request",
     "your_requests": "Your requests",
     "mine_self": "for you, asked {date}",
     "mine_friend": "for a friend, asked {date}",
@@ -148,7 +163,7 @@ TEXTS: dict[str, str] = {
     "state_denied": "denied",
     "state_removed": "removed",
     "maint_intro": (
-        "For the maintainers: an approved name joins at once; Remove takes it off the whitelist again."
+        "An approved name joins at once; Remove takes it off the whitelist again."
         " The server's own list is always let in."
     ),
     "waiting": "Waiting for a decision",
@@ -168,6 +183,9 @@ TEXTS: dict[str, str] = {
     "approve": "Approve",
     "deny": "Deny",
     "remove": "Remove",
+    "remove_keep": "Keep {name}",
+    "remove_what": "{name} can no longer join until someone asks again and a maintainer approves.",
+    "remove_name": "Remove {name}",
     # Pages of errors.
     "forbidden": "This page is for the family only.",
     "not_found": "There is no such page.",
@@ -224,10 +242,10 @@ TEXTS: dict[str, str] = {
     "server_state_failed": "failed",
     "server_state_busy": "being changed",
     "server_state_unknown": "not known",
-    "server_is_online": "The server runs: join it in the Modrinth App.",
-    "server_is_starting": "The server is starting; it takes a few minutes.",
-    "server_is_sleeping": "The server sleeps, as nobody was playing. Wake it up below; it takes a few minutes.",
-    "server_is_stopped": "The server is stopped. Start it below; it takes a few minutes.",
+    "server_is_online": "The server runs: join it from Minecraft with the address above.",
+    "server_is_starting": "The server is starting; it takes a minute or two. This page shows when it is online.",
+    "server_is_sleeping": "The server sleeps, as nobody was playing. Wake it up and it is ready in a minute or two.",
+    "server_is_stopped": "The server is stopped. Start it below; it takes a minute or two.",
     "server_is_failed": (
         "The server does not run as it should. Try starting it; if that does not help, tell a" " maintainer."
     ),
@@ -240,6 +258,44 @@ TEXTS: dict[str, str] = {
     "server_updated": "As of {date}.",
     "server_updated_old": "As of {date}: the state has not been updated since; tell a maintainer if that stays so.",
     "server_start": "Start the server",
+    "server_start_sleeping": "Wake the server up",
+    "server_start_failed": "Try to start it",
+    "status_eyebrow": "Server status",
+    "state_word_online": "Online",
+    "state_word_starting": "Starting",
+    "state_word_sleeping": "Sleeping",
+    "state_word_stopped": "Stopped",
+    "state_word_failed": "Not running right",
+    "state_word_busy": "Being changed",
+    "state_word_unknown": "Not known yet",
+    "players_online": "Players online",
+    "operator": "operator",
+    "fact_version": "Minecraft",
+    "fact_pack": "Modpack",
+    "fact_sleeps": "Sleeps after",
+    "fact_sleeps_value": "{minutes} minutes without players",
+    "fact_owner": "Owner",
+    "fact_no_owner": "none: any maintainer",
+    "fact_managers": "Managers",
+    "address": "Address",
+    "play_heading": "Play on it",
+    "play_hint": "Tap the address once to select it, then copy it into Minecraft under Multiplayer, Add Server.",
+    "play_list": "Your name is on the list?",
+    "play_list_text": "If not yet, ask on the {join} page.",
+    "play_pack": "Same mods as the server",
+    "play_pack_text": "Get the {pack} and import it in the Modrinth App.",
+    "play_pack_link": "modpack",
+    "zone": "For the maintainers",
+    "controls_heading": "Server controls",
+    "server_restart_what": "Everyone online is disconnected for about a minute, then can join again.",
+    "server_stop_what": "The server stops until someone starts it again.",
+    "keep_running": "Keep it running",
+    "online_now": "Online now",
+    "player_ban_keep": "Do not ban",
+    "player_ban_what": "{name} is kicked and cannot join until the ban is lifted.",
+    "player_ban_name": "Ban {name}",
+    "player_ban_typed_what": "The name is kicked if it plays and cannot join until the ban is lifted.",
+    "player_name_hint": "3 to 16 letters, digits or _",
     "server_restart": "Restart",
     "server_restart_confirm": "Restart the server now",
     "server_stop": "Stop",
@@ -339,7 +395,7 @@ TEXTS: dict[str, str] = {
         " here. A restore backs the world as it is up first, then puts the backup in place and starts the"
         " server; if it does not start, the world before comes back. The modpack stays the one the server runs."
     ),
-    "backup_now": "Back the world up now",
+    "backup_now": "Back up now",
     "backups_heading": "Backups",
     "no_backups": "No backup yet.",
     "backup_reason_pack": "before a modpack switch",
@@ -350,6 +406,11 @@ TEXTS: dict[str, str] = {
     "backup_reason_other": "other",
     "backup_restore": "Restore",
     "backup_restore_confirm": "Replace the world with this backup",
+    "backup_restore_keep": "Do not restore",
+    "backup_restore_what": "The world goes back to {date}.",
+    "backup_restore_safe": "Everything built since is in the backup made first, so it can come back.",
+    "backup_restore_players": "Players online are disconnected for a few minutes.",
+    "backups_safe": "A restore never loses the world as it is: it is backed up first and shows in this list.",
     # The messages after a control form.
     "m_start_asked": "The server starts within a minute or two; this page shows when it is online.",
     "m_stop_asked": "The server stops shortly, after telling the players.",
@@ -373,7 +434,7 @@ TEXTS: dict[str, str] = {
     "servers_title": "Minecraft servers",
     "servers_intro": (
         "Every server of the family, with its address for the Minecraft client. Open one to see who plays,"
-        " start it, sign up for it or download its modpack."
+        " start it, ask to join or get its modpack."
     ),
     "no_servers": "There is no server yet.",
     "server_open": "Open",
@@ -384,6 +445,34 @@ TEXTS: dict[str, str] = {
     "role_maintainer": "you are a maintainer",
     "role_manager": "you manage it",
     "role_player": "you play",
+    # The public front page (no person: nothing about people).
+    "sign_in": "Sign in",
+    "front_intro": (
+        "Our own Minecraft servers for the family and friends. Ask to be let in once, then play together"
+        " whenever you like."
+    ),
+    "front_sign_in_hint": (
+        "Signing in is for the family. Friends: ask someone of the family to put your name on the list."
+    ),
+    "front_servers": "Servers",
+    "nobody_playing": "Nobody is playing.",
+    "front_nobody": "Nobody is playing. Signed in, you can wake it up.",
+    "how_heading": "How to join",
+    "how_get": "Get Minecraft and the Modrinth App",
+    "how_get_text": (
+        "Minecraft: Java Edition on a computer, and the free Modrinth App to play with the server's mods."
+    ),
+    "how_ask": "Sign in and ask for your name",
+    "how_ask_text": (
+        "On a server's Join page, ask for your Minecraft name to be let in. A maintainer says yes, usually the"
+        " same day."
+    ),
+    "how_play": "Get the modpack and play",
+    "how_play_text": (
+        "Download the server's modpack, import it in the Modrinth App, add the server's address under"
+        " Multiplayer and join."
+    ),
+    "too_many": "Too many requests; try again in a minute.",
     "switch_label": "Server",
     "switch_button": "Go",
     "registry_state_creating": "being made",
@@ -399,7 +488,7 @@ TEXTS: dict[str, str] = {
         " and download, changes wait."
     ),
     "server_other_running": "{title} runs now; one server runs at a time.",
-    "server_start_whitelist": "Only the players on this server's whitelist start it: sign up on its Join page first.",
+    "server_start_whitelist": "Only the names let in may start the server: ask on its {join} page.",
     "update_pending": "The portal waits for an update that matches the servers' new state; try again in a few minutes.",
     "managers_only": "This page is for the server's managers and the maintainers only.",
     "backup_reason_final": "the last before a deletion",
