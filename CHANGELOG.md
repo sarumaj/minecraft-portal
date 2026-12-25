@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-25
+
 ### Added
 
 - **servers:** self-service (design step 2): a sixth mode, `servers`, that writes only lifecycle requests (`server-requests/<id>.json`, `"v": 1`) for the host's `minecraft-servers`: create, delete (the name typed; 14 days' grace, no purge), undelete, grant, revoke, transfer, tier and title. Maintainers alone make servers; a server's managers may change its title. Strict checks before anything is written: the name rule (a DNS label of 3 to 20, no `--`), the reserved names (plus `RESERVED_SERVERS`), the title's characters, the host's tiers, the people `people.json` offers, the instances, at most four servers and five waiting requests. The request contract is in the README (File contracts).
