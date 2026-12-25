@@ -299,18 +299,24 @@ def read_request(control_dir: Path, request_id: str) -> dict[str, Any] | None:
     return request if all(checks) else None
 
 
-def list_requests(control_dir: Path) -> list[dict[str, Any]]:
-    """Every request in the folder (hidden ones and others left out), oldest first."""
+def request_ids(folder: Path) -> list[str]:
+    """The ids of the requests in a folder (regular files <id>.json; hidden ones, links and others
+    left out), oldest first; Unreadable when the folder cannot be read."""
     try:
-        with os.scandir(control_dir) as entries:
+        with os.scandir(folder) as entries:
             found = sorted(
                 entry.name.removesuffix(".json")
                 for entry in entries
                 if entry.name.endswith(".json") and entry.is_file(follow_symlinks=False)
             )
     except OSError as error:
-        raise Unreadable(f"{control_dir}: {error.strerror}") from error
-    requests = (read_request(control_dir, request_id) for request_id in found if ID.fullmatch(request_id))
+        raise Unreadable(f"{folder}: {error.strerror}") from error
+    return [request_id for request_id in found if ID.fullmatch(request_id)]
+
+
+def list_requests(control_dir: Path) -> list[dict[str, Any]]:
+    """Every request in the folder (hidden ones and others left out), oldest first."""
+    requests = (read_request(control_dir, request_id) for request_id in request_ids(control_dir))
     return [request for request in requests if request is not None]
 
 

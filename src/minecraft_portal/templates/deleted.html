@@ -1,0 +1,26 @@
+{#- The deleted servers in their grace period (maintainers; app.Portal.deleted_page): each with
+    when it was deleted and when it is purged for good (grace_days after), and its undeletion
+    (token; not while a server has its name: taken). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("deleted_title") %}
+{% set current = "nav_servers" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-deleted">
+<div class="card-head">{{ icon("clock") }}<h1 id="h-deleted">{{ t("deleted_title") }}</h1></div>
+<p>{{ t("deleted_intro", days=grace_days) }}</p>
+{% if deleted %}<ul class="items">
+{% for item in deleted %}
+<li><span class="what"><strong>{{ item.server }}</strong>
+<small>{{ t("deleted_meta", deleted=when(item.deleted) if item.deleted else "?", purge=when(item.purge_after) if item.purge_after else "?") }}</small>
+{%- if item.server in taken %}<small>{{ t("deleted_taken") }}</small>{% endif %}</span>
+{% if token and item.server not in taken %}<span class="actions">
+<form method="post" action="/servers/undelete"><input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="server" value="{{ item.server }}"><input type="hidden" name="instance" value="{{ item.instance }}">
+<button class="quiet small">{{ icon("restart") }} {{ t("undelete_button") }}</button></form></span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("deleted_none") }}</p>
+{% endif %}
+</section>
+{% endblock %}

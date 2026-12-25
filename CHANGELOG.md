@@ -8,6 +8,19 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **servers:** self-service (design step 2): a sixth mode, `servers`, that writes only lifecycle requests (`server-requests/<id>.json`, `"v": 1`) for the host's `minecraft-servers`: create, delete (the name typed; 14 days' grace, no purge), undelete, grant, revoke, transfer, tier and title. Maintainers alone make servers; a server's managers may change its title. Strict checks before anything is written: the name rule (a DNS label of 3 to 20, no `--`), the reserved names (plus `RESERVED_SERVERS`), the title's characters, the host's tiers, the people `people.json` offers, the instances, at most four servers and five waiting requests. The request contract is in the README (File contracts).
+- New pages: `/new` (a new server), `/deleted` (the deleted servers in their grace period) and `/s/<id>/access` (owner, managers, tier, title, deletion); the servers page links them for the maintainers and lists the lifecycle requests with the host's states, and each card has its start.
+- One server runs at a time: while another runs, the server page and the cards name it with its players, and offer "Stop it and start this one" (a start with `replace`) to its managers and the maintainers, and to anyone once it has been empty `REPLACE_EMPTY_MINUTES` (3); the others see when it will sleep.
+- The current modpack downloads without signing in at `/p/<id>.mrpack` (owner decision), with a "Download the modpack" button on the public front page; only an active server's current pack, never another file.
+- Every page works with a `servers-status` that lacks the new fields (`limits`, `deleted`, `requests`, `running.players`, `running.empty_since`).
+
+### Fixed
+
+- The footer stays at the bottom of the window on short pages (phone and desktop).
+- The public front page's tab title no longer repeats the site's name ("Minecraft · Minecraft").
+
 ## 0.6.0 - 2026-12-24
 
 ### Added

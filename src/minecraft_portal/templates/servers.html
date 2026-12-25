@@ -1,14 +1,21 @@
 {#- The servers (ui.ServerCard): each with its title, its small scene, state (the host's: being
     made, being deleted, failed; else the game server's), the person's role on it, address, how
     many play (a bar), owner and its page. state_class, state_icon: a game server state's badge
-    class and icon; scene: its scene's state; xp: the player bar's fill. -#}
+    class and icon; scene: its scene's state; xp: the player bar's fill; the start (start.html) of
+    an active one. For the maintainers (maintainer), the links to a new server and to the deleted
+    ones (deleted: how many), and the lifecycle requests with the host's states (changes). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
+{% from "start.html" import start_form with context %}
 {% set title = t("servers_title") %}
 {% set current = "nav_servers" %}
 {% block cards %}
 <h1>{{ t("servers_title") }}</h1>
 <p class="muted">{{ t("servers_intro") }}</p>
+{% if maintainer %}
+<p class="actions"><a class="button go small" href="/new">{{ icon("plus") }} {{ t("new_link") }}</a>
+{%- if deleted %} <a class="button quiet small" href="/deleted">{{ icon("clock") }} {{ t("deleted_link", count=deleted) }}</a>{% endif %}</p>
+{% endif %}
 {% if cards %}
 <div class="grid">
 {% for card in cards %}
@@ -28,10 +35,18 @@
 {% elif card.server.state == "active" and card.state in ("sleeping", "stopped") %}<p>{{ t("nobody_playing") }}</p>
 {% endif %}
 <small>{{ t("server_owner", owner=card.owner) if card.owner else t("server_no_owner") }}</small>
+{% if card.server.state == "active" %}{{ start_form(card.server, card.state, card.start_token, card.conflict, big=False) }}{% endif %}
 <p class="open"><a class="button" href="{{ card.server.href() }}">{{ t("server_open") }} {{ icon("play") }}</a></p>
 </section>
 {% endfor %}
 </div>
 {% else %}<p class="muted">{{ t("no_servers") }}</p>
+{% endif %}
+{% if changes %}
+<p class="zone">{{ t("zone") }}</p>
+<section class="card" aria-labelledby="h-changes">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-changes">{{ t("changes_heading") }}</h2></div>
+{% include "changes.html" %}
+</section>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,90 @@
+{#- A server's access page (its managers and the maintainers; app.Portal.access_page): its owner
+    and managers (a grant flagged by the host as stale marked), and while requests may be made: for
+    the maintainers the grant (grantable: people.json's family), the revocation (revocable), the
+    ownership's transfer (transferable: people.json's maintainers) and the tier (tiers); the title
+    for its managers too; for the maintainers the deletion (the server's name typed, behind a
+    confirmation; delete_token also for a failed server); then the server's lifecycle requests
+    with the host's states (changes). Every form names its server and instance; the host does
+    the work and checks it again. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("access_title") %}
+{% set current = "nav_access" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-access">
+<div class="card-head">{{ icon("key") }}<h1 id="h-access">{{ t("access_title") }}</h1></div>
+<p class="muted">{{ t("access_intro") }}</p>
+<dl class="facts">
+<dt>{{ t("fact_owner") }}</dt><dd>{{ owner if owner else t("fact_no_owner") }}</dd>
+{% if here.server.tier %}<dt>{{ t("tier_label") }}</dt><dd>{{ here.server.tier }}</dd>{% endif %}
+</dl>
+<h2>{{ t("fact_managers") }}</h2>
+{% if revocable %}<ul class="items">
+{% for name in revocable %}
+<li><span class="what"><strong>{{ name }}</strong>{% if name in here.server.stale_grants %}<small>{{ icon("lock") }} {{ t("grant_stale") }}</small>{% endif %}</span>
+{% if revoke_token %}<span class="actions"><form method="post" action="/servers/revoke"><input type="hidden" name="token" value="{{ revoke_token }}">{% include "ids.html" %}
+<input type="hidden" name="person" value="{{ name }}"><button class="quiet small">{{ t("revoke_button") }}</button></form></span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("no_managers") }}</p>
+{% endif %}
+{% if grant_token %}
+{% if grantable %}
+<form method="post" action="/servers/grant"><input type="hidden" name="token" value="{{ grant_token }}">{% include "ids.html" %}
+<label for="grant-person">{{ t("grant_label") }}<small>{{ t("grant_hint") }}</small></label>
+<select id="grant-person" name="person">{% for name in grantable %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
+<div class="form-actions"><button class="go">{{ icon("person") }} {{ t("grant_button") }}</button></div></form>
+{% else %}<p class="hint">{{ t("grant_nobody") }}</p>
+{% endif %}
+{% endif %}
+</section>
+{% if title_token %}
+<section class="card" aria-labelledby="h-title">
+<div class="card-head">{{ icon("book") }}<h2 id="h-title">{{ t("title_heading") }}</h2></div>
+<form method="post" action="/servers/title"><input type="hidden" name="token" value="{{ title_token }}">{% include "ids.html" %}
+<label for="set-title">{{ t("new_title_label") }}<small>{{ t("title_hint") }}</small></label>
+<input type="text" id="set-title" name="title" required minlength="1" maxlength="40" value="{{ here.server.title }}" autocomplete="off">
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("title_button") }}</button></div></form>
+</section>
+{% endif %}
+{% if maintainer and (tier_token or transfer_token or delete_token) %}
+<p class="zone">{{ t("zone") }}</p>
+{% if tier_token %}
+<section class="card" aria-labelledby="h-tier">
+<div class="card-head">{{ icon("gear") }}<h2 id="h-tier">{{ t("tier_heading") }}</h2></div>
+<form method="post" action="/servers/tier"><input type="hidden" name="token" value="{{ tier_token }}">{% include "ids.html" %}
+<label for="set-tier">{{ t("tier_label") }}<small>{{ t("tier_change_hint") }}</small></label>
+<select id="set-tier" name="tier">{% for tier in tiers %}<option value="{{ tier }}"{% if tier == here.server.tier %} selected{% endif %}>{{ tier }}</option>{% endfor %}</select>
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("tier_button") }}</button></div></form>
+</section>
+{% endif %}
+{% if transfer_token %}
+<section class="card" aria-labelledby="h-transfer">
+<div class="card-head">{{ icon("person") }}<h2 id="h-transfer">{{ t("transfer_heading") }}</h2></div>
+{% if transferable %}
+<form method="post" action="/servers/transfer"><input type="hidden" name="token" value="{{ transfer_token }}">{% include "ids.html" %}
+<label for="transfer-person">{{ t("transfer_label") }}<small>{{ t("transfer_hint") }}</small></label>
+<select id="transfer-person" name="person">{% for name in transferable %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
+<div class="form-actions"><button class="go">{{ icon("person") }} {{ t("transfer_button") }}</button></div></form>
+{% else %}<p class="hint">{{ t("transfer_nobody") }}</p>
+{% endif %}
+</section>
+{% endif %}
+{% if delete_token %}
+<section class="card" aria-labelledby="h-delete">
+<div class="card-head">{{ icon("cross") }}<h2 id="h-delete">{{ t("delete_server_heading") }}</h2></div>
+<p>{{ t("delete_server_what", days=grace_days) }}</p>
+{% if grace_full %}<p class="callout">{{ icon("clock") }}<span>{{ t("delete_server_waits") }}</span></p>{% endif %}
+<details class="confirm"><summary>{{ icon("cross") }}<span class="when-closed">{{ t("delete_server") }}…</span><span class="when-open">{{ t("delete_keep") }}</span></summary>
+<div class="confirm-body"><form method="post" action="/servers/delete"><input type="hidden" name="token" value="{{ delete_token }}">{% include "ids.html" %}
+<label for="delete-confirm">{{ t("delete_confirm_label", server=here.server.id) }}</label>
+<input type="text" id="delete-confirm" name="confirm" required autocomplete="off" autocapitalize="off" spellcheck="false">
+<button class="danger">{{ icon("cross") }} {{ t("delete_server_confirm") }}</button></form></div></details>
+</section>
+{% endif %}
+{% endif %}
+<section class="card" aria-labelledby="h-changes">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-changes">{{ t("changes_heading") }}</h2></div>
+{% if changes %}{% include "changes.html" %}{% else %}<p class="muted">{{ t("no_changes") }}</p>{% endif %}
+</section>
+{% endblock %}

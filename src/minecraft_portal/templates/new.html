@@ -1,0 +1,36 @@
+{#- The form for a new server (maintainers; app.Portal.new_page): its name (the rules and the
+    reserved names shown, checked again by the servers mode and the host), title, tier (limits.tiers)
+    and the active server whose modpack it starts with (sources); how many exist of the most
+    (existing, limits). Closed with its reason (reason: limit_existing, no_space) or while the
+    portal is read-only (token ""). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("new_title") %}
+{% set current = "nav_servers" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-new">
+<div class="card-head">{{ icon("plus") }}<h1 id="h-new">{{ t("new_title") }}</h1></div>
+<p>{{ t("new_intro") }}</p>
+<p class="hint">{{ t("new_count", existing=existing, most=limits.max_existing) }}</p>
+{% if reason %}<p class="callout danger">{{ icon("cross") }}<span>{{ t("new_closed_" + reason) }}</span></p>{% endif %}
+{% if token %}
+<form method="post" action="/servers/create"><input type="hidden" name="token" value="{{ token }}">
+<label for="new-name">{{ t("new_name_label") }}<small>{{ t("new_name_hint") }}</small></label>
+<input type="text" id="new-name" name="server" required minlength="3" maxlength="20"
+ pattern="[a-z][a-z0-9\-]{1,18}[a-z0-9]" autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="new-title">{{ t("new_title_label") }}<small>{{ t("title_hint") }}</small></label>
+<input type="text" id="new-title" name="title" required minlength="1" maxlength="40" autocomplete="off">
+<label for="new-tier">{{ t("tier_label") }}<small>{{ t("tier_hint") }}</small></label>
+<select id="new-tier" name="tier">
+{% for tier in limits.tiers %}<option value="{{ tier }}"{% if loop.first %} selected{% endif %}>{{ tier }}</option>{% endfor %}
+</select>
+<label for="new-pack">{{ t("pack_from_label") }}<small>{{ t("pack_from_hint") }}</small></label>
+<select id="new-pack" name="pack_from">
+<option value="" selected>{{ t("pack_from_none") }}</option>
+{% for server in sources %}<option value="{{ server.id }}">{{ server.title }}</option>{% endfor %}
+</select>
+<div class="form-actions"><button class="go">{{ icon("plus") }} {{ t("new_button") }}</button></div></form>
+{% endif %}
+<details><summary>{{ t("reserved_heading") }}</summary><p class="hint"><code>{{ reserved | join(", ") }}</code></p></details>
+</section>
+{% endblock %}

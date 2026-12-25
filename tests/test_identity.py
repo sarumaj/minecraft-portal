@@ -115,12 +115,18 @@ def joined(app: Flask, method: str, path: str, remote: str, **extra: str) -> tup
     return response.status_code, response.headers.get("location", ""), response.get_data(as_text=True)
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "control"])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "control", "servers"])
 def test_every_mode_refuses_a_name_it_cannot_use_and_logs_only_its_shape(
     site: Portal, mode: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     app: Flask = getattr(site, mode)
-    path = {"view": "/server", "decide": "/join/decide", "packs": "/packs/delete", "imports": "/import/cancel"}
+    path = {
+        "view": "/server",
+        "decide": "/join/decide",
+        "packs": "/packs/delete",
+        "imports": "/import/cancel",
+        "servers": "/servers/create",
+    }
     status, _, body = joined(app, "POST" if mode != "view" else "GET", path.get(mode, "/server/start"), "dawid,eve")
     assert status == 403 and "Your account name cannot be used here" in body
     assert "dawid" not in body and "eve" not in body

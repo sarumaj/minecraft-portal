@@ -70,7 +70,10 @@
 /* ---------- base ---------- */
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 var(--body-font)}
+/* The footer stays at the window's bottom on short pages: body a column at least the window's
+   height (dvh: the phone's visible height, vh where dvh is not known), main taking what is left. */
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 var(--body-font);
+  min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 h1,h2,h3,.brand span,.state-word{font-family:var(--pixel-font);font-weight:600;letter-spacing:.01em;line-height:1.2}
 h1{font-size:1.75rem;margin:0 0 .5rem}
 h2{font-size:1.3rem;margin:0 0 .5rem}
@@ -102,7 +105,7 @@ code,.addr{font-family:var(--mono);font-size:.95em}
 .avatar{flex:none;width:2.25rem;height:2.25rem;display:grid;place-items:center;font-weight:800;background:var(--accent-soft);color:var(--accent);border:3px solid var(--edge)}
 .sign-out{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .8rem;color:var(--accent);font-weight:600;text-decoration:none;border:3px solid var(--line);white-space:nowrap}
 .sign-out:hover{background:var(--surface-2)}
-main{max-width:52rem;margin:0 auto;padding:1.75rem 1rem 1.5rem}
+main{flex:1 0 auto;width:100%;max-width:52rem;margin:0 auto;padding:1.75rem 1rem 1.5rem}
 .footer{position:relative;margin-top:2.5rem;padding:1.4rem 1rem 1.6rem;background:var(--dirt-lo);color:var(--dirt-ink);font-size:.9rem;
   background-image:linear-gradient(90deg,rgba(0,0,0,.14) 50%,transparent 50%),linear-gradient(rgba(255,255,255,.06) 50%,transparent 50%);
   background-size:22px 14px,34px 26px}

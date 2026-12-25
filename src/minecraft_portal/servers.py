@@ -74,19 +74,122 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
         return f"/s/{self.id}/{page}"
 
 
+# The limits while the host's status has none (a host before self-service, HomeLab step D): the
+# design's (at most 4 servers, the tiers small and medium, owner decision 7), no disk figures.
+MAX_EXISTING = 4
+GRACE_DAYS = 14
+TIERS_ENABLED = ("small", "medium")
+# The lifecycle requests' actions and states, and the host's message keys on them the pages know
+# (texts srv_<key>; others are shown as a generic text).
+LIFECYCLE_ACTIONS = ("create", "delete", "undelete", "grant", "revoke", "transfer", "tier", "title")
+REQUEST_STATES = ("queued", "running", "done", "failed")
+LIFECYCLE_MESSAGES = frozenset(
+    {
+        "waiting",
+        "running",
+        "done",
+        "bad_request",
+        "bad_version",
+        "stale_instance",
+        "replayed",
+        "name_taken",
+        "name_reserved",
+        "limit_existing",
+        "limit_grace",
+        "no_space",
+        "panel_failed",
+        "isolation_failed",
+        "rolled_back",
+        "not_found",
+        "grace_over",
+        "not_allowed",
+        "busy",
+        "error",
+    }
+)
+REQUEST_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
+
+
 @dataclasses.dataclass(frozen=True)
-class Servers:
+class Limits:  # pylint: disable=too-many-instance-attributes  # the host's limits, field by field
+    """The host's limits (servers-status limits): servers at most and how many exist, the days a
+    deleted server waits, the tiers a new server may take, the free space and what a creation
+    needs (None: not known). known: the host reported them (else the defaults above)."""
+
+    max_existing: int = MAX_EXISTING
+    existing: int | None = None
+    grace_days: int = GRACE_DAYS
+    tiers: tuple[str, ...] = TIERS_ENABLED
+    free_bytes: int | None = None
+    create_needs_bytes: int | None = None
+    known: bool = False
+
+    @property
+    def low_space(self) -> bool:
+        """Whether the host says a creation does not fit on the disk now."""
+        return (
+            self.free_bytes is not None
+            and self.create_needs_bytes is not None
+            and (self.free_bytes < self.create_needs_bytes)
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class Deleted:
+    """A deleted server in its grace period (servers-status deleted, by instance): its name, when
+    it was deleted and when it is purged."""
+
+    instance: str
+    server: str
+    deleted: str = ""
+    purge_after: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class Lifecycle:
+    """A lifecycle request as the host reports it (servers-status requests)."""
+
+    id: str
+    action: str
+    server: str
+    by: str
+    state: str
+    message: str
+    updated: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Servers:  # pylint: disable=too-many-instance-attributes  # the host's status, field by field
     """Every server the host reports, in the status's order with main first, and whether the
-    portal may write (a fresh status: not missing, not older than STALE_SECONDS)."""
+    portal may write (a fresh status: not missing, not older than STALE_SECONDS); the server that
+    runs, how many play on it and since when it is empty (None, "": not reported), the limits,
+    the deleted servers in their grace period and the lifecycle requests (newest first)."""
 
     servers: tuple[Server, ...] = ()
     running: str = ""
     updated: str = ""
     fresh: bool = False
+    running_players: int | None = None
+    empty_since: str = ""
+    limits: Limits = Limits()
+    deleted: tuple[Deleted, ...] = ()
+    requests: tuple[Lifecycle, ...] = ()
 
     def get(self, server_id: str) -> Server | None:
         """The server of this id, None when there is none."""
         return next((server for server in self.servers if server.id == server_id), None)
+
+    @property
+    def existing(self) -> int:
+        """How many servers count against the limit: the host's figure, else those being made or
+        active."""
+        if self.limits.existing is not None:
+            return self.limits.existing
+        return sum(1 for server in self.servers if server.state in ("creating", "active"))
+
+    def request_states(self) -> dict[str, str]:
+        """Each lifecycle request's state, by its id."""
+        return {item.id: item.state for item in self.requests}
 
 
 def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) -> Servers:
@@ -104,14 +207,87 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
             if server is not None:
                 found.append(server)
     found.sort(key=lambda server: server.id != MAIN)
-    running = section(data, "running").get("server")
+    running_entry = section(data, "running")
+    running = running_entry.get("server")
+    running = running if isinstance(running, str) and any(server.id == running for server in found) else ""
+    players = running_entry.get("players")
     updated = text(data.get("updated"), TIME)
     return Servers(
         servers=tuple(found),
-        running=running if isinstance(running, str) and any(server.id == running for server in found) else "",
+        running=running,
         updated=updated,
         fresh=bool(updated) and -FUTURE_SECONDS <= now - parse_time(updated) <= STALE_SECONDS,
+        running_players=players if running and isinstance(players, int) and 0 <= players <= 10_000 else None,
+        empty_since=text(running_entry.get("empty_since"), TIME) if running else "",
+        limits=read_limits(section(data, "limits")),
+        deleted=read_deleted(section(data, "deleted")),
+        requests=read_lifecycle(section(data, "requests")),
     )
+
+
+def count(value: Any, most: int) -> int | None:
+    """A whole number from 0 to most, else None."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= most else None
+
+
+def read_limits(data: dict[str, Any]) -> Limits:
+    """The host's limits, each checked (a missing or broken one: its default); the tiers enabled
+    unless they say "enabled": false."""
+    if not data:
+        return Limits()
+    tiers = section(data, "tiers")
+    enabled = tuple(
+        name
+        for name, value in tiers.items()
+        if TIERS.fullmatch(name) and isinstance(value, dict) and cast(dict[str, Any], value).get("enabled") is not False
+    )
+    return Limits(
+        max_existing=count(data.get("max_existing"), 100) or MAX_EXISTING,
+        existing=count(data.get("existing"), 100),
+        grace_days=count(data.get("grace_days"), 365) or GRACE_DAYS,
+        tiers=enabled[:10] if tiers else TIERS_ENABLED,
+        free_bytes=count(data.get("free_bytes"), 10**18),
+        create_needs_bytes=count(data.get("create_needs_bytes"), 10**18),
+        known=True,
+    )
+
+
+def read_deleted(data: dict[str, Any]) -> tuple[Deleted, ...]:
+    """The deleted servers in their grace period, each checked, the newest deletion first."""
+    found: list[Deleted] = []
+    for key, value in data.items():
+        if not (INSTANCE.fullmatch(key) and isinstance(value, dict)):
+            continue
+        fields = cast(dict[str, Any], value)
+        server = text(fields.get("server"), ID)
+        if server:
+            deleted, purge = text(fields.get("deleted"), TIME), text(fields.get("purge_after"), TIME)
+            found.append(Deleted(instance=key, server=server, deleted=deleted, purge_after=purge))
+    return tuple(sorted(found, key=lambda item: item.deleted, reverse=True)[:100])
+
+
+def read_lifecycle(data: dict[str, Any]) -> tuple[Lifecycle, ...]:
+    """The lifecycle requests the host reports, each checked, the newest first."""
+    found: list[Lifecycle] = []
+    for key, value in data.items():
+        if not (REQUEST_ID.fullmatch(key) and isinstance(value, dict)):
+            continue
+        fields = cast(dict[str, Any], value)
+        if fields.get("action") not in LIFECYCLE_ACTIONS or fields.get("state") not in REQUEST_STATES:
+            continue
+        message = fields.get("message")
+        found.append(
+            Lifecycle(
+                id=key,
+                action=str(fields["action"]),
+                server=text(fields.get("server"), ID),
+                by=text(fields.get("by"), USER),
+                state=str(fields["state"]),
+                message=message if isinstance(message, str) and message in LIFECYCLE_MESSAGES else "",
+                updated=text(fields.get("updated"), TIME),
+            )
+        )
+    return tuple(sorted(found, key=lambda item: item.id, reverse=True)[:200])
 
 
 def load(raw: bytes, path: Path) -> dict[str, Any]:

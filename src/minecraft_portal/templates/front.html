@@ -1,5 +1,6 @@
 {#- The public front page (no person; app.Portal.front_page): what the portal is, the servers
-    (ui.PublicCard: title, address, state and how many play, nothing about people), how to join,
+    (ui.PublicCard: title, address, state, how many play and the download of its current
+    modpack, nothing about people), how to join,
     and Sign in (/signin, behind the proxy's sign-in). Nothing here depends on who asks. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, block, lamp %}
@@ -28,6 +29,7 @@
 {% elif card.state in ("sleeping", "stopped") %}
 <p>{{ t("front_nobody") }}</p>
 {% endif %}
+{% if card.pack_href %}<p class="open"><a class="button small" href="{{ card.pack_href }}" download>{{ icon("download") }} {{ t("front_pack") }}</a></p>{% endif %}
 </section>
 {% endfor %}
 </div>

@@ -71,9 +71,24 @@ def backup_href(server: Server, name: str) -> str:
 
 
 @dataclasses.dataclass(frozen=True)
-class ServerCard:
+class Conflict:
+    """Another server that runs while a person looks at one that does not (one runs at a time):
+    that server, how many play on it (None: not known), whether the person may stop it for this
+    one (section 8's replace rule), after how many minutes without players it sleeps (0: not
+    known) and about when ("": not known, or somebody plays)."""
+
+    other: Server
+    players: int | None
+    may_replace: bool
+    sleep_minutes: int = 0
+    sleeps_at: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class ServerCard:  # pylint: disable=too-many-instance-attributes  # what a card shows
     """A server as the servers page lists it: the host's entry, its state (the control
-    status's, "" when not known), the person's role on it and its owner ("" for none)."""
+    status's, "" when not known), the person's role on it and its owner ("" for none); the start's
+    token ("" for no start) and the server that runs instead (None: none)."""
 
     server: Server
     state: str
@@ -81,18 +96,22 @@ class ServerCard:
     owner: str
     players: int = 0
     max_players: int = 0
+    start_token: str = ""
+    conflict: Conflict | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class PublicCard:
-    """A server as the public front page shows it: its title, address, state and how many play,
-    nothing about people."""
+    """A server as the public front page shows it: its title, address, state, how many play and
+    its modpack's download, nothing about people."""
 
     title: str
     address: str
     state: str
     players: int = 0
     max_players: int = 0
+    # The server's current modpack's public download ("" for none).
+    pack_href: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
