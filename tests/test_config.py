@@ -151,7 +151,7 @@ def test_a_short_secret_is_refused(tmp_path: pathlib.Path) -> None:
         Config.from_env({"SECRET_FILE": str(tmp_path / "secret")})
 
 
-@pytest.mark.parametrize("mode", ["imports", "control"])
+@pytest.mark.parametrize("mode", ["imports", "control", "servers"])
 def test_the_writers_modes_are_modes(secret: str, mode: str) -> None:
     assert Config.from_env({"SECRET_FILE": secret, "MODE": mode}).mode == mode
 

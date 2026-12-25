@@ -14,7 +14,7 @@ import pathlib
 from typing import Any
 
 import pytest
-from conftest import NOW, PEOPLE, Portal, family, handle, maintainer, stranger, text
+from conftest import NOW, PEOPLE, Portal, family, handle, maintainer, servers_status, stranger, text
 
 from minecraft_portal import app as portal
 from minecraft_portal.security import Limit
@@ -164,7 +164,7 @@ def concrete(rule: str) -> str:
     return rule.replace("<server_id>", "main").replace("<name>", "a.mrpack").replace("<path:_rest>", "x")
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "control"])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "control", "servers"])
 def test_every_other_route_still_refuses_anybody(site: Portal, mode: str) -> None:
     busy_site(site)
     (site.packs_dir / "a.mrpack").write_bytes(b"x")
@@ -213,3 +213,115 @@ def test_the_font_is_served_and_allowed_by_the_csp(site: Portal) -> None:
     licence = pathlib.Path(portal.__file__).parent / "static" / "fonts" / "OFL.txt"
     assert licence.read_text().startswith("Copyright 2021 The Pixelify Sans Project Authors")
     assert handle(site.packs, "GET", portal.FONT_PATH).status == 404
+
+
+# The current modpack for anybody (owner decision of 2026-12-25): /p/<id>.mrpack.
+
+
+def packs_of(site: Portal, server: str, current: str | None, *names: str) -> None:
+    """A server's uploaded packs (each holding its name) and minecraft-pack's CURRENT.txt."""
+    folder = site.folder("packs", server)
+    for name in names:
+        (folder / name).write_bytes(f"pack {name}".encode())
+    if current is not None:
+        (folder / "CURRENT.txt").write_text(
+            f"The server runs {current}\n" if current else "The server has no modpack yet"
+        )
+
+
+def test_the_current_modpack_is_downloaded_without_a_person(site: Portal) -> None:
+    packs_of(site, "main", "Family 1.2.mrpack", "Family 1.2.mrpack", "Family 1.3.mrpack")
+    for method in ("GET", "HEAD"):
+        response = handle(site.view, method, "/p/main.mrpack", {"host": "mc.example.org"})
+        assert response.status == 200, method
+        assert response.headers["content-type"] == "application/x-modrinth-modpack+zip"
+        assert response.headers["cache-control"] == f"public, max-age={portal.PACK_SECONDS}"
+        assert "filename*=UTF-8''Family%201.2.mrpack" in response.headers["content-disposition"]
+    assert anonymous(site, "/p/main.mrpack").body == b"pack Family 1.2.mrpack"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"remote-user": "dawid", "remote-groups": "family,maintainers"},
+        {"remote-user": "a b,c", "remote-groups": "x"},
+        {"remote-user": "eve", "remote-name": "Dawid Ciepiela", "remote-email": "dawid@example.org"},
+    ],
+)
+def test_forged_proxy_headers_change_nothing_on_the_public_pack(site: Portal, headers: dict[str, str]) -> None:
+    packs_of(site, "creative", "Build.mrpack", "Build.mrpack")
+    response = anonymous(site, "/p/creative.mrpack", headers)
+    assert response.status == 200 and response.body == b"pack Build.mrpack"
+    for name in (*NAMES, "Dawid Ciepiela", "dawid@example.org"):
+        assert name.encode() not in response.body and name not in str(response.headers)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/p/../main.mrpack",
+        "/p/%2e%2e%2fmain.mrpack",
+        "/p/main%2fFamily.mrpack",
+        "/p/Main.mrpack",
+        "/p/-main.mrpack",
+        "/p/main.zip",
+        "/p/main",
+        "/p/main.mrpack.mrpack",
+        "/p/main/Family.mrpack",
+        "/p/" + "a" * 33 + ".mrpack",
+        "/p/nowhere.mrpack",
+        "/p/.mrpack",
+    ],
+)
+def test_odd_ids_and_traversal_get_no_pack(site: Portal, target: str) -> None:
+    packs_of(site, "main", "Family.mrpack", "Family.mrpack")
+    response = anonymous(site, target)
+    assert response.status in (404, 301, 308) and b"pack " not in response.body, target
+
+
+def test_only_an_active_servers_current_pack_is_served(site: Portal) -> None:
+    packs_of(site, "main", "", "Old.mrpack")
+    assert anonymous(site, "/p/main.mrpack").status == 404
+    packs_of(site, "main", "Gone.mrpack")
+    assert anonymous(site, "/p/main.mrpack").status == 404
+    (site.folder("packs", "main") / "CURRENT.txt").unlink()
+    assert anonymous(site, "/p/main.mrpack").status == 404
+    packs_of(site, "creative", "Build.mrpack", "Build.mrpack")
+    servers_status(site.root, creative={"state": "deleting"})
+    assert anonymous(site, "/p/creative.mrpack").status == 404
+    linked = site.folder("packs", "main") / "Link.mrpack"
+    linked.symlink_to(site.root / "people" / "people.json")
+    packs_of(site, "main", "Link.mrpack")
+    assert anonymous(site, "/p/main.mrpack").status == 404
+
+
+def test_the_front_page_offers_each_servers_pack(site: Portal) -> None:
+    packs_of(site, "main", "Family.mrpack", "Family.mrpack")
+    page = text(anonymous(site))
+    assert page.count("Download the modpack") == 1 and 'href="/p/main.mrpack" download' in page
+    assert "no sign-in needed" in page
+
+
+def test_the_public_pack_is_limited_per_client(site: Portal) -> None:
+    packs_of(site, "main", "Family.mrpack", "Family.mrpack")
+    routes = site.view.extensions["portal"]
+    routes.pack_limit = Limit(2, 60.0)
+    assert [anonymous(site, "/p/main.mrpack").status for _ in range(3)] == [200, 200, 429]
+
+
+def test_the_public_pack_is_the_current_ones_exact_name_alone(site: Portal) -> None:
+    packs_of(site, "main", "Family.mrpack", "Family.mrpack")
+    newer = site.folder("packs", "main") / "family.mrpack"
+    newer.write_bytes(b"pack newer")
+    assert anonymous(site, "/p/main.mrpack").body == b"pack Family.mrpack"
+    (site.folder("packs", "main") / "Family.mrpack").unlink()
+    assert anonymous(site, "/p/main.mrpack").status == 404
+
+
+def test_without_a_fresh_servers_status_no_pack_is_public(site: Portal) -> None:
+    packs_of(site, "main", "Family.mrpack", "Family.mrpack")
+    servers_status(site.root, now=NOW - 400)
+    assert anonymous(site, "/p/main.mrpack").status == 404
+    assert "/p/main.mrpack" not in text(anonymous(site))
+    (site.root / "servers-status" / "status.json").unlink()
+    assert anonymous(site, "/p/main.mrpack").status == 404

@@ -433,7 +433,7 @@ def assert_read_only(site: Portal) -> None:
 def readonly_site(site: Portal) -> Portal:
     """The site with every mode READ_ONLY=1."""
     apps: dict[str, Flask] = {}
-    for mode in ("view", "decide", "packs", "imports", "control"):
+    for mode in ("view", "decide", "packs", "imports", "control", "servers"):
         config = dataclasses.replace(routes_of(getattr(site, mode)).config, read_only=True)
         apps[mode] = portal.create_app(config)
     return Portal(site.root, **apps)

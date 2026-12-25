@@ -1,4 +1,4 @@
-"""Shared fixtures: the five modes on one set of folders, as the containers mount them (a folder
+"""Shared fixtures: the six modes on one set of folders, as the containers mount them (a folder
 per function, in each a folder per server: main and creative), the host's servers-status and the
 role's people.json, and requests made through Flask's test client at a fixed time."""
 
@@ -139,7 +139,7 @@ def handle(  # pylint: disable=too-many-arguments,too-many-positional-arguments 
 
 @dataclasses.dataclass
 class Portal:
-    """The five modes on the same folders."""
+    """The six modes on the same folders."""
 
     root: pathlib.Path
     view: Flask
@@ -147,6 +147,7 @@ class Portal:
     packs: Flask
     imports: Flask
     control: Flask
+    servers: Flask
 
     @property
     def packs_dir(self) -> pathlib.Path:
@@ -166,6 +167,8 @@ class Portal:
             return self.imports
         if method == "POST" and path in CONTROL_PATHS:
             return self.control
+        if method == "POST" and path in LIFECYCLE_PATHS:
+            return self.servers
         return self.view
 
     def get(self, target: str, headers: dict[str, str] | None = None, now: float = NOW) -> Reply:
@@ -246,7 +249,12 @@ CONTROL_PATHS = (
     "/backups/create",
     "/backups/restore",
 )
+# The servers mode's paths, each form's token purpose servers-<action>.
+LIFECYCLE_PATHS = tuple(
+    f"/servers/{action}" for action in ("create", "delete", "undelete", "grant", "revoke", "transfer", "tier", "title")
+)
 PURPOSES = {
+    **{path: "servers-" + path.rsplit("/", 1)[1] for path in LIFECYCLE_PATHS},
     "/join": "request",
     "/join/decide": "decide",
     "/import/cancel": "import-cancel",
@@ -337,13 +345,14 @@ def make_config(root: pathlib.Path, mode: str, **changes: Any) -> Config:
         backups_dir=root / "backups",
         servers_status_file=root / "servers-status" / "status.json",
         people_file=root / "people" / "people.json",
+        server_requests_dir=root / "server-requests",
     )
     return dataclasses.replace(config, **changes)
 
 
 @pytest.fixture(name="site")
 def fixture_site(tmp_path: pathlib.Path) -> Portal:
-    for folder in (*PER_SERVER, "branding", "control", "control-status", "servers-status", "people"):
+    for folder in (*PER_SERVER, "branding", "control", "control-status", "servers-status", "people", "server-requests"):
         (tmp_path / folder).mkdir()
     for folder in PER_SERVER:
         for server in INSTANCES:
@@ -358,6 +367,7 @@ def fixture_site(tmp_path: pathlib.Path) -> Portal:
         portal.create_app(make_config(tmp_path, "packs")),
         portal.create_app(make_config(tmp_path, "imports")),
         portal.create_app(make_config(tmp_path, "control")),
+        portal.create_app(make_config(tmp_path, "servers")),
     )
 
 

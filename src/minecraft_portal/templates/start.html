@@ -1,0 +1,26 @@
+{#- A server's start (server: servers.Server; state: its game state; token: the start's, "" for
+    no start; conflict: ui.Conflict, the server that runs instead, or None). While another runs, it
+    is named with its players; who may stop it for this one (conflict.may_replace) gets "Stop it
+    and start this one" behind a confirmation (the form names both servers and their instances),
+    anyone else when it is expected to sleep. Imported with context (t, icon, start_key). -#}
+{% from "icons.html" import icon %}
+{% macro start_form(server, state, token, conflict, big=True) %}
+{% if conflict %}
+<p class="hint">{{ t("server_other_running", title=conflict.other.title) }}
+{%- if conflict.players is not none %} {{ t("other_players", count=conflict.players) }}{% endif %}</p>
+{% if token and conflict.may_replace %}
+<details class="confirm"><summary>{{ icon("play") }}<span class="when-closed">{{ t("replace_button", title=conflict.other.title) }}…</span><span class="when-open">{{ t("replace_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("replace_what", title=conflict.other.title) }}</p>
+<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="server" value="{{ server.id }}"><input type="hidden" name="instance" value="{{ server.instance }}">
+<input type="hidden" name="replace_server" value="{{ conflict.other.id }}"><input type="hidden" name="replace_instance" value="{{ conflict.other.instance }}">
+<button class="go">{{ icon("play") }} {{ t("replace_confirm", title=conflict.other.title) }}</button></form></div></details>
+{% elif token %}
+<p class="hint">{% if conflict.sleeps_at %}{{ t("replace_wait_at", minutes=conflict.sleep_minutes, at=conflict.sleeps_at) }}{% elif conflict.sleep_minutes %}{{ t("replace_wait", minutes=conflict.sleep_minutes) }}{% else %}{{ t("replace_wait_later") }}{% endif %}</p>
+{% endif %}
+{% elif token %}
+<form class="start" method="post" action="/server/start"><input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="server" value="{{ server.id }}"><input type="hidden" name="instance" value="{{ server.instance }}">
+<button class="go{{ ' big' if big else '' }}">{{ icon("play") }} {{ t(start_key(state)) }}</button></form>
+{% endif %}
+{% endmacro %}

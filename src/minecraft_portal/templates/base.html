@@ -1,13 +1,14 @@
 {#- Every page (agent-notes' app chrome): the skip link; the top bar with the brand (the icon and
     the site's name, to the servers, or to the public front page without a person), the pages
     (on a server's pages, here: app.Here, that server's pages: the import page for a maintainer,
-    the backups page for its managers and the maintainers; the current one marked), and who is
-    signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first letter)
+    the backups and access pages for its managers and the maintainers; the current one marked),
+    and who is signed in (person_name: Remote-Name, else Remote-User, person_user; initial, its first letter)
     with the sign-out link (sign_out_url, when set), or Sign in on the public front page (public);
     the server strip (its title, address, the person's role and the server switcher, a GET form,
     with more than one server); the registry and read-only notices (read_only); a form's answer
     (message, a key of ui.MESSAGES) above the page's own cards; the footer with the version and
-    who is signed in. -#}
+    who is signed in. The tab's title is the page's and the server's (or the site's), once when
+    they are the same. -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -15,7 +16,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>{{ title }} · {{ here.server.title if here else site }}</title>
+{% set suffix = here.server.title if here else site %}
+<title>{{ title }}{% if title != suffix %} · {{ suffix }}{% endif %}</title>
 <link rel="icon" href="/icon">
 <link rel="stylesheet" href="/static/portal.css">
 </head>
@@ -29,7 +31,7 @@
 {%- if here -%}
 {%- set links = links + [("nav_server", here.server.href(), "play"), ("nav_pack", here.server.href("packs"), "book"), ("nav_join", here.server.href("join"), "door")] -%}
 {%- if here.role.maintainer %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}
-{%- if here.role.manages %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest")] %}{% endif -%}
+{%- if here.role.manages %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest"), ("nav_access", here.server.href("access"), "key")] %}{% endif -%}
 {%- endif -%}
 {%- for key, href, name in links -%}
 <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ t(key) }}</span></a>

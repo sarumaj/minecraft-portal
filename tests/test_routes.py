@@ -14,7 +14,7 @@ from minecraft_portal import app as portal
 from minecraft_portal import branding, imports, texts, ui
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports"])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "control", "servers"])
 def test_every_mode_answers_its_health_check_without_a_person(site: Portal, mode: str) -> None:
     response = handle(getattr(site, mode), "GET", "/healthz")
     assert (response.status, response.body) == (200, b"ok\n")
@@ -59,13 +59,23 @@ def test_every_mode_answers_its_health_check_without_a_person(site: Portal, mode
         ("imports", "POST", "/packs/delete", 404),
         ("imports", "POST", "/join/decide", 404),
         ("imports", "POST", "/join", 404),
+        ("servers", "GET", "/", 404),
+        ("servers", "GET", "/new", 404),
+        ("servers", "POST", "/join", 404),
+        ("servers", "POST", "/server/start", 404),
+        ("servers", "POST", "/packs/delete", 404),
+        ("view", "POST", "/servers/create", 404),
+        ("control", "POST", "/servers/delete", 404),
+        ("view", "GET", "/new", 200),
+        ("view", "GET", "/deleted", 200),
+        ("view", "GET", "/s/main/access", 200),
     ],
 )
 def test_each_mode_answers_its_own_routes_alone(site: Portal, mode: str, method: str, target: str, status: int) -> None:
     assert handle(getattr(site, mode), method, target, maintainer()).status == status
 
 
-@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports"])
+@pytest.mark.parametrize("mode", ["view", "decide", "packs", "imports", "servers"])
 @pytest.mark.parametrize(
     ("path", "page"),
     [
@@ -74,6 +84,8 @@ def test_each_mode_answers_its_own_routes_alone(site: Portal, mode: str, method:
         ("/packs/delete", "/s/main/packs"),
         ("/import/upload", "/s/main/import"),
         ("/import/cancel", "/s/main/import"),
+        ("/servers/create", "/servers"),
+        ("/servers/delete", "/servers"),
     ],
 )
 def test_a_get_of_a_writers_path_leads_to_its_page(site: Portal, mode: str, path: str, page: str) -> None:

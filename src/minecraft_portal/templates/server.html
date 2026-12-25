@@ -1,8 +1,9 @@
 {#- A server's page (control.read_status, server): the status card (its scene, the state as the
     page's heading, who is online as faces, its Minecraft version, modpack, sleep, owner and
     managers) for everyone signed in, with the start while it neither runs nor is being changed
-    (start_token: for those who may start it, may_start; its words by the state, start_key;
-    other: the server that runs now, if another); "Play on it" for those who do not manage it.
+    (start.html: start_token for those who may start it, may_start; its words by the state; while
+    another server runs, conflict, that one named and, for who may, the start that stops it
+    first); "Play on it" for those who do not manage it.
     For its managers and the maintainers (manages), below "For the maintainers": while requests
     may be made (controls) the stop and the restart (server_token, each behind a confirmation),
     the players (players_token: op, deop, kick; ban behind a confirmation; pardon) and the settings
@@ -11,6 +12,7 @@
     the work. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
+{% from "start.html" import start_form with context %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
 {% set state = scene(server.state) %}
@@ -19,14 +21,11 @@
 <div class="scene" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
 <h1 id="h-status"><span class="eyebrow">{{ t("status_eyebrow") }}</span><span class="state-word">{{ t("state_word_" + state) }}</span></h1>
 <p>{{ t("server_is_" + state) }}</p>
-{% if start_token %}
-<form class="start" method="post" action="/server/start"><input type="hidden" name="token" value="{{ start_token }}">{% include "ids.html" %}
-<button class="go big">{{ icon("play") }} {{ t(start_key(server.state)) }}</button></form>
-{% elif server.startable and not may_start and here.server.active %}
+{{ start_form(here.server, server.state, start_token, conflict) }}
+{% if not start_token and server.startable and not may_start and here.server.active %}
 {% set join %}<a href="{{ here.server.href('join') }}">{{ t("nav_join") }}</a>{% endset %}
 <p class="callout">{{ icon("lock") }}<span>{{ t("server_start_whitelist", join=join) }}</span></p>
 {% endif %}
-{% if other %}<p class="hint">{{ t("server_other_running", title=other.title) }}</p>{% endif %}
 {% if server.state in ("online", "starting") %}
 <p><strong>{{ t("server_players", online=server.players | length, most=server.max_players or "?") }}</strong></p>
 <span class="xp {{ xp(server.players | length, server.max_players) }}" aria-hidden="true"><span></span></span>

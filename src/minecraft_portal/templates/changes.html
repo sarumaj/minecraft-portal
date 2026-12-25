@@ -1,0 +1,11 @@
+{#- The lifecycle requests (changes: servers.Lifecycle, the newest first) with the host's states and
+    fixed texts for its message keys (srv_<key>); request_class: a state's badge class. -#}
+{% from "icons.html" import icon %}
+<ul class="items">
+{% for item in changes %}
+<li><span class="what"><strong>{{ t("lifecycle_" + item.action, server=item.server or "?") }}</strong>
+<small>{{ t("request_meta", user=item.by or "?", date=when(item.updated) if item.updated else "?") }}</small>
+<small>{{ t("srv_" + item.message) if item.message else t("is_unknown") }}</small></span>
+<span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
+{% endfor %}
+</ul>

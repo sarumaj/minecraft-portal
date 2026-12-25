@@ -8,12 +8,15 @@ import urllib.parse
 from collections.abc import Mapping
 from pathlib import Path
 
-MODES = ("view", "decide", "packs", "imports", "control")
+MODES = ("view", "decide", "packs", "imports", "control", "servers")
 # The form secret's least length: it signs every form's token.
 SECRET_MIN = 32
 MB = 1_000_000
 GROUP = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+# A new server's name (its id and DNS label, fixed at its creation): 3 to 20 lower-case letters,
+# digits and "-", starting with a letter, not ending in "-", no "--" (IDN's xn--).
+SERVER_NAME = re.compile(r"^(?!.*--)[a-z][a-z0-9-]{1,18}[a-z0-9]$")
 DOMAIN = re.compile(
     r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
@@ -63,6 +66,11 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     control_status_file: Path = Path("/data/control-status/status.json")
     backups_dir: Path = Path("/data/backups")
     starts_per_hour: int = 3
+    # A family member may stop a server for another once it has been empty this long.
+    replace_empty_minutes: int = 3
+    server_requests_dir: Path = Path("/data/server-requests")
+    # Server names no server may take besides lifecycle.RESERVED (the role's minecraft_reserved_names).
+    reserved_servers: frozenset[str] = frozenset()
     servers_status_file: Path = Path("/data/servers-status/status.json")
     people_file: Path = Path("/data/people/people.json")
     # The servers while the host's servers-status is not there yet (read-only); goes in step F.
@@ -100,10 +108,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         for key, value in groups.items():
             if not GROUP.fullmatch(value):
                 raise ConfigError(f"{key} is no group name: {value!r}")
-        reserved = frozenset(name.strip() for name in environ.get("RESERVED", "").split(",") if name.strip())
-        for name in reserved:
-            if not RESERVED_NAME.fullmatch(name):
-                raise ConfigError(f"RESERVED holds no Minecraft name: {name!r}")
+        reserved = listed(environ, "RESERVED", RESERVED_NAME, "Minecraft name")
+        reserved_servers = listed(environ, "RESERVED_SERVERS", SERVER_ID, "server name")
         servers = tuple(item.strip() for item in environ.get("SERVERS", "main").split(",") if item.strip())
         if not servers or any(not SERVER_ID.fullmatch(item) for item in servers):
             raise ConfigError(f"SERVERS holds server ids ([a-z0-9][a-z0-9-]{{0,31}}), not {servers!r}")
@@ -136,6 +142,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             control_status_file=Path(environ.get("CONTROL_STATUS_FILE", "/data/control-status/status.json")),
             backups_dir=Path(environ.get("BACKUPS_DIR", "/data/backups")),
             starts_per_hour=number(environ, "STARTS_PER_HOUR", 3, 1),
+            replace_empty_minutes=number(environ, "REPLACE_EMPTY_MINUTES", 3, 0),
+            server_requests_dir=Path(environ.get("SERVER_REQUESTS_DIR", "/data/server-requests")),
+            reserved_servers=reserved_servers,
             servers_status_file=Path(environ.get("SERVERS_STATUS_FILE", "/data/servers-status/status.json")),
             people_file=Path(environ.get("PEOPLE_FILE", "/data/people/people.json")),
             servers=servers,
@@ -164,6 +173,15 @@ def sign_out(url: str) -> str:
     if len(url) > URL_MAX or not plain_ascii or not url.startswith("https://") or not host:
         raise ConfigError(f"SIGN_OUT_URL is an https address, not {url!r}")
     return url
+
+
+def listed(environ: Mapping[str, str], key: str, pattern: re.Pattern[str], what: str) -> frozenset[str]:
+    """A comma-separated setting's names, each one the pattern matches; ConfigError otherwise."""
+    names = frozenset(name.strip() for name in environ.get(key, "").split(",") if name.strip())
+    for name in names:
+        if not pattern.fullmatch(name):
+            raise ConfigError(f"{key} holds no {what}: {name!r}")
+    return names
 
 
 def number(environ: Mapping[str, str], key: str, default: int, least: int) -> int:
