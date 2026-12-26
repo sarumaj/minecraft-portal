@@ -691,4 +691,6 @@ TEXTS: dict[str, str] = {
     "m_profile_off": "This portal does not keep Minecraft names on profiles.",
     "m_profile_rate": "That is enough names looked up for an hour; please try again later.",
     "m_profile_full": "The profiles are full: nothing was changed; tell a maintainer.",
+    # The portal's own sign-in (AUTH_MODE=oidc).
+    "signin_failed": "The sign-in did not work. Please try again from the front page.",
 }

@@ -7,6 +7,7 @@ import re
 import urllib.parse
 from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 MODES = ("view", "decide", "packs", "imports", "control", "servers")
 # The form secret's least length: it signs every form's token.
@@ -52,6 +53,14 @@ HEADERS = {
     "HEADER_EMAIL": "Remote-Email",
     "HEADER_NAME": "Remote-Name",
 }
+# AUTH_MODE: the proxy's headers (forward authentication), or the portal's own OpenID Connect sign-in.
+AUTH_MODES = ("proxy", "oidc")
+# A client secret that signs ID tokens (HS256) at least.
+HS256_SECRET_MIN = 32
+# An OAuth scope (RFC 6749, 3.3), a claim's name, a client id (printable ASCII).
+SCOPE = re.compile(r"^[\x21\x23-\x5b\x5d-\x7e]{1,64}$")
+CLAIM = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
+CLIENT_ID = re.compile(r"^[\x21-\x7e]{1,255}$")
 RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
 # The settings of the single-server layout (0.4), each a file in a folder that now holds a
 # folder per server: a container still given one stops at its start instead of writing beside
@@ -98,6 +107,20 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # is looked up at Mojang first (profiles.NameCheck).
     profiles_dir: Path | None = None
     mojang_check: bool = True
+    # How a person signs in (AUTH_MODE): proxy (the headers above) or oidc (the portal's own
+    # OpenID Connect client, its session cookie in every mode). The portal's own address
+    # (PUBLIC_URL, https://host, its redirect URI <public_url>/auth/callback); the issuer, the
+    # client, the scopes, the claims for the name and groups, and how long a session holds.
+    auth_mode: str = "proxy"
+    public_url: str = ""
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: tuple[str, ...] = ("openid", "profile", "email", "groups")
+    oidc_user_claim: str = "preferred_username"
+    oidc_groups_claim: str = "groups"
+    oidc_algorithm: str = "RS256"
+    session_hours: int = 12
     reserved: frozenset[str] = frozenset()
     max_friends: int = 3
     max_per_day: int = 5
@@ -160,6 +183,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         if mojang not in ("", "0", "1"):
             raise ConfigError(f"MOJANG_CHECK is 0 or 1, not {mojang!r}")
         profiles = environ.get("PROFILES_DIR", "")
+        auth = oidc_settings(environ, mode)
         group_noun = " ".join(environ.get("GROUP_NOUN", "").split()) or "friends"
         if len(group_noun) > NOUN_MAX or not group_noun.isprintable():
             raise ConfigError(f"GROUP_NOUN is at most {NOUN_MAX} printable characters, not {group_noun!r}")
@@ -192,6 +216,16 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             header_name=headers["HEADER_NAME"],
             profiles_dir=Path(profiles) if profiles else None,
             mojang_check=mojang != "0",
+            auth_mode=str(auth["auth_mode"]),
+            public_url=str(auth["public_url"]),
+            oidc_issuer=str(auth["oidc_issuer"]),
+            oidc_client_id=str(auth["oidc_client_id"]),
+            oidc_client_secret=str(auth["oidc_client_secret"]),
+            oidc_scopes=cast(tuple[str, ...], auth["oidc_scopes"]),
+            oidc_user_claim=str(auth["oidc_user_claim"]),
+            oidc_groups_claim=str(auth["oidc_groups_claim"]),
+            oidc_algorithm=str(auth["oidc_algorithm"]),
+            session_hours=number(environ, "SESSION_HOURS", 12, 1) if auth_mode_of(auth) == "oidc" else 12,
             reserved=reserved,
             max_friends=number(environ, "MAX_FRIENDS", 3, 0),
             max_per_day=number(environ, "MAX_PER_DAY", 5, 1),
@@ -217,6 +251,87 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             sign_out_url=sign_out(environ.get("SIGN_OUT_URL", "")),
             user_domain=user_domain,
         )
+
+
+def oidc_settings(environ: Mapping[str, str], mode: str) -> dict[str, object]:
+    """AUTH_MODE and, for oidc, the client's settings: PUBLIC_URL (the portal's https origin),
+    OIDC_ISSUER (an https address), OIDC_CLIENT_ID, the secret in OIDC_CLIENT_SECRET_FILE, the scopes
+    (OIDC_SCOPES, openid among them), the claims (OIDC_USER_CLAIM, OIDC_GROUPS_CLAIM). The view mode
+    signs people in and needs them all; the writers read the session alone (the form secret signs
+    it), so they take them when given. ConfigError for one that is wrong."""
+    auth_mode = environ.get("AUTH_MODE", "") or "proxy"
+    if auth_mode not in AUTH_MODES:
+        raise ConfigError(f"AUTH_MODE is proxy or oidc, not {auth_mode!r}")
+    scopes = tuple(environ.get("OIDC_SCOPES", "openid profile email groups").replace(",", " ").split())
+    found: dict[str, object] = {
+        "auth_mode": auth_mode,
+        "public_url": environ.get("PUBLIC_URL", "").rstrip("/"),
+        "oidc_issuer": environ.get("OIDC_ISSUER", ""),
+        "oidc_client_id": environ.get("OIDC_CLIENT_ID", ""),
+        "oidc_client_secret": "",
+        "oidc_scopes": scopes,
+        "oidc_user_claim": environ.get("OIDC_USER_CLAIM", "") or "preferred_username",
+        "oidc_groups_claim": environ.get("OIDC_GROUPS_CLAIM", "") or "groups",
+        "oidc_algorithm": environ.get("OIDC_ALGORITHM", "") or "RS256",
+    }
+    if auth_mode != "oidc":
+        return found
+    if environ.get("SIGN_OUT_URL"):
+        raise ConfigError("SIGN_OUT_URL is the proxy's; with AUTH_MODE=oidc the portal signs out itself")
+    needed = mode == "view"
+    public_url = str(found["public_url"])
+    if (needed or public_url) and not https_origin(public_url):
+        raise ConfigError(f"PUBLIC_URL is the portal's https address without a path, not {public_url!r}")
+    issuer = str(found["oidc_issuer"])
+    if (needed or issuer) and not (https_origin(issuer, path=True) and "?" not in issuer and "#" not in issuer):
+        raise ConfigError(f"OIDC_ISSUER is an https address, not {issuer!r}")
+    client_id = str(found["oidc_client_id"])
+    if (needed or client_id) and not CLIENT_ID.fullmatch(client_id):
+        raise ConfigError("OIDC_CLIENT_ID is 1 to 255 printable ASCII characters")
+    if "openid" not in scopes or not all(SCOPE.fullmatch(scope) for scope in scopes) or len(scopes) > 20:
+        raise ConfigError(f"OIDC_SCOPES are scopes, openid among them, not {' '.join(scopes)!r}")
+    if found["oidc_algorithm"] not in ("RS256", "HS256"):
+        raise ConfigError(f"OIDC_ALGORITHM is RS256 or HS256, not {found['oidc_algorithm']!r}")
+    for key in ("oidc_user_claim", "oidc_groups_claim"):
+        if not CLAIM.fullmatch(str(found[key])):
+            raise ConfigError(f"{key.upper()} is no claim's name: {found[key]!r}")
+    if needed:
+        found["oidc_client_secret"] = client_secret(environ, str(found["oidc_algorithm"]))
+    return found
+
+
+def client_secret(environ: Mapping[str, str], algorithm: str) -> str:
+    """The OpenID Connect client's secret, from OIDC_CLIENT_SECRET_FILE: printable, and for HS256
+    (it signs the ID tokens then) at least HS256_SECRET_MIN characters; ConfigError otherwise."""
+    secret_file = Path(environ.get("OIDC_CLIENT_SECRET_FILE", "/run/secrets/oidc"))
+    try:
+        secret = secret_file.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError) as error:
+        raise ConfigError(f"OIDC_CLIENT_SECRET_FILE {secret_file} cannot be read") from error
+    if not secret or not secret.isprintable():
+        raise ConfigError("OIDC_CLIENT_SECRET_FILE holds no client secret")
+    if algorithm == "HS256" and len(secret) < HS256_SECRET_MIN:
+        raise ConfigError(f"OIDC_ALGORITHM HS256 needs a client secret of at least {HS256_SECRET_MIN} characters")
+    return secret
+
+
+def auth_mode_of(auth: dict[str, object]) -> str:
+    """The sign-in's mode of oidc_settings' answer."""
+    return str(auth["auth_mode"])
+
+
+def https_origin(url: str, path: bool = False) -> bool:
+    """Whether url is an https address with a host (and a usable port), no credentials, of at most
+    URL_MAX printable ASCII characters; with a path only when path."""
+    if len(url) > URL_MAX or not url.isascii() or not all(33 <= ord(char) <= 126 for char in url):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port
+    except ValueError:
+        return False
+    plain = path or (parts.path in ("", "/") and not parts.query and not parts.fragment)
+    return parts.scheme == "https" and bool(parts.hostname) and "@" not in parts.netloc and plain
 
 
 def identity_headers(environ: Mapping[str, str]) -> dict[str, str]:

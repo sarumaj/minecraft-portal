@@ -23,6 +23,8 @@ one without its form's token, and answers only its own routes:
             GET  /deleted                the deleted servers in their grace period (maintainers)
             GET  /profile                the person's profile: who they are, their Minecraft names
             POST /profile                their own Minecraft names (PROFILES_DIR), then 303 back
+            GET  /auth/callback, /signout   the portal's own sign-in's answer, its sign-out
+                                         (AUTH_MODE=oidc)
             POST /join                   a request, then 303 to /s/<id>/join  (family)
             GET  /p/<id>.mrpack          a server's current modpack, for anybody (no person)
             GET  /icon, /favicon.ico     the icon
@@ -60,6 +62,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import hmac
 import ipaddress
 import json
 import pathlib
@@ -77,7 +80,7 @@ from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTo
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import __version__, branding, control, imports, lifecycle, packs, profiles, servers, signup, ui
+from . import __version__, branding, control, imports, lifecycle, oidc, packs, profiles, servers, signup, ui
 from .config import Config
 from .security import (
     Limit,
@@ -161,6 +164,8 @@ PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 # A person's own Minecraft names (their profile), and how many new ones a person may have looked
 # up at Mojang an hour.
 PURPOSE_PROFILE = "profile"
+# The portal's own sign-out (AUTH_MODE=oidc).
+PURPOSE_SIGN_OUT = "sign-out"
 LOOKUPS_PER_HOUR = 10
 # The deleted servers' and the access page's states a server is deleted from (a failed creation too).
 DELETABLE = ("active", "failed")
@@ -182,6 +187,10 @@ OPEN_PATHS = frozenset({"/", "/healthz", "/static/portal.css", FONT_PATH, "/icon
 PUBLIC_PACK = re.compile(r"^/p/([a-z0-9][a-z0-9-]{0,31})\.mrpack$")
 PACK_PER_MINUTE = 20
 PACK_SECONDS = 300
+
+
+# The portal's own sign-in's paths (AUTH_MODE=oidc, view): never sent on to /signin.
+SIGN_IN_PATHS = frozenset({"/signin", "/auth/callback", "/signout"})
 
 
 def is_open(path: str) -> bool:
@@ -302,7 +311,18 @@ def who() -> Who:
     if is_open(request.path):
         g.who = found = Who("", "")
         return found
-    config = cast(Portal, current_app.extensions["portal"]).config
+    portal = cast(Portal, current_app.extensions["portal"])
+    config = portal.config
+    if portal.sessions is not None:
+        # The portal's own sign-in: its session cookie alone (the headers are anybody's then).
+        loaded = portal.sessions.load_session(request.cookies.get(oidc.SESSION_COOKIE, ""))
+        if loaded is None:
+            g.who = found = Who("", "")
+        else:
+            signed_in = loaded[0]
+            name = display_name([signed_in.name.encode().decode("latin-1")], signed_in.user)
+            g.who = found = Who(signed_in.user, name, signed_in.groups, signed_in.email)
+        return found
     values = request.headers.getlist(config.header_user)
     user = remote_user(values, config.user_domain)
     if user is None:
@@ -363,6 +383,25 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         # A new Minecraft name on a profile is looked up at Mojang (MOJANG_CHECK), its answer kept.
         self.name_check = profiles.NameCheck()
         self.lookup_limit = Limit(LOOKUPS_PER_HOUR, 3600.0)
+        # The portal's own sign-in (AUTH_MODE=oidc): the sessions in every mode, the client in view.
+        self.sessions: oidc.Sessions | None = None
+        self.client: oidc.Client | None = None
+        if config.auth_mode == "oidc":
+            self.sessions = oidc.Sessions(config.secret, config.session_hours)
+            if config.mode == "view":
+                settings = oidc.Settings(
+                    issuer=config.oidc_issuer,
+                    client_id=config.oidc_client_id,
+                    client_secret=config.oidc_client_secret,
+                    public_url=config.public_url,
+                    scopes=config.oidc_scopes,
+                    user_claim=config.oidc_user_claim,
+                    groups_claim=config.oidc_groups_claim,
+                    user_domain=config.user_domain,
+                    algorithm=config.oidc_algorithm,
+                )
+                # The clock as it is at each call (the tests set their own).
+                self.client = oidc.Client(settings, lambda: self.clock())  # pylint: disable=unnecessary-lambda
 
     # Who may do what, on which server.
 
@@ -489,6 +528,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             person_user=who().user or "",
             initial=name[:1].upper(),
             sign_out_url=self.config.sign_out_url,
+            sign_out_token=(
+                make_token(self.config.secret, PURPOSE_SIGN_OUT, who().user or "", self.clock())
+                if self.client is not None and who().user
+                else ""
+            ),
             version=__version__,
             **context,
         )
@@ -603,10 +647,72 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def signin(self) -> Response:
         """Sign in: behind the proxy's sign-in, so a member arrives here signed in; 303 to the
-        servers (refused like every page for anyone else)."""
+        servers (refused like every page for anyone else). With the portal's own sign-in, a person
+        not signed in yet goes to the issuer (a new sign-in's state, nonce and PKCE verifier in its
+        cookie)."""
+        if self.client is not None and self.sessions is not None and not who().user:
+            login = oidc.new_login()
+            try:
+                address = self.client.authorize_url(login["state"], login["nonce"], login["verifier"])
+            except oidc.SignInFailed as error:
+                print(f"sign-in: {error}", file=sys.stderr, flush=True)
+                return self.page_error(502, "signin_failed")
+            response = see_other(address)
+            set_cookie(response, oidc.LOGIN_COOKIE, self.sessions.dump_login(login), oidc.LOGIN_SECONDS)
+            return response
         if not self.member():
             return self.page_error(403, "forbidden")
         return see_other("/servers")
+
+    def callback(self) -> Response:
+        """The issuer's answer to a sign-in (/auth/callback): its state that of the sign-in's cookie,
+        the code exchanged and the ID token checked (oidc.Client.sign_in), then the session's
+        cookie and 303 to the servers; a fixed error page for anything else (the reason on stderr)."""
+        issuer, sessions = self.client, self.sessions
+        if issuer is None or sessions is None:
+            return self.page_error(404, "not_found")
+        login = sessions.load_login(request.cookies.get(oidc.LOGIN_COOKIE, ""))
+        state, code = request.args.get("state", ""), request.args.get("code", "")
+        if login is None or not hmac.compare_digest(state.encode(), login["state"].encode()):
+            print("sign-in: the answer is no sign-in's of this browser (state, cookie)", file=sys.stderr, flush=True)
+            response = self.page_error(400, "signin_failed")
+        elif request.args.get("error") or not code or len(code) > 2048:
+            error = request.args.get("error", "")
+            reason = error if re.fullmatch(r"[a-z_]{1,64}", error) else "no code"
+            print(f"sign-in: the issuer answered {reason}", file=sys.stderr, flush=True)
+            response = self.page_error(403, "signin_failed")
+        else:
+            try:
+                person, id_token = issuer.sign_in(code, login["verifier"], login["nonce"])
+            except oidc.SignInFailed as error:
+                print(f"sign-in: {error}", file=sys.stderr, flush=True)
+                response = self.page_error(502, "signin_failed")
+            else:
+                response = see_other("/servers")
+                set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_session(person, id_token), sessions.seconds)
+        response.delete_cookie(oidc.LOGIN_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    def signout(self) -> Response:
+        """Sign out of the portal's own sign-in (a POST of the header's form, its token the person's):
+        the session's cookie gone, then the issuer's logout
+        (its end_session_endpoint, back to the front page) when it has one, else the front page."""
+        issuer, sessions = self.client, self.sessions
+        if issuer is None or sessions is None:
+            return self.page_error(404, "not_found")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        token = form.get("token", "")
+        if not (
+            same_site(browser())
+            and token_valid(self.config.secret, PURPOSE_SIGN_OUT, who().user or "", token, self.clock())
+        ):
+            return plain(403, "refused\n")
+        loaded = sessions.load_session(request.cookies.get(oidc.SESSION_COOKIE, ""))
+        response = see_other(issuer.logout_url(loaded[1] if loaded else "", f"{self.config.public_url}/"))
+        response.delete_cookie(oidc.SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
 
     def servers_page(self) -> Response:
         """The servers: each with its title, address, state, owner and the person's role."""
@@ -1681,6 +1787,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
+def set_cookie(response: Response, name: str, value: str, seconds: int) -> None:
+    """A cookie of the portal's own sign-in: __Host- (Secure, Path=/, no Domain), HttpOnly,
+    SameSite=Lax (sent on the issuer's redirect back and on links, never on another site's POST)."""
+    response.set_cookie(name, value, max_age=seconds, path="/", secure=True, httponly=True, samesite="Lax")
+
+
 def client() -> str:
     """Who asks, for the front page's limit: the proxy's X-Real-Ip (the address the proxy was
     reached from, a visitor's own copy replaced) when it is an IP address, else the peer's."""
@@ -1789,6 +1901,9 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/", "front_page", portal.front_page)
         route("/servers", "servers_page", portal.servers_page)
         route("/signin", "signin", portal.signin)
+        if config.auth_mode == "oidc":
+            route("/auth/callback", "callback", portal.callback)
+            route("/signout", "signout", portal.signout, ("POST",))
         route("/s", "switch", portal.switch)
         route("/s/<server_id>", "server_page", portal.server_page)
         route("/s/<server_id>/packs", "pack_page", portal.pack_page)
@@ -1827,6 +1942,15 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         # A Remote-User that cannot be used is no person: refused everywhere but the open paths.
         if not is_open(request.path) and who().user is None:
             return portal.page_error(403, "m_user")
+        # The portal's own sign-in: a page asked for without a session leads to it (view's pages).
+        if (
+            portal.client is not None
+            and request.method in ("GET", "HEAD")
+            and not is_open(request.path)
+            and request.path not in SIGN_IN_PATHS
+            and not who().user
+        ):
+            return see_other("/signin")
         return None
 
     @app.before_request
