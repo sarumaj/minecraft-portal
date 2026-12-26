@@ -327,6 +327,29 @@ def test_the_outcomes_kept_are_bounded(docker: Site) -> None:
     assert min(registry["requests"]) == f"20261226T100000Z-{15:08x}"
 
 
+def test_a_request_whose_outcome_was_forgotten_is_not_done_again(docker: Site) -> None:
+    # More than OUTCOMES_MAX requests within a day: the oldest outcome goes, and its file with it;
+    # the stop it was must not be done again (and again, every round) on the server running now.
+    create(docker, "survival")
+    control_file(docker, "survival", "stop")
+    for _ in range(engine.OUTCOMES_MAX):
+        control_file(docker, "survival", "backup")
+    for _ in range(engine.OUTCOMES_MAX // engine.BATCH + 2):
+        docker.tick()
+    left = sorted(path.stem for path in (docker.site.root / "control").glob("*.json"))
+    assert left == sorted(docker.engine.load()["control"]) and len(left) == engine.OUTCOMES_MAX
+    docker.runtime.containers["mc-survival"] = "online"
+    docker.runtime.calls.clear()
+    docker.tick()
+    docker.tick()
+    assert docker.runtime.calls == [] and docker.runtime.containers["mc-survival"] == "online"
+    # A new request is done as before (control_file's ids count the files: one more first).
+    (docker.site.root / "control" / ".placeholder").write_text("")
+    control_file(docker, "survival", "stop")
+    docker.tick()
+    assert docker.runtime.calls == [("stop", "mc-survival")]
+
+
 def test_a_round_takes_a_few_requests_at_a_time(docker: Site) -> None:
     create(docker, "survival")
     for _ in range(engine.BATCH + 3):

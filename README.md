@@ -500,7 +500,7 @@ token whole: its signature by the one algorithm configured (`OIDC_ALGORITHM`: RS
 issuer's JWKS, 2048 bits at least, the default; or HS256 with the client secret, of at least 32
 characters; any other, `none` among them, is refused), `iss` (the configured issuer exactly),
 `aud` (the client id alone: a token for other audiences too is refused; `azp`, when there, the
-client id), `exp` and `iat` (finite numbers, a minute's leeway), `nonce` and `sub`. The person's claims are the ID token's and, when the issuer has a
+client id), `exp` and `iat` (finite numbers, a minute's leeway), `nbf` when there (the same), `nonce` and `sub`. The person's claims are the ID token's and, when the issuer has a
 userinfo endpoint, the userinfo's over them (the same `sub`): the name from `OIDC_USER_CLAIM`
 (after `USER_DOMAIN`, the same rule as `Remote-User`: a name the portal cannot use is no sign-in),
 the groups from `OIDC_GROUPS_CLAIM`, `email` and `name`. The portal keys everything on that name
@@ -611,7 +611,8 @@ host's own jobs.
 - the person, against `people.json`: without it the engine does nothing. A lifecycle action needs a
   maintainer; a title also a manager. A start needs a player or a maintainer; a stop, a restart or a
   replacement's stop needs the server's manager or a maintainer.
-- at most ten requests of each kind a round, outcomes kept two days (at most 200);
+- at most ten requests of each kind a round, outcomes kept two days (at most 200: beyond them the
+  oldest go with their request files, so no request is done twice);
 - containers only its own: named `DOCKER_PREFIX<id>`, labelled `org.minecraft-portal.server=<id>`,
   checked before every stop or removal, and acted on by their id.
 

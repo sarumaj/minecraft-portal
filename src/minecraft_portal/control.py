@@ -323,7 +323,8 @@ def list_requests(control_dir: Path) -> list[dict[str, Any]]:
 def unfinished(requests: list[dict[str, Any]], states: dict[str, str]) -> list[dict[str, Any]]:
     """The requests the host has not finished (states: by request id; no state yet, queued or
     running). The host keeps the state of every request whose file is still there, and removes
-    the files of finished ones a day after (so the starts of the last hour can be counted here)."""
+    the files of finished ones a day after (so the starts of the last hour can be counted here;
+    the docker backend's engine removes them sooner beyond its OUTCOMES_MAX outcomes kept)."""
     return [request for request in requests if states.get(str(request["id"]), "queued") in ("queued", "running")]
 
 

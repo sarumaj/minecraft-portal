@@ -494,7 +494,16 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
                         os.unlink(folder / f"{request_id}.json")
                 if age > KEEP_SECONDS:
                     del kept[request_id]
+            # Beyond OUTCOMES_MAX the oldest go, each with its file: an outcome forgotten while its
+            # file stays would have the request done again (and counted as waiting by the pages).
             for request_id in sorted(kept)[:-OUTCOMES_MAX]:
+                if control.ID.fullmatch(request_id):
+                    try:
+                        os.unlink(folder / f"{request_id}.json")
+                    except FileNotFoundError:
+                        pass
+                    except OSError:
+                        continue
                 del kept[request_id]
 
     # The control requests.

@@ -1,6 +1,6 @@
 """The portal's own OpenID Connect sign-in (AUTH_MODE=oidc) against a fake issuer: discovery,
 the code flow with PKCE, state and nonce, the ID token checked whole (RS256 by the issuer's keys,
-HS256 with the client secret; iss, aud, azp, exp, iat, nonce, sub), the userinfo's claims, the
+HS256 with the client secret; iss, aud, azp, exp, iat, nbf, nonce, sub), the userinfo's claims, the
 session cookie every mode reads (and no proxy header any more), the logout, and the settings."""
 
 # The test names say what each test checks.
@@ -11,10 +11,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
+import io
 import json
 import pathlib
+import urllib.error
 import urllib.parse
 import urllib.request
+from email.message import Message
 from typing import Any
 
 import pytest
@@ -266,8 +270,11 @@ def test_the_groups_and_name_come_from_the_userinfo_too(site: Portal, issuer: Is
         {"aud": [CLIENT_ID], "azp": "another"},
         {"exp": NOW - 61},
         {"iat": NOW + 61},
+        {"nbf": NOW + 61},
+        {"nbf": "now"},
         {"exp": "soon"},
         {"exp": float("inf")},
+        {"exp": 10**400},
         {"nonce": "änother"},
         {"nonce": "another"},
         {"sub": ""},
@@ -281,6 +288,11 @@ def test_an_id_token_not_as_it_should_be_makes_no_session(
     reply, cookie = sign_in(site, issuer)
     assert reply.status == 502 and not cookie and "The sign-in did not work" in text(reply)
     assert "sign-in: the" in capsys.readouterr().err
+
+
+def test_an_id_token_valid_from_now_is_taken(site: Portal, issuer: Issuer) -> None:
+    issuer.id_token_changes = {"nbf": NOW + 60}
+    assert sign_in(site, issuer)[1]
 
 
 def test_an_id_token_for_this_client_alone_is_taken(site: Portal, issuer: Issuer) -> None:
@@ -460,12 +472,22 @@ class Body:
         return None
 
 
+class BrokenBody(io.BytesIO):
+    """An error answer's body that breaks off."""
+
+    def read(self, size: int | None = -1) -> bytes:
+        raise http.client.IncompleteRead(b"")
+
+
 def test_the_issuer_is_reached_over_https_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(oidc.SignInFailed, match="https"):
         oidc.fetch_https(urllib.request.Request("http://id.example.org/"))
     answers: list[tuple[Any, tuple[int, bytes] | None]] = [
         (Body(b"{}"), (200, b"{}")),
         (OSError("down"), None),
+        (http.client.IncompleteRead(b"{"), None),
+        (http.client.BadStatusLine("x"), None),
+        (urllib.error.HTTPError("https://id.example.org/", 500, "Error", Message(), BrokenBody()), None),
         (Body(b"x" * 300_000), None),
     ]
     for answer, wanted in answers:

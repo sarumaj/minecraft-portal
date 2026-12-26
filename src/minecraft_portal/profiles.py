@@ -10,6 +10,7 @@ no name is held by two people.
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import threading
@@ -139,7 +140,7 @@ def mojang_lookup(name: str) -> bool:
         if error.code in (400, 404):
             return False
         raise CheckFailed(f"Mojang answered {error.code}") from error
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise CheckFailed(f"Mojang cannot be reached: {type(error).__name__}") from error
     finally:
         LOOKUPS.release()
