@@ -352,63 +352,64 @@ lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJ
 
 ## Environment
 
-| Variable                  | Default                            | What                                                                                                       |
-|---------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `MODE`                    | `view`                             | `view`, `decide`, `packs`, `imports`, `control` or `servers`                                               |
-| `SECRET_FILE`             | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all six                                              |
-| `SERVERS_STATUS_FILE`     | `/data/servers-status/status.json` | the servers job's status: the servers, their instances and roles                                           |
-| `PEOPLE_FILE`             | `/data/people/people.json`         | the host's people: their groups (and Minecraft names)                                                      |
-| `REQUESTS_DIR`            | `/data/requests`                   | the requests, `<id>/requests.json` (`view` writes)                                                         |
-| `DECISIONS_DIR`           | `/data/decisions`                  | the decisions, `<id>/decisions.json` (`decide` writes)                                                     |
-| `SIGNUP_STATUS_DIR`       | `/data/status`                     | the whitelist job's status, `<id>/status.json`: the names' accounts                                        |
-| `PACKS_DIR`               | `/data/packs`                      | the uploaded packs and `CURRENT.txt`, in `<id>/`                                                           |
-| `APPLIED_DIR`             | (none)                             | the pack job's applied folders, `<id>/.failed`                                                             |
-| `IMPORTS_DIR`             | `/data/imports`                    | the world archives and their requests, in `<id>/` (`imports` writes)                                       |
-| `IMPORT_STATUS_DIR`       | `/data/import-status`              | the import job's status, `<id>/status.json`: each import's state                                           |
-| `CONTROL_DIR`             | `/data/control`                    | the control requests of every server (`control` writes)                                                    |
-| `CONTROL_STATUS_FILE`     | `/data/control-status/status.json` | the control job's status: the servers, players, requests                                                   |
-| `BACKUPS_DIR`             | `/data/backups`                    | the world backups, in `<id>/` (`view` lists and serves them)                                               |
-| `SERVER_REQUESTS_DIR`     | `/data/server-requests`            | the lifecycle requests of every server (`servers` writes)                                                  |
-| `RESERVED_SERVERS`        | (none)                             | names no new server may take besides the built-in ones (File contracts), comma-separated                   |
-| `REPLACE_EMPTY_MINUTES`   | `3`                                | how long the running server must have been empty before anyone may stop it for another (`control`, `view`) |
-| `STARTS_PER_HOUR`         | `3`                                | starts a person may ask for an hour (each server's apart)                                                  |
-| `READ_ONLY`               | `0`                                | `1`: every page read-only, no form taken (maintenance, a migration)                                        |
-| `SERVERS`                 | `main`                             | the servers shown (read-only) while `servers-status` is missing                                            |
-| `BRANDING_DIR`            | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                         |
-| `PLAYER_GROUPS`           | (`FAMILY_GROUP`)                   | the players' groups, comma-separated: each uses the portal and asks to be let in                           |
-| `ADMIN_GROUPS`            | (`MAINTAINER_GROUP`)               | the maintainers' groups, comma-separated: each runs every server                                           |
-| `FAMILY_GROUP`            | `family`                           | the players' group while `PLAYER_GROUPS` is not set                                                        |
-| `GROUP_NOUN`              | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                             |
-| `MAINTAINER_GROUP`        | `maintainers`                      | the maintainers' group while `ADMIN_GROUPS` is not set                                                     |
-| `HEADER_USER`             | `Remote-User`                      | the proxy's header with the person's name                                                                  |
-| `HEADER_GROUPS`           | `Remote-Groups`                    | the proxy's header with their groups (comma-separated)                                                     |
-| `HEADER_EMAIL`            | `Remote-Email`                     | the proxy's header with their mail address                                                                 |
-| `HEADER_NAME`             | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                |
-| `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                         |
-| `MOJANG_CHECK`            | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)          |
-| `RESERVED`                | (none)                             | Minecraft names always let in on main (optional), comma-separated                                          |
-| `MAX_FRIENDS`             | `3`                                | pending requests for friends a person may have (per server)                                                |
-| `MAX_PER_DAY`             | `5`                                | requests a person may make a day (per server)                                                              |
-| `MAX_UPLOAD_MB`           | `256`                              | a pack's largest size (MB, 10^6 bytes)                                                                     |
-| `MIN_FREE_MB`             | `512`                              | the space an upload must leave free on its folder's disk                                                   |
-| `UPLOAD_SECONDS`          | `1800`                             | the time an upload may take                                                                                |
-| `MAX_IMPORT_MB`           | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                                                          |
-| `IMPORT_SECONDS`          | `7200`                             | the time a world's upload may take                                                                         |
-| `MAX_CONNECTIONS`         | `32`                               | connections served at once (more wait in the queue)                                                        |
-| `PORT`                    | `8080`                             | the port                                                                                                   |
-| `TITLE`                   | `Minecraft`                        | the name in the header and the tab                                                                         |
-| `SIGN_OUT_URL`            | (none: no link)                    | the header's sign-out link, an `https://` address (see below)                                              |
-| `USER_DOMAIN`             | (none)                             | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)                                          |
-| `AUTH_MODE`               | `proxy`                            | `proxy`: the proxy's headers; `oidc`: the portal's own OpenID Connect sign-in ([Sign-in](#sign-in))        |
-| `PUBLIC_URL`              | (none)                             | `oidc`: the portal's own `https://` address, no path (the redirect URI is `<PUBLIC_URL>/auth/callback`)    |
-| `OIDC_ISSUER`             | (none)                             | `oidc`: the issuer, an `https://` address (its discovery at `/.well-known/openid-configuration`)           |
-| `OIDC_CLIENT_ID`          | (none)                             | `oidc`: the portal's client id at the issuer                                                               |
-| `OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc`                | `oidc`: a file with the client's secret (`view` alone)                                                     |
-| `OIDC_SCOPES`             | `openid profile email groups`      | `oidc`: the scopes asked for (`openid` among them)                                                         |
-| `OIDC_USER_CLAIM`         | `preferred_username`               | `oidc`: the claim with the person's name (`USER_DOMAIN` applies)                                           |
-| `OIDC_GROUPS_CLAIM`       | `groups`                           | `oidc`: the claim with their groups (a list, or a comma-separated text)                                    |
-| `OIDC_ALGORITHM`          | `RS256`                            | `oidc`: the ID token's signature: `RS256` (the issuer's keys) or `HS256` (the client secret, 32+ chars)    |
-| `SESSION_HOURS`           | `12`                               | `oidc`: how long a sign-in holds                                                                           |
+| Variable                  | Default                            | What                                                                                                             |
+|---------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------------|
+| `MODE`                    | `view`                             | `view`, `decide`, `packs`, `imports`, `control`, `servers`, or `engine` ([Docker backend](#docker-backend))      |
+| `SECRET_FILE`             | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all six                                                    |
+| `SERVERS_STATUS_FILE`     | `/data/servers-status/status.json` | the servers job's status: the servers, their instances and roles                                                 |
+| `PEOPLE_FILE`             | `/data/people/people.json`         | the host's people: their groups (and Minecraft names)                                                            |
+| `REQUESTS_DIR`            | `/data/requests`                   | the requests, `<id>/requests.json` (`view` writes)                                                               |
+| `DECISIONS_DIR`           | `/data/decisions`                  | the decisions, `<id>/decisions.json` (`decide` writes)                                                           |
+| `SIGNUP_STATUS_DIR`       | `/data/status`                     | the whitelist job's status, `<id>/status.json`: the names' accounts                                              |
+| `PACKS_DIR`               | `/data/packs`                      | the uploaded packs and `CURRENT.txt`, in `<id>/`                                                                 |
+| `APPLIED_DIR`             | (none)                             | the pack job's applied folders, `<id>/.failed`                                                                   |
+| `IMPORTS_DIR`             | `/data/imports`                    | the world archives and their requests, in `<id>/` (`imports` writes)                                             |
+| `IMPORT_STATUS_DIR`       | `/data/import-status`              | the import job's status, `<id>/status.json`: each import's state                                                 |
+| `CONTROL_DIR`             | `/data/control`                    | the control requests of every server (`control` writes)                                                          |
+| `CONTROL_STATUS_FILE`     | `/data/control-status/status.json` | the control job's status: the servers, players, requests                                                         |
+| `BACKUPS_DIR`             | `/data/backups`                    | the world backups, in `<id>/` (`view` lists and serves them)                                                     |
+| `SERVER_REQUESTS_DIR`     | `/data/server-requests`            | the lifecycle requests of every server (`servers` writes)                                                        |
+| `RESERVED_SERVERS`        | (none)                             | names no new server may take besides the built-in ones (File contracts), comma-separated                         |
+| `REPLACE_EMPTY_MINUTES`   | `3`                                | how long the running server must have been empty before anyone may stop it for another (`control`, `view`)       |
+| `STARTS_PER_HOUR`         | `3`                                | starts a person may ask for an hour (each server's apart)                                                        |
+| `READ_ONLY`               | `0`                                | `1`: every page read-only, no form taken (maintenance, a migration)                                              |
+| `SERVERS`                 | `main`                             | the servers shown (read-only) while `servers-status` is missing                                                  |
+| `BRANDING_DIR`            | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                               |
+| `PLAYER_GROUPS`           | (`FAMILY_GROUP`)                   | the players' groups, comma-separated: each uses the portal and asks to be let in                                 |
+| `ADMIN_GROUPS`            | (`MAINTAINER_GROUP`)               | the maintainers' groups, comma-separated: each runs every server                                                 |
+| `FAMILY_GROUP`            | `family`                           | the players' group while `PLAYER_GROUPS` is not set                                                              |
+| `GROUP_NOUN`              | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                                   |
+| `MAINTAINER_GROUP`        | `maintainers`                      | the maintainers' group while `ADMIN_GROUPS` is not set                                                           |
+| `HEADER_USER`             | `Remote-User`                      | the proxy's header with the person's name                                                                        |
+| `HEADER_GROUPS`           | `Remote-Groups`                    | the proxy's header with their groups (comma-separated)                                                           |
+| `HEADER_EMAIL`            | `Remote-Email`                     | the proxy's header with their mail address                                                                       |
+| `HEADER_NAME`             | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                      |
+| `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                               |
+| `MOJANG_CHECK`            | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
+| `RESERVED`                | (none)                             | Minecraft names always let in on main (optional), comma-separated                                                |
+| `MAX_FRIENDS`             | `3`                                | pending requests for friends a person may have (per server)                                                      |
+| `MAX_PER_DAY`             | `5`                                | requests a person may make a day (per server)                                                                    |
+| `MAX_UPLOAD_MB`           | `256`                              | a pack's largest size (MB, 10^6 bytes)                                                                           |
+| `MIN_FREE_MB`             | `512`                              | the space an upload must leave free on its folder's disk                                                         |
+| `UPLOAD_SECONDS`          | `1800`                             | the time an upload may take                                                                                      |
+| `MAX_IMPORT_MB`           | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                                                                |
+| `IMPORT_SECONDS`          | `7200`                             | the time a world's upload may take                                                                               |
+| `MAX_CONNECTIONS`         | `32`                               | connections served at once (more wait in the queue)                                                              |
+| `PORT`                    | `8080`                             | the port                                                                                                         |
+| `TITLE`                   | `Minecraft`                        | the name in the header and the tab                                                                               |
+| `SIGN_OUT_URL`            | (none: no link)                    | the header's sign-out link, an `https://` address (see below)                                                    |
+| `USER_DOMAIN`             | (none)                             | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)                                                |
+| `AUTH_MODE`               | `proxy`                            | `proxy`: the proxy's headers; `oidc`: the portal's own OpenID Connect sign-in ([Sign-in](#sign-in))              |
+| `PUBLIC_URL`              | (none)                             | `oidc`: the portal's own `https://` address, no path (the redirect URI is `<PUBLIC_URL>/auth/callback`)          |
+| `OIDC_ISSUER`             | (none)                             | `oidc`: the issuer, an `https://` address (its discovery at `/.well-known/openid-configuration`)                 |
+| `OIDC_CLIENT_ID`          | (none)                             | `oidc`: the portal's client id at the issuer                                                                     |
+| `OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc`                | `oidc`: a file with the client's secret (`view` alone)                                                           |
+| `OIDC_SCOPES`             | `openid profile email groups`      | `oidc`: the scopes asked for (`openid` among them)                                                               |
+| `OIDC_USER_CLAIM`         | `preferred_username`               | `oidc`: the claim with the person's name (`USER_DOMAIN` applies)                                                 |
+| `OIDC_GROUPS_CLAIM`       | `groups`                           | `oidc`: the claim with their groups (a list, or a comma-separated text)                                          |
+| `OIDC_ALGORITHM`          | `RS256`                            | `oidc`: the ID token's signature: `RS256` (the issuer's keys) or `HS256` (the client secret, 32+ chars)          |
+| `SESSION_HOURS`           | `12`                               | `oidc`: how long a sign-in holds                                                                                 |
+| `SERVER_BACKEND`          | `files`                            | `files`: the host's jobs do the servers' work; `docker`: the portal's engine ([Docker backend](#docker-backend)) |
 
 A wrong setting stops the container at its start (exit 2, the reason on stderr), also one of
 0.4's single-server files (`REQUESTS_FILE`, `DECISIONS_FILE`, `STATUS_FILE`,
@@ -558,6 +559,141 @@ environment:
   ADMIN_GROUPS: admins
   PLAYER_GROUPS: family,friends
 ```
+
+## Docker backend
+
+Who does the servers' work, by `SERVER_BACKEND`:
+
+- **`files`** (the default): the host's own jobs, through the [File contracts](#file-contracts)
+  ([Host setup](#host-setup)). The portal never touches a server.
+- **`docker`**: the portal's own engine, a seventh container (`MODE=engine`), makes and runs
+  [itzg/minecraft-server](https://github.com/itzg/docker-minecraft-server) containers through the
+  Docker Engine API.
+
+**The interface both backends implement is the file contract.** The six modes are the same in both:
+they write the lifecycle and control requests (`server-requests/`, `control/`) and read the status
+(`servers-status`, `control-status`), whoever does the work. With `docker`, the engine is that
+worker: it reads every request as untrusted, as the host's jobs do, does it through the Docker API,
+and writes the status files. Inside the engine a small runtime interface (run, stop, remove, state)
+does the container work. Only the engine talks to Docker; `view` and the writers, which people
+reach, never get Docker access in either backend.
+
+What the engine does:
+
+- **Create** (`create`): the name rules and reserved names (`RESERVED_SERVERS` too), at most
+  `MAX_SERVERS` servers, at most two deleted ones in their grace period (`limit_grace`), room on the
+  disk (`CREATE_NEEDS_MB`), a tier of `DOCKER_TIERS`. It gives the server a new instance and a world
+  folder, `DOCKER_DATA_DIR/worlds/<instance>/`, and makes its sign-up folders. There is no container
+  until the first start.
+- **Start, stop, restart** (the control requests): a start makes the container anew with the
+  settings of that moment, so a tier change applies at the next start. The settings are the tier's
+  memory, the title as MOTD, and the whitelist: the names approved on the server's Join page, plus
+  `RESERVED` on main. One server runs at a time (`running`); a start that replaces another stops
+  it first. The server stops itself after `SLEEP_MINUTES` without players (itzg's autostop); the
+  page then shows it stopped, and anyone on its whitelist may start it again.
+- **Delete**: the container is removed and the world kept for `GRACE_DAYS`. **Undelete** brings it
+  back. After the grace period the world is removed for good. That purge is the engine's alone,
+  and only ever of a `worlds/<32 hex>` folder it made.
+- **Grant, revoke, transfer, tier, title**: in its registry (`DOCKER_DATA_DIR/registry.json`).
+- **Status**: `servers-status` (with `limits`, `deleted`, `requests`, `running`) and
+  `control-status` (each server's state from its container: `online`, `starting`, `stopped`,
+  `failed`), every five seconds.
+
+What it does not do (their pages stay empty or their requests are answered `not_allowed`):
+modpacks, world imports, backups and restores, the players' and settings' controls, and an address
+per server (the one that runs is on `DOCKER_PORT`). For those, use the `files` backend with the
+host's own jobs.
+
+**Its checks** (the engine trusts no request file):
+
+- the request's form, replays (an id already answered, `created` older than a day or in the future),
+  and the instance;
+- the person, against `people.json`: without it the engine does nothing. A lifecycle action needs a
+  maintainer; a title also a manager. A start needs a player or a maintainer; a stop, a restart or a
+  replacement's stop needs the server's manager or a maintainer.
+- at most ten requests of each kind a round, outcomes kept two days (at most 200);
+- containers only its own: named `DOCKER_PREFIX<id>`, labelled `org.minecraft-portal.server=<id>`,
+  checked before every stop or removal, and acted on by their id.
+
+Each container runs as the engine's user (25565 by default), with every capability dropped,
+`no-new-privileges`, a memory limit of the tier's heap plus a quarter (swap the same), at most 1024
+processes and no restart policy. It mounts its world alone (`/data`) and is published on
+`DOCKER_PORT`, on `DOCKER_NETWORK` (or `bridge`).
+
+**Docker access, and the trade-off.** Give the engine a
+[docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) on a network of its own:
+
+- the engine reaches it by `DOCKER_URL`, `http://…`; a unix socket is refused;
+- never mount the raw socket in the engine;
+- never give the proxy to any other container.
+
+The proxy allows the API sections it needs (`CONTAINERS`, `IMAGES` for the first pull, `POST`) and
+nothing else. Even so, whoever may create containers through it can mount any host path. A proxy
+cannot narrow that, so **the engine is as powerful as the Docker daemon it talks to**. The portal
+keeps it to the one container that never serves a person's request, and checks every request file
+before acting. Still, prefer a rootless Docker daemon, or a Docker host or VM of its own, for the
+Minecraft containers. The `files` backend keeps all of this out of the portal; that is why it stays
+the default.
+
+| Variable               | Default                                  | What                                                                      |
+|------------------------|------------------------------------------|---------------------------------------------------------------------------|
+| `DOCKER_URL`           | (none)                                   | the docker-socket-proxy's `http(s)://host:port` (required)                |
+| `DOCKER_HOST_DATA_DIR` | (none)                                   | `DOCKER_DATA_DIR` as the Docker host sees it, an absolute path (required) |
+| `DOCKER_DATA_DIR`      | `/data/engine`                           | the engine's registry and the worlds (`worlds/<instance>/`)               |
+| `DOCKER_IMAGE`         | `docker.io/itzg/minecraft-server:stable` | the servers' image (pin a tag or digest)                                  |
+| `DOCKER_SERVER_TYPE`   | `VANILLA`                                | itzg's `TYPE` (`PAPER`, `FABRIC`, …)                                      |
+| `DOCKER_TIERS`         | `small=2048,medium=4096`                 | the memory tiers, `name=MB` (the JVM's heap)                              |
+| `DOCKER_PREFIX`        | `mc-`                                    | the containers' names' prefix                                             |
+| `DOCKER_PORT`          | `25565`                                  | the host port the running server is published on                          |
+| `DOCKER_NETWORK`       | (none: `bridge`)                         | the servers' network                                                      |
+| `MAX_SERVERS`          | `4`                                      | servers at most                                                           |
+| `GRACE_DAYS`           | `14`                                     | how long a deleted server's world is kept                                 |
+| `SLEEP_MINUTES`        | `15`                                     | a server without players stops after this long                            |
+| `CREATE_NEEDS_MB`      | `2048`                                   | the free space a creation needs on `DOCKER_DATA_DIR`'s disk               |
+
+These are the engine's settings alone; the other modes read none of them (`SERVER_BACKEND` is
+accepted everywhere, so it can stay in the shared environment). The engine's mounts:
+
+- **rw**: `DOCKER_DATA_DIR`; `servers-status` and `control-status` (it writes them);
+  `server-requests` and `control` (it removes answered requests' files a day later); the sign-ups'
+  `requests` and `decisions` parents (it makes a new server's folders and reads the approved names).
+- **ro**: `people`.
+
+A Compose sketch beside the six containers of [Deployment](#deployment) (the writers and `view`
+unchanged, `SERVER_BACKEND: docker` in the shared environment):
+
+```yaml
+  portal-engine:
+    <<: *portal
+    environment:
+      <<: *env
+      MODE: engine
+      SERVER_BACKEND: docker
+      DOCKER_URL: http://docker-proxy:2375
+      DOCKER_HOST_DATA_DIR: /srv/minecraft/data/engine
+      DOCKER_IMAGE: docker.io/itzg/minecraft-server:stable
+      DOCKER_TIERS: small=2048,medium=4096,large=6144
+    volumes:
+      - *people
+      - /srv/minecraft/data/engine:/data/engine
+      - /srv/minecraft/data/servers-status:/data/servers-status
+      - /srv/minecraft/data/control-status:/data/control-status
+      - /srv/minecraft/data/server-requests:/data/server-requests
+      - /srv/minecraft/data/control:/data/control
+      - /srv/minecraft/data/signup:/data/requests
+      - /srv/minecraft/data/signup-decisions:/data/decisions
+    networks: [minecraft-engine]
+  docker-proxy:
+    image: ghcr.io/tecnativa/docker-socket-proxy:latest   # pin a version
+    environment: {CONTAINERS: 1, IMAGES: 1, POST: 1}
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]   # or a rootless daemon's socket
+    networks: [minecraft-engine]
+networks:
+  minecraft-engine: {name: minecraft-engine, internal: true}
+```
+
+Every folder the engine writes belongs to its user (25565). The Minecraft containers need the way
+out that Minecraft needs (Mojang's sessions, the image's downloads), and the published port.
 
 ## File contracts
 

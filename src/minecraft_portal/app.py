@@ -46,6 +46,8 @@ one without its form's token, and answers only its own routes:
             POST /servers/delete, /servers/grant, /servers/revoke, /servers/transfer,
                  /servers/tier                           a server's lifecycle (maintainers)
             POST /servers/title                          its title (maintainers, its managers)
+    engine  (no page) the docker backend's engine: the lifecycle and control requests done
+            through the Docker API, the status files written (engine.py)
     all     GET  /healthz                the health check
 
 A form names its server and instance (hidden fields; an upload's in its address, so they are
@@ -80,7 +82,7 @@ from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTo
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import __version__, branding, control, imports, lifecycle, oidc, packs, profiles, servers, signup, ui
+from . import __version__, branding, control, engine, imports, lifecycle, oidc, packs, profiles, servers, signup, ui
 from .config import Config
 from .security import (
     Limit,
@@ -1894,7 +1896,13 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
     def route(path: str, endpoint: str, func: Callable[..., Response], methods: tuple[str, ...] = ("GET",)) -> None:
         app.add_url_rule(path, endpoint, func, methods=list(methods), provide_automatic_options=False)
 
-    route("/healthz", "healthz", lambda: plain(200, "ok\n"))
+    if config.mode == "engine":
+        # The docker backend's engine: no page, its health its rounds' (server.py starts them).
+        worker = engine.Engine(config, engine.DockerRuntime(config.docker_url, config.docker_prefix), clock)
+        app.extensions["engine"] = worker
+        route("/healthz", "healthz", lambda: plain(200, "ok\n") if worker.healthy() else plain(503, "stuck\n"))
+    else:
+        route("/healthz", "healthz", lambda: plain(200, "ok\n"))
     for path in (*WRITER_PATHS, *LIFECYCLE_PATHS):
         route(path, path, functools.partial(portal.writer, path), ("GET", "POST"))
     if view:
