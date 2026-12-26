@@ -5,6 +5,7 @@ container, also with a read-only root), gunicorn's control socket is off."""
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import gunicorn.http.wsgi
@@ -53,7 +54,11 @@ class Server(BaseApplication):  # pylint: disable=abstract-method  # gunicorn's
             self.cfg.set(key, value)
 
     def load(self) -> Any:
-        """The WSGI application."""
+        """The WSGI application (in the worker: the docker backend's engine starts its rounds here,
+        in the process that serves its health check)."""
+        worker = self.app.extensions.get("engine")
+        if worker is not None:
+            threading.Thread(target=worker.run_forever, name="engine", daemon=True).start()
         return self.app
 
 

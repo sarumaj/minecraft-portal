@@ -7,9 +7,17 @@ import re
 import urllib.parse
 from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
-MODES = ("view", "decide", "packs", "imports", "control", "servers")
+MODES = ("view", "decide", "packs", "imports", "control", "servers", "engine")
+# Who does the servers' work: the host's jobs through the file contracts, or the portal's own engine
+# against the Docker API (MODE=engine).
+BACKENDS = ("files", "docker")
+# A Docker image's reference, a container name's prefix, a memory tier (name=MB).
+IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,200}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$")
+PREFIX = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,30}$")
+TIER_SPEC = re.compile(r"^([a-z][a-z0-9-]{0,15})=([0-9]{3,6})$")
+SERVER_TYPE = re.compile(r"^[A-Z][A-Z_]{1,31}$")
 # The form secret's least length: it signs every form's token.
 SECRET_MIN = 32
 MB = 1_000_000
@@ -121,6 +129,24 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     oidc_groups_claim: str = "groups"
     oidc_algorithm: str = "RS256"
     session_hours: int = 12
+    # SERVER_BACKEND, and the docker backend's engine (MODE=engine): the Docker API (DOCKER_URL, a
+    # docker-socket-proxy's address), the image, the engine's data folder and the same folder as
+    # the Docker host sees it (its containers' worlds), the tiers (name to MB), the containers'
+    # prefix, port and network, the server type, and the limits.
+    server_backend: str = "files"
+    docker_url: str = ""
+    docker_image: str = "docker.io/itzg/minecraft-server:stable"
+    docker_data_dir: Path = Path("/data/engine")
+    docker_host_data_dir: str = ""
+    docker_tiers: dict[str, int] = dataclasses.field(default_factory=lambda: {"small": 2048, "medium": 4096})
+    docker_prefix: str = "mc-"
+    docker_port: int = 25565
+    docker_network: str = ""
+    docker_server_type: str = "VANILLA"
+    docker_max_servers: int = 4
+    docker_grace_days: int = 14
+    docker_sleep_minutes: int = 15
+    docker_create_needs: int = 2048 * MB
     reserved: frozenset[str] = frozenset()
     max_friends: int = 3
     max_per_day: int = 5
@@ -184,6 +210,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             raise ConfigError(f"MOJANG_CHECK is 0 or 1, not {mojang!r}")
         profiles = environ.get("PROFILES_DIR", "")
         auth = oidc_settings(environ, mode)
+        docker = docker_settings(environ, mode)
         group_noun = " ".join(environ.get("GROUP_NOUN", "").split()) or "friends"
         if len(group_noun) > NOUN_MAX or not group_noun.isprintable():
             raise ConfigError(f"GROUP_NOUN is at most {NOUN_MAX} printable characters, not {group_noun!r}")
@@ -225,6 +252,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             oidc_user_claim=str(auth["oidc_user_claim"]),
             oidc_groups_claim=str(auth["oidc_groups_claim"]),
             oidc_algorithm=str(auth["oidc_algorithm"]),
+            **docker,
             session_hours=number(environ, "SESSION_HOURS", 12, 1) if auth_mode_of(auth) == "oidc" else 12,
             reserved=reserved,
             max_friends=number(environ, "MAX_FRIENDS", 3, 0),
@@ -313,6 +341,75 @@ def client_secret(environ: Mapping[str, str], algorithm: str) -> str:
     if algorithm == "HS256" and len(secret) < HS256_SECRET_MIN:
         raise ConfigError(f"OIDC_ALGORITHM HS256 needs a client secret of at least {HS256_SECRET_MIN} characters")
     return secret
+
+
+def docker_settings(environ: Mapping[str, str], mode: str) -> dict[str, Any]:
+    """SERVER_BACKEND and, for MODE=engine (the docker backend alone), the engine's settings:
+    DOCKER_URL (http or https, a docker-socket-proxy's), DOCKER_HOST_DATA_DIR (an absolute path on
+    the Docker host), DOCKER_DATA_DIR, DOCKER_IMAGE, DOCKER_TIERS (name=MB, comma-separated),
+    DOCKER_PREFIX, DOCKER_PORT, DOCKER_NETWORK, DOCKER_SERVER_TYPE, MAX_SERVERS, GRACE_DAYS,
+    SLEEP_MINUTES, CREATE_NEEDS_MB. The other modes read none of them. ConfigError for one wrong."""
+    backend = environ.get("SERVER_BACKEND", "") or "files"
+    if backend not in BACKENDS:
+        raise ConfigError(f"SERVER_BACKEND is files or docker, not {backend!r}")
+    if mode != "engine":
+        return {"server_backend": backend}
+    if backend != "docker":
+        raise ConfigError("MODE=engine is the docker backend's: SERVER_BACKEND=docker")
+    url = docker_url(environ.get("DOCKER_URL", ""))
+    host_dir = environ.get("DOCKER_HOST_DATA_DIR", "").rstrip("/")
+    if not host_dir.startswith("/") or ".." in host_dir.split("/") or ":" in host_dir or not host_dir.isprintable():
+        raise ConfigError(
+            f"DOCKER_HOST_DATA_DIR is the data folder's absolute path on the Docker host, not {host_dir!r}"
+        )
+    image = environ.get("DOCKER_IMAGE", "") or "docker.io/itzg/minecraft-server:stable"
+    prefix = environ.get("DOCKER_PREFIX", "") or "mc-"
+    network = environ.get("DOCKER_NETWORK", "")
+    server_type = environ.get("DOCKER_SERVER_TYPE", "") or "VANILLA"
+    for key, value, pattern in (
+        ("DOCKER_IMAGE", image, IMAGE),
+        ("DOCKER_PREFIX", prefix, PREFIX),
+        ("DOCKER_SERVER_TYPE", server_type, SERVER_TYPE),
+    ):
+        if not pattern.fullmatch(value):
+            raise ConfigError(f"{key} is not usable: {value!r}")
+    if network and not PREFIX.fullmatch(network):
+        raise ConfigError(f"DOCKER_NETWORK is a network's name, not {network!r}")
+    tiers: dict[str, int] = {}
+    for item in (environ.get("DOCKER_TIERS", "") or "small=2048,medium=4096").split(","):
+        found = TIER_SPEC.fullmatch(item.strip())
+        if found is None or not 512 <= int(found.group(2)) <= 262_144:
+            raise ConfigError(f"DOCKER_TIERS holds name=MB (512 to 262144), not {item.strip()!r}")
+        tiers[found.group(1)] = int(found.group(2))
+    return {
+        "server_backend": backend,
+        "docker_url": url,
+        "docker_image": image,
+        "docker_data_dir": Path(environ.get("DOCKER_DATA_DIR", "") or "/data/engine"),
+        "docker_host_data_dir": host_dir,
+        "docker_tiers": tiers,
+        "docker_prefix": prefix,
+        "docker_port": number(environ, "DOCKER_PORT", 25565, 1),
+        "docker_network": network,
+        "docker_server_type": server_type,
+        "docker_max_servers": number(environ, "MAX_SERVERS", 4, 1),
+        "docker_grace_days": number(environ, "GRACE_DAYS", 14, 1),
+        "docker_sleep_minutes": number(environ, "SLEEP_MINUTES", 15, 1),
+        "docker_create_needs": number(environ, "CREATE_NEEDS_MB", 2048, 0) * MB,
+    }
+
+
+def docker_url(url: str) -> str:
+    """DOCKER_URL: an http(s) address with a host and no path or credentials (a docker-socket-proxy's,
+    never a unix socket); ConfigError otherwise."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port
+    except ValueError:
+        parts = urllib.parse.urlsplit("")
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.path not in ("", "/") or "@" in url:
+        raise ConfigError(f"DOCKER_URL is a docker-socket-proxy's http(s) address, not {url!r}")
+    return url.rstrip("/")
 
 
 def auth_mode_of(auth: dict[str, object]) -> str:
