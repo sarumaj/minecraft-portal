@@ -32,6 +32,8 @@ DOMAIN = re.compile(
 URL_MAX = 2048
 # GROUP_NOUN's longest length: it stands in sentences.
 NOUN_MAX = 40
+# MODRINTH_CONTACT at most (a mail address or a URL in the User-Agent).
+CONTACT_MAX = 100
 # A request header's name as a setting may give it (HEADER_USER, ...): letters, digits and "-".
 HEADER = re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,63}$")
 # The headers no identity header may be: the browser's, the proxy's own and the request's framing.
@@ -115,6 +117,12 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # is looked up at Mojang first (profiles.NameCheck).
     profiles_dir: Path | None = None
     mojang_check: bool = True
+    # The servers' extra mods (mods.py; None: no mod browser): <mods_dir>/<id>/mods.json, which
+    # control writes and view reads; Modrinth's API (view's search) and a contact for its
+    # User-Agent (optional).
+    mods_dir: Path | None = None
+    modrinth_api: str = "https://api.modrinth.com/v2"
+    modrinth_contact: str = ""
     # How a person signs in (AUTH_MODE): proxy (the headers above) or oidc (the portal's own
     # OpenID Connect client, its session cookie in every mode). The portal's own address
     # (PUBLIC_URL, https://host, its redirect URI <public_url>/auth/callback); the issuer, the
@@ -209,6 +217,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         if mojang not in ("", "0", "1"):
             raise ConfigError(f"MOJANG_CHECK is 0 or 1, not {mojang!r}")
         profiles = environ.get("PROFILES_DIR", "")
+        mods_dir = environ.get("MODS_DIR", "")
+        modrinth_api, contact = modrinth_settings(environ)
         auth = oidc_settings(environ, mode)
         docker = docker_settings(environ, mode)
         group_noun = " ".join(environ.get("GROUP_NOUN", "").split()) or "friends"
@@ -243,6 +253,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             header_name=headers["HEADER_NAME"],
             profiles_dir=Path(profiles) if profiles else None,
             mojang_check=mojang != "0",
+            mods_dir=Path(mods_dir) if mods_dir else None,
+            modrinth_api=modrinth_api,
+            modrinth_contact=contact,
             auth_mode=str(auth["auth_mode"]),
             public_url=str(auth["public_url"]),
             oidc_issuer=str(auth["oidc_issuer"]),
@@ -415,6 +428,20 @@ def docker_url(url: str) -> str:
 def auth_mode_of(auth: dict[str, object]) -> str:
     """The sign-in's mode of oidc_settings' answer."""
     return str(auth["auth_mode"])
+
+
+def modrinth_settings(environ: Mapping[str, str]) -> tuple[str, str]:
+    """MODRINTH_API (an https address without query, no trailing /) and MODRINTH_CONTACT (for the
+    User-Agent: at most CONTACT_MAX printable ASCII characters, no parentheses)."""
+    api = environ.get("MODRINTH_API", "https://api.modrinth.com/v2").rstrip("/")
+    if not https_origin(api, path=True) or "?" in api or "#" in api:
+        raise ConfigError(f"MODRINTH_API is an https:// address without query, not {api!r}")
+    contact = environ.get("MODRINTH_CONTACT", "")
+    if len(contact) > CONTACT_MAX or not all(32 <= ord(char) <= 126 for char in contact) or set("()") & set(contact):
+        raise ConfigError(
+            f"MODRINTH_CONTACT is at most {CONTACT_MAX} printable ASCII characters without (, ), not {contact!r}"
+        )
+    return api, contact
 
 
 def https_origin(url: str, path: bool = False) -> bool:

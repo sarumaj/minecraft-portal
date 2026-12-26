@@ -1,0 +1,41 @@
+{#- A mod's versions that fit the server (hit: mods.Hit; versions: mods.Version, the newest
+    first; target: the loader and Minecraft version), for its managers and the maintainers: on the
+    list (mod: mods.Mod) each version pins it, "The newest that fits" unpins it; else each adds it
+    with that version (offers: the signed offers by version id, "" the newest; none for a mod
+    without a version that fits). failed: why Modrinth gave no answer (a text key), "" when it
+    did. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% from "modform.html" import mod_form with context %}
+{% set title = hit.title if hit else t("mods_title") %}
+{% set current = "nav_mods" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-mod">
+<div class="card-head">{% if hit and hit.icon %}<img class="mod-icon" src="{{ hit.icon }}" alt="" width="40" height="40" referrerpolicy="no-referrer">{% else %}{{ icon("gear") }}{% endif %}<h1 id="h-mod">{{ hit.title if hit else t("mods_title") }}</h1></div>
+{% if failed %}<p class="callout">{{ icon("cross") }}<span>{{ t(failed) }}</span></p>
+{% else %}
+{% if hit.summary %}<p>{{ hit.summary }}</p>{% endif %}
+<p class="hint">{{ t("mod_client_" + hit.client) }} · <a href="https://modrinth.com/mod/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
+{% if mod %}<p>{% if mod.version %}{{ t("mod_pinned", version=mod.version_number) }}{% if mod.outdated(target) %} {{ t("mod_pin_outdated") }}{% endif %}{% else %}{{ t("mod_latest") }}{% endif %}</p>{% endif %}
+{% endif %}
+<p><a href="{{ here.server.href('mods') }}">{{ t("mods_back") }}</a></p>
+</section>
+{% if hit and not failed %}
+<section class="card" aria-labelledby="h-versions">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-versions">{{ t("mod_versions_heading", loader=t("loader_" + target.loader), version=target.minecraft) }}</h2></div>
+{% if token and "" in offers %}
+<p>{% if mod %}{% if mod.version %}{{ mod_form("pin", offers[""], token, t("mod_unpin"), "quiet", "restart") }}{% endif %}{% else %}{{ mod_form("add", offers[""], token, t("mod_add_latest")) }}{% endif %}</p>
+{% endif %}
+{% if versions %}
+<ul class="items">
+{% for version in versions %}
+<li><span class="what"><strong>{{ version.number }}</strong><small>{{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
+<span class="actions">{% if mod and mod.version == version.id %}<span class="badge approved">{{ icon("check") }}<span>{{ t("mod_pinned_here") }}</span></span>
+{% elif token and version.id in offers %}{{ mod_form("pin" if mod else "add", offers[version.id], token, t("mod_pin") if mod else t("mod_add_version"), "quiet" if mod else "go", "key" if mod else "plus") }}{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("mod_no_versions") }}</p>
+{% endif %}
+</section>
+{% endif %}
+{% endblock %}

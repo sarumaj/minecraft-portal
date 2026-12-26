@@ -17,6 +17,9 @@ one without its form's token, and answers only its own routes:
             GET  /s/<id>/import          its world import page             (maintainers)
             GET  /s/<id>/backups         its world backups page            (maintainers, managers)
             GET  /s/<id>/backups/<name>  a world backup's download         (maintainers, managers)
+            GET  /s/<id>/mods            its extra mods from Modrinth (MODS_DIR and the host's mod
+                                         target); the search for its managers and the maintainers
+            GET  /s/<id>/mods/<project>  a mod's versions that fit it          (maintainers, managers)
             GET  /s/<id>/access          its owner, managers, tier, title and deletion
                                          (maintainers; managers: the title alone)
             GET  /new                    the form for a new server         (maintainers)
@@ -46,6 +49,8 @@ one without its form's token, and answers only its own routes:
                                          once it has been empty REPLACE_EMPTY_MINUTES)
             POST /server/stop, /server/restart, /server/settings, /server/players,
                  /backups/create, /backups/restore   the controls          (maintainers, managers)
+            POST /server/mods            add, remove or pin an extra mod view offered (signed)
+                                                                           (maintainers, managers)
     servers POST /servers/create, /servers/undelete           a new server, an undeletion (maintainers)
             POST /servers/delete, /servers/grant, /servers/revoke, /servers/transfer,
                  /servers/tier                           a server's lifecycle (maintainers)
@@ -86,7 +91,21 @@ from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTo
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import __version__, branding, control, engine, imports, lifecycle, oidc, packs, profiles, servers, signup, ui
+from . import (
+    __version__,
+    branding,
+    control,
+    engine,
+    imports,
+    lifecycle,
+    mods,
+    oidc,
+    packs,
+    profiles,
+    servers,
+    signup,
+    ui,
+)
 from .config import Config
 from .security import (
     Limit,
@@ -160,6 +179,8 @@ WRITER_PATHS = {
     "/server/players": "",
     "/backups/create": "backups",
     "/backups/restore": "backups",
+    # (its page, /s/<id>/mods, is there only for a server with a mod target: a GET goes to the server page)
+    "/server/mods": "",
 }
 # The servers mode's paths, each with its action (its form's token purpose: servers-<action>).
 LIFECYCLE_PATHS = {f"/servers/{action}": action for action in servers.LIFECYCLE_ACTIONS}
@@ -171,6 +192,11 @@ PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
 # players, the backups.
 PURPOSE_START, PURPOSE_SERVER, PURPOSE_SETTINGS = "start", "server", "settings"
 PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
+# A server's extra mods (mods.py): their form, and the searches at Modrinth a person may make a
+# minute; the mods pages' images (the projects' icons) from Modrinth's CDN too.
+PURPOSE_MODS = "mods"
+SEARCHES_PER_MINUTE = 20
+MODS_CSP = CSP.replace("img-src 'self';", f"img-src 'self' {mods.ICON_PREFIX.rstrip('/')};")
 # A person's own Minecraft names (their profile), and how many new ones a person may have looked
 # up at Mojang an hour.
 PURPOSE_PROFILE = "profile"
@@ -393,6 +419,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         # A new Minecraft name on a profile is looked up at Mojang (MOJANG_CHECK), its answer kept.
         self.name_check = profiles.NameCheck()
         self.lookup_limit = Limit(LOOKUPS_PER_HOUR, 3600.0)
+        # The mods pages' search at Modrinth (view), its answers kept, and each person's searches.
+        self.modrinth = mods.Modrinth(config.modrinth_api, config.modrinth_contact)
+        self.search_limit = Limit(SEARCHES_PER_MINUTE, 60.0)
         # The portal's own sign-in (AUTH_MODE=oidc): the sessions in every mode, the client in view.
         self.sessions: oidc.Sessions | None = None
         self.client: oidc.Client | None = None
@@ -534,6 +563,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             site=self.config.title,
             here=here,
             owner=servers.owner_shown(here.server, here.people, self.config.admin_groups) if here else "",
+            mods_on=here is not None and self.mods_target(here) is not None,
             person_name=name,
             person_user=who().user or "",
             initial=name[:1].upper(),
@@ -822,6 +852,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             decide_token=self.token(here, PURPOSE_DECIDE, manages),
             mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == here.user],
             own_name=next(iter(self.names_of(here.user, here.people)[0]), ""),
+            player_mods=self.player_mods(here),
             cards=ui.decision_cards(self.words, states, self.accounts(here), now) if manages else [],
             note_max=signup.NOTE_MAX,
             when=ui.when,
@@ -980,6 +1011,147 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if not self.member():
             return plain(403, "forbidden\n")
         return Response(body, 200, STYLE_HEADERS, content_type="text/javascript")
+
+    # A server's extra mods (mods.py).
+
+    def mods_target(self, here: Here) -> servers.ModTarget | None:
+        """What the server's extra mods must fit, None while it has no mod browser (no MODS_DIR,
+        or the host reports no target for it)."""
+        return here.server.mods if self.config.mods_dir is not None else None
+
+    def player_mods(self, here: Here) -> list[mods.Mod]:
+        """The server's extra mods the players need too (or may add), [] without a mod browser."""
+        if self.mods_target(here) is None:
+            return []
+        listed = mods.read_mods(self.config.mods_dir, here.server).mods
+        return [mod for mod in listed if mod.client in ("required", "optional")]
+
+    def offer_fields(self, here: Here, target: servers.ModTarget, offer: dict[str, str]) -> dict[str, str]:
+        """An offer's hidden fields with its signature (mods.sign_offer)."""
+        return offer | {"offer": mods.sign_offer(self.config.secret, here.server, target, offer, self.clock())}
+
+    def mods_page(self, server_id: str) -> Response:
+        """A server's extra mods: the list for everyone signed in; for its managers and the
+        maintainers also the search at Modrinth (q, offset; the most downloaded without q), add,
+        remove and pin (each version on the mod's page)."""
+        here = self.visit(server_id)
+        if isinstance(here, Response):
+            return here
+        target = self.mods_target(here)
+        if target is None:
+            return self.page_error(404, "not_found", here)
+        now = self.clock()
+        listed = mods.read_mods(self.config.mods_dir, here.server)
+        status = control.read_status(self.config.control_status_file, now, here.server.id, here.server.instance)
+        may_change = here.role.manages and here.open
+        query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
+        offset_text = request.args.get("offset", "0")
+        offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
+        found, search_error = mods.SearchPage(), ""
+        if may_change:
+            if not self.search_limit.allow(here.user, now):
+                search_error = "mods_search_limit"
+            else:
+                try:
+                    found = self.modrinth.search(query, target, offset)
+                except mods.ModrinthFailed:
+                    search_error = "mods_search_failed"
+        offers = {hit.project: self.offer_fields(here, target, hit.offer()) for hit in found.hits} if may_change else {}
+        response = self.page(
+            "mods.html",
+            here=here,
+            target=target,
+            listed=listed,
+            may_change=may_change,
+            token=self.token(here, PURPOSE_MODS, may_change),
+            waiting=bool(listed.updated) and status.mods_applied != listed.updated,
+            reported=bool(status.mods_applied),
+            failed=[mod for mod in listed.mods if mod.project in status.mods_failed],
+            query=query,
+            found=found,
+            offers=offers,
+            page_size=mods.PAGE,
+            offset_max=mods.OFFSET_MAX,
+            search_error=search_error,
+            when=ui.when,
+            message=self.message(),
+        )
+        response.headers["Content-Security-Policy"] = MODS_CSP
+        return response
+
+    def mod_page(self, server_id: str, project: str) -> Response:
+        """A mod's versions that fit the server (its managers and the maintainers): pin one, or
+        the newest that fits, when it is on the list; else add it with one of them."""
+        here = self.visit(server_id, lambda role: role.manages)
+        if isinstance(here, Response):
+            return here
+        target = self.mods_target(here)
+        if target is None or not mods.PROJECT.fullmatch(project):
+            return self.page_error(404, "not_found", here)
+        listed = mods.read_mods(self.config.mods_dir, here.server)
+        hit: mods.Hit | None = None
+        versions: tuple[mods.Version, ...] = ()
+        limited = not self.search_limit.allow(here.user, self.clock())
+        failed = limited
+        try:
+            if not limited:
+                hit = self.modrinth.project(project)
+                versions = self.modrinth.versions(project, target) if hit is not None else ()
+        except mods.ModrinthFailed:
+            failed = True
+        if hit is None and not failed:
+            return self.page_error(404, "not_found", here)
+        may_change = here.open
+        offers: dict[str, dict[str, str]] = {}
+        # Only a mod with a version that fits: the newest of those, or one of them.
+        if hit is not None and may_change and versions:
+            offers[""] = self.offer_fields(here, target, hit.offer())
+            for version in versions:
+                offers[version.id] = self.offer_fields(here, target, hit.offer(version.id, version.number))
+        response = self.page(
+            "mod.html",
+            here=here,
+            target=target,
+            hit=hit,
+            mod=listed.get(project),
+            versions=versions,
+            offers=offers,
+            token=self.token(here, PURPOSE_MODS, may_change),
+            failed="mods_search_limit" if limited else ("mods_search_failed" if failed else ""),
+            message=self.message(),
+        )
+        response.headers["Content-Security-Policy"] = MODS_CSP
+        return response
+
+    def post_mods(self) -> Response:
+        """A change of a server's extra mods by its manager or a maintainer (control): add a mod
+        view offered, remove one, or pin one to an offered version; the offer's signature
+        checked (view saw it fit the server), the list changed under its lock."""
+        checked = self.checked_form(PURPOSE_MODS, "mods", lambda role: role.manages)
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        target = self.mods_target(here)
+        if target is None:
+            return back(here, "", "mods_off")
+        action, now = form.get("action", ""), self.clock()
+        try:
+            if action == "remove":
+                project = form.get("project", "")
+                if not mods.PROJECT.fullmatch(project):
+                    raise mods.ModsRefused("mod_invalid")
+                offer = {"project": project}
+            else:
+                offer = mods.offer_of(form)
+                if not mods.offer_valid(self.config.secret, here.server, target, offer, form.get("offer", ""), now):
+                    raise mods.ModsRefused("mod_stale")
+            assert self.config.mods_dir is not None  # mods_target: set
+            key = mods.change(
+                self.config.mods_dir, here.server, target, user=here.user, action=action, offer=offer, now=now
+            )
+        except mods.ModsRefused as refusal_key:
+            return back(here, "mods", str(refusal_key))
+        return back(here, "mods", key)
 
     def backups(self, here: Here) -> list[control.Backup]:
         """The server's world backups the person may see: a final one (before a deletion) for
@@ -1269,6 +1441,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("control", "/server/players"): self.post_players,
             ("control", "/backups/create"): self.post_backup,
             ("control", "/backups/restore"): self.post_restore,
+            ("control", "/server/mods"): self.post_mods,
             ("servers", "/servers/create"): self.post_create,
             ("servers", "/servers/delete"): self.post_server_delete,
             ("servers", "/servers/undelete"): self.post_undelete,
@@ -2037,6 +2210,8 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/s/<server_id>/backups", "backups_page", portal.backups_page)
         route("/s/<server_id>/backups/<name>", "backup_download", portal.backup_download)
         route("/s/<server_id>/access", "access_page", portal.access_page)
+        route("/s/<server_id>/mods", "mods_page", portal.mods_page)
+        route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
         route("/new", "new_page", portal.new_page)
         route("/deleted", "deleted_page", portal.deleted_page)
         route(
