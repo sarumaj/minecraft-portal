@@ -147,6 +147,16 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # the sign-in page's button (OIDC_NAME, else its host).
     local_accounts: bool = False
     oidc_name: str = ""
+    # Their passwords' least length (PASSWORD_MIN, 12 at least), and the mail server for the
+    # sign-in links (SMTP_*; none: no mail, no sign-in link): host, port, security (starttls or
+    # tls), user, password (SMTP_PASSWORD_FILE), sender.
+    password_min: int = 12
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: str = "starttls"
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
     # SERVER_BACKEND, and the docker backend's engine (MODE=engine): the Docker API (DOCKER_URL, a
     # docker-socket-proxy's address), the image, the engine's data folder and the same folder as
     # the Docker host sees it (its containers' worlds), the tiers (name to MB), the containers'
@@ -398,7 +408,44 @@ def local_settings(
     name = " ".join(environ.get("OIDC_NAME", "").split()) or (urllib.parse.urlsplit(issuer).hostname or "")
     if len(name) > NOUN_MAX or not name.isprintable():
         raise ConfigError(f"OIDC_NAME is at most {NOUN_MAX} printable characters, not {name!r}")
-    return {"local_accounts": True, "oidc_name": name}
+    found: dict[str, Any] = {
+        "local_accounts": True,
+        "oidc_name": name,
+        "password_min": number(environ, "PASSWORD_MIN", 12, 12),
+    }
+    return found | smtp_settings(environ, mode)
+
+
+def smtp_settings(environ: Mapping[str, str], mode: str) -> dict[str, Any]:
+    """SMTP_HOST (none: no mail) and with it SMTP_PORT, SMTP_SECURITY (starttls or tls),
+    SMTP_USER and the password in SMTP_PASSWORD_FILE (both or neither), SMTP_FROM (an address);
+    read in view alone (the one mode that sends mail). ConfigError otherwise."""
+    host = environ.get("SMTP_HOST", "")
+    if not host or mode != "view":
+        return {}
+    if not DOMAIN.fullmatch(host):
+        raise ConfigError(f"SMTP_HOST is a host name, not {host!r}")
+    security = environ.get("SMTP_SECURITY", "") or "starttls"
+    if security not in ("starttls", "tls"):
+        raise ConfigError(f"SMTP_SECURITY is starttls or tls, not {security!r}")
+    sender = environ.get("SMTP_FROM", "")
+    if not re.fullmatch(r"[^@\s<>]{1,64}@[A-Za-z0-9.-]{1,253}", sender):
+        raise ConfigError(f"SMTP_FROM is a mail address, not {sender!r}")
+    user, password = environ.get("SMTP_USER", ""), ""
+    if user:
+        secret_file = Path(environ.get("SMTP_PASSWORD_FILE", "/run/secrets/smtp"))
+        try:
+            password = secret_file.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError) as error:
+            raise ConfigError(f"SMTP_PASSWORD_FILE {secret_file} cannot be read") from error
+    return {
+        "smtp_host": host,
+        "smtp_port": number(environ, "SMTP_PORT", 587 if security == "starttls" else 465, 1),
+        "smtp_security": security,
+        "smtp_user": user,
+        "smtp_password": password,
+        "smtp_from": sender,
+    }
 
 
 def client_secret(environ: Mapping[str, str], algorithm: str) -> str:

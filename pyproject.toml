@@ -1,4 +1,4 @@
-# The portal runs on Flask, gunicorn and pycasbin (requirements.txt pins them and theirs, as the image
+# The portal runs on Flask, gunicorn, pycasbin and argon2-cffi (requirements.txt pins them and theirs, as the image
 # installs them); the dev group holds the tools for its tests, type checks and formatting (pinned,
 # `pip install -r requirements.txt --group dev`, pip >= 25.1; Renovate proposes updates).
 
@@ -11,7 +11,7 @@ requires-python = ">=3.14"
 license = "MIT"
 license-files = ["LICENSE"]
 # Pinned in requirements.txt.
-dependencies = ["flask", "gunicorn", "pycasbin"]
+dependencies = ["argon2-cffi", "flask", "gunicorn", "pycasbin"]
 
 [dependency-groups]
 dev = [
