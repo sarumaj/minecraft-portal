@@ -52,7 +52,9 @@ def title_ok(value: str) -> bool:
 
 @dataclasses.dataclass(frozen=True)
 class Server:  # pylint: disable=too-many-instance-attributes  # the host's entry, field by field
-    """A server as the host reports it."""
+    """A server as the host reports it. host_managed: one the host keeps by its own configuration
+    ("kind": "role"), which it never deletes and whose memory tier it does not change on request
+    (HOST_REFUSES); the self-service ones are "kind": "panel"."""
 
     id: str
     instance: str = ""
@@ -63,11 +65,17 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
     owner: str = ""
     managers: tuple[str, ...] = ()
     stale_grants: tuple[str, ...] = ()
+    host_managed: bool = False
 
     @property
     def active(self) -> bool:
         """Whether requests may be made for it (not being made, deleted, nor failed)."""
         return self.state == "active"
+
+    def allows(self, action: str) -> bool:
+        """Whether the host takes this lifecycle action for the server (not one of HOST_REFUSES
+        on a server it manages itself)."""
+        return not (self.host_managed and action in HOST_REFUSES)
 
     def href(self, page: str = "") -> str:
         """A page of the server: "" its server page, else packs, join, import or backups."""
@@ -107,6 +115,9 @@ LIFECYCLE_MESSAGES = frozenset(
         "error",
     }
 )
+# The lifecycle actions the host refuses (not_allowed) for a server it manages itself: the pages
+# offer them only for the self-service servers.
+HOST_REFUSES = ("delete", "tier")
 REQUEST_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 
 
@@ -305,12 +316,14 @@ def load(raw: bytes, path: Path) -> dict[str, Any]:
 
 
 def entry(server_id: str, value: dict[str, Any]) -> Server | None:
-    """A server's entry, checked; None without a valid instance or state."""
+    """A server's entry, checked; None without a valid instance or state. Without "kind" (a host
+    before it reported one) main is the host's own server, every other one self-service."""
     instance, state = value.get("instance"), value.get("state")
     if not (isinstance(instance, str) and INSTANCE.fullmatch(instance) and state in STATES):
         return None
     title = value.get("title")
     owner = text(value.get("owner"), USER)
+    kind = value.get("kind")
     return Server(
         id=server_id,
         instance=instance,
@@ -321,6 +334,7 @@ def entry(server_id: str, value: dict[str, Any]) -> Server | None:
         owner=owner,
         managers=people_names(value.get("managers")),
         stale_grants=people_names(value.get("stale_grants")),
+        host_managed=kind == "role" or (kind is None and server_id == MAIN),
     )
 
 

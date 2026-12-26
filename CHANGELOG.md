@@ -8,6 +8,11 @@ Unreleased section.
 
 ## Unreleased
 
+### Fixed
+
+- **servers:** a server the host manages itself (`servers-status`'s new `"kind": "role"`; without the field, `main`) offers no deletion and no tier change, and a crafted one is refused before anything is written (`host_managed`): the host refused them (`not_allowed`) while the portal said the server was being deleted.
+- **servers:** after a creation, deletion or undeletion the message says it was requested and the host checks it, never that it is under way; the page it leads to shows the host's answer to that request (waiting, under way, done, or not done with the reason in plain words).
+
 ## 0.7.0 - 2026-12-25
 
 ### Added

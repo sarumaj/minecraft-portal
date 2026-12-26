@@ -14,6 +14,7 @@ import dataclasses
 import json
 import os
 import pathlib
+import re
 from typing import Any
 
 import pytest
@@ -67,8 +68,16 @@ def page(site: Portal, target: str, headers: dict[str, str]) -> str:
     return text(response)
 
 
+# A written request's answer names its id after the message (&r=), which location() checks and
+# leaves out.
+ASKED = re.compile(r"&r=\d{8}T\d{6}Z-[0-9a-f]{8}$")
+LIFECYCLE_ASKED = re.compile(r"\?m=(create|delete|undelete|grant|revoke|transfer|tier|title)_asked")
+
+
 def location(response: Any) -> str:
-    return str(response.headers.get("location", ""))
+    target = str(response.headers.get("location", ""))
+    assert bool(LIFECYCLE_ASKED.search(target)) == bool(ASKED.search(target)), target
+    return ASKED.sub("", target)
 
 
 def create(site: Portal, headers: dict[str, str] | None = None, **form: str) -> Any:
@@ -207,11 +216,12 @@ def test_the_host_saying_the_disk_is_full_refuses_a_creation(site: Portal) -> No
 
 
 def test_at_most_five_requests_wait_and_one_is_never_asked_twice(site: Portal) -> None:
+    people(site.root, PEOPLE | {"ola": {"groups": ["family", "maintainers"]}})
     for name in ("anna", "maciej"):
         assert location(site.post("/servers/grant", maintainer(), server="main", person=name)).endswith("grant_asked")
     again = site.post("/servers/grant", maintainer(), server="main", person="anna")
     assert location(again) == "/s/main/access?m=request_waiting"
-    site.post("/servers/tier", maintainer(), server="main", tier="small")
+    site.post("/servers/transfer", maintainer(), server="main", person="ola")
     site.post("/servers/title", maintainer(), server="main", title="Main world")
     site.post("/servers/tier", maintainer(), server="creative", tier="medium")
     assert len(written(site)) == 5
@@ -221,9 +231,9 @@ def test_at_most_five_requests_wait_and_one_is_never_asked_twice(site: Portal) -
 
 
 def test_the_same_request_waiting_is_not_asked_again(site: Portal) -> None:
-    assert location(site.post("/servers/tier", maintainer(), server="main", tier="small")).endswith("tier_asked")
-    response = site.post("/servers/tier", maintainer(), server="main", tier="small")
-    assert location(response) == "/s/main/access?m=request_waiting"
+    assert location(site.post("/servers/tier", maintainer(), server="creative", tier="medium")).endswith("tier_asked")
+    response = site.post("/servers/tier", maintainer(), server="creative", tier="medium")
+    assert location(response) == "/s/creative/access?m=request_waiting"
 
 
 # Deletion and undeletion.
@@ -270,6 +280,93 @@ def test_a_deletion_names_the_instance_the_page_showed(site: Portal) -> None:
 def test_managers_and_players_delete_nothing(site: Portal, headers: dict[str, str]) -> None:
     assert site.post("/servers/delete", headers, server="creative", confirm="creative").status == 403
     assert not written(site)
+
+
+def test_a_server_the_host_manages_itself_offers_no_deletion_nor_tier(site: Portal) -> None:
+    people(site.root, PEOPLE | {"ola": {"groups": ["family", "maintainers"]}})
+    shown = page(site, "/s/main/access", maintainer())
+    assert 'action="/servers/delete"' not in shown and 'action="/servers/tier"' not in shown
+    assert "The host manages this server itself" in shown
+    for action in ("grant", "transfer", "title"):
+        assert f'action="/servers/{action}"' in shown, action
+    other = page(site, "/s/creative/access", maintainer())
+    assert 'action="/servers/delete"' in other and "The host manages this server itself" not in other
+
+
+def test_a_crafted_deletion_or_tier_of_a_server_the_host_manages_is_refused(site: Portal) -> None:
+    response = site.post("/servers/delete", maintainer(), server="main", confirm="main")
+    assert location(response) == "/s/main/access?m=host_managed"
+    response = site.post("/servers/tier", maintainer(), server="main", tier="small")
+    assert location(response) == "/s/main/access?m=host_managed"
+    assert not written(site)
+    assert "it is not deleted, nor its memory changed, from here" in page(
+        site, "/s/main/access?m=host_managed", maintainer()
+    )
+
+
+def test_the_hosts_kind_decides_and_without_it_main_alone_is_the_hosts(site: Portal) -> None:
+    servers_status(site.root, creative={"kind": "role"})
+    assert 'action="/servers/delete"' not in page(site, "/s/creative/access", maintainer())
+    assert location(site.post("/servers/delete", maintainer(), server="creative", confirm="creative")).endswith(
+        "host_managed"
+    )
+    content = servers_status(site.root)
+    for entry in content["servers"].values():
+        entry.pop("kind")
+    (site.root / "servers-status" / "status.json").write_text(json.dumps(content))
+    assert 'action="/servers/delete"' not in page(site, "/s/main/access", maintainer())
+    assert 'action="/servers/delete"' in page(site, "/s/creative/access", maintainer())
+    servers_status(site.root, main={"kind": "panel"})
+    assert 'action="/servers/delete"' in page(site, "/s/main/access", maintainer())
+
+
+def test_a_deletion_claims_nothing_before_the_host_decided(site: Portal) -> None:
+    response = site.post("/servers/delete", maintainer(), server="creative", confirm="creative")
+    target = str(response.headers["location"])
+    [request] = written(site)
+    assert target == f"/servers?m=delete_asked&r={request['id']}"
+    shown = page(site, target, maintainer())
+    assert "Deletion requested; the host checks it and deletes the server within a minute" in shown
+    assert "is being deleted" not in shown
+    assert "The host has not taken the request yet" in shown
+
+
+@pytest.mark.parametrize(
+    ("state", "message", "shown"),
+    [
+        (
+            "failed",
+            "not_allowed",
+            "The host did not do it. Not allowed: the host does not do this for this server, or not for the"
+            " person who asked.",
+        ),
+        ("failed", "", "The host did not do it. No details."),
+        ("queued", "waiting", "The request waits for the host"),
+        ("running", "running", "The host is doing it now."),
+        ("done", "done", "The host has done it."),
+    ],
+)
+def test_the_servers_page_shows_the_hosts_answer_to_the_request(
+    site: Portal, state: str, message: str, shown: str
+) -> None:
+    asked = "20261214T095000Z-0123abcd"
+    entry = {"action": "delete", "server": "creative", "by": "dawid", "state": state, "updated": STAMP}
+    status_with(site, requests={asked: entry | ({"message": message} if message else {})})
+    assert shown in page(site, f"/servers?m=delete_asked&r={asked}", maintainer())
+    assert "The host" not in page(site, f"/servers?m=delete_asked&r={asked}", family())
+    assert "The host did not" not in page(site, "/servers?m=delete_asked&r=nonsense", maintainer())
+
+
+def test_the_access_and_deleted_pages_show_the_answer_to_their_own_requests(site: Portal) -> None:
+    asked = "20261214T095000Z-0123abcd"
+    entry = {"action": "tier", "server": "creative", "by": "dawid", "state": "failed", "message": "not_allowed"}
+    status_with(site, requests={asked: entry})
+    assert "The host did not do it." in page(site, f"/s/creative/access?m=tier_asked&r={asked}", maintainer())
+    other = page(site, f"/s/main/access?m=tier_asked&r={asked}", maintainer())
+    assert "The host did not do it." not in other and "The host has not taken the request yet" in other
+    undelete = {"action": "undelete", "server": "old", "by": "dawid", "state": "done"}
+    status_with(site, requests={asked: undelete})
+    assert "The host has done it." in page(site, f"/deleted?m=undelete_asked&r={asked}", maintainer())
 
 
 def test_a_deleted_server_is_listed_and_brought_back_while_its_name_is_free(site: Portal) -> None:

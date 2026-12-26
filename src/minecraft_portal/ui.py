@@ -30,6 +30,16 @@ RECENT_DAYS = 30
 STATES = frozenset({"pending", "approved", "denied", "removed"})
 
 
+@dataclasses.dataclass(frozen=True)
+class Outcome:
+    """The host's answer to a lifecycle request just made: its state (queued, running, done,
+    failed, or unseen while the host does not report it yet) and its message key ("" for none or
+    one the pages do not know)."""
+
+    state: str
+    message: str = ""
+
+
 class Words:  # pylint: disable=too-few-public-methods  # the texts, as the templates call them
     """The texts, as Markup with their fields escaped."""
 

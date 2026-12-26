@@ -3,7 +3,8 @@
     the maintainers the grant (grantable: people.json's family), the revocation (revocable), the
     ownership's transfer (transferable: people.json's maintainers) and the tier (tiers); the title
     for its managers too; for the maintainers the deletion (the server's name typed, behind a
-    confirmation; delete_token also for a failed server); then the server's lifecycle requests
+    confirmation; delete_token also for a failed server); for a server the host manages itself
+    (host_managed) neither tier nor deletion, a note instead; then the server's lifecycle requests
     with the host's states (changes). Every form names its server and instance; the host does
     the work and checks it again. -#}
 {% extends "base.html" %}
@@ -47,6 +48,7 @@
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("title_button") }}</button></div></form>
 </section>
 {% endif %}
+{% if maintainer and here.server.host_managed %}<p class="callout">{{ icon("lock") }}<span>{{ t("host_managed_note") }}</span></p>{% endif %}
 {% if maintainer and (tier_token or transfer_token or delete_token) %}
 <p class="zone">{{ t("zone") }}</p>
 {% if tier_token %}
