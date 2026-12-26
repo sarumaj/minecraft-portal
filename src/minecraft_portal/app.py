@@ -99,14 +99,17 @@ from . import (
     engine,
     imports,
     lifecycle,
+    mailer,
     mods,
     oidc,
     packs,
+    passwords,
     policy,
     profiles,
     servers,
     signup,
     store,
+    totp,
     ui,
     webauthn,
 )
@@ -234,14 +237,50 @@ PACK_SECONDS = 300
 # The portal's own sign-in's paths (AUTH_MODE=oidc, view): never sent on to /signin.
 PASSKEY_SCRIPT = "/static/passkey.js"
 SIGN_IN_PATHS = frozenset(
-    {"/signin", "/auth/callback", "/signout", "/signin/oidc", "/signin/passkey", "/invite", PASSKEY_SCRIPT}
+    {
+        "/signin",
+        "/auth/callback",
+        "/signout",
+        "/signin/oidc",
+        "/signin/passkey",
+        "/signin/password",
+        "/signin/totp",
+        "/signin/email",
+        "/signin/link",
+        "/email/verify",
+        "/invite",
+        "/invite/password",
+        PASSKEY_SCRIPT,
+    }
 )
+# The local accounts' passwords and mailed links: failed password sign-ins that lock an account
+# (from anywhere) or a client for LOCK_SECONDS; sign-in links asked for a client and an address an
+# hour; a link's minutes; the profile's sign-in methods' form.
+PASSWORD_ACCOUNT_FAILURES = 10
+PASSWORD_CLIENT_FAILURES = 20
+LINKS_PER_CLIENT_HOUR = 5
+LINKS_PER_ADDRESS_HOUR = 3
+LINK_SECONDS = 900
+VERIFY_SECONDS = 86400
+PURPOSE_METHODS = "methods"
 # The local accounts' forms (LOCAL_ACCOUNTS=1): the admins' (one token purpose, the action a
 # field), a passkey's (its credential's parts, base64url: an RSA key and a long credential id fit),
 # the sign-in attempts and invite pages a client may make a minute, and the failed passkey sign-ins
 # that lock an account for LOCK_SECONDS.
 PURPOSE_ACCOUNTS = "accounts"
-ACCOUNT_ACTIONS = ("create", "invite", "revoke_invite", "rename", "disable", "enable", "remove", "revoke_passkeys")
+ACCOUNT_ACTIONS = (
+    "create",
+    "invite",
+    "revoke_invite",
+    "rename",
+    "disable",
+    "enable",
+    "remove",
+    "revoke_passkeys",
+    "revoke_password",
+    "revoke_totp",
+    "remove_email",
+)
 PASSKEY_BODY_MAX = 16384
 PASSKEY_PER_MINUTE = 10
 INVITE_PER_MINUTE = 30
@@ -480,6 +519,21 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.invite_limit = Limit(INVITE_PER_MINUTE, 60.0)
         self.failures: dict[tuple[str, str], tuple[int, float]] = {}
         self.passkey_lock = threading.Lock()
+        # Passwords and mailed links: the mail server (SMTP_HOST, view), the limits, the failed
+        # password sign-ins by account and by client.
+        self.mailer: mailer.Mailer | None = None
+        if config.smtp_host and self.party is not None:
+            self.mailer = mailer.Mailer(
+                config.smtp_host,
+                config.smtp_port,
+                config.smtp_from,
+                config.smtp_security,
+                config.smtp_user,
+                config.smtp_password,
+            )
+        self.link_client_limit = Limit(LINKS_PER_CLIENT_HOUR, 3600.0)
+        self.link_address_limit = Limit(LINKS_PER_ADDRESS_HOUR, 3600.0)
+        self.password_failures: dict[str, tuple[int, float]] = {}
         self.search_limit = Limit(SEARCHES_PER_MINUTE, 60.0)
         # The portal's own sign-in (AUTH_MODE=oidc): the sessions in every mode, the client in view.
         self.sessions: oidc.Sessions | None = None
@@ -791,7 +845,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         cookie)."""
         if self.client is not None and self.sessions is not None and not who().user:
             if self.party is not None and request.path == "/signin":
-                return self.passkey_page("signin.html", "sign-in", "", issuer=self.config.oidc_name)
+                return self.passkey_page(
+                    "signin.html", "sign-in", "", issuer=self.config.oidc_name, mail_on=self.mailer is not None
+                )
             login = oidc.new_login()
             try:
                 address = self.client.authorize_url(login["state"], login["nonce"], login["verifier"])
@@ -1173,7 +1229,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             token=token,
             friend=found.name,
             handle=found.handle,
-            again=found.passkeys > 0,
+            login=found.login,
+            password_min=self.config.password_min,
+            again=found.passkeys > 0 or found.password,
         )
 
     def post_invite(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
@@ -1220,6 +1278,314 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         response = see_other("/profile?m=passkey_ready")
         set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
         response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    # A local account's password (with its optional TOTP) and its mailed links.
+
+    def local_form(self) -> dict[str, str] | Response:
+        """A sign-in method's form (no person yet): from the page, the client within its limit."""
+        if self.party is None or self.database is None:
+            return self.page_error(404, "not_found")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        if not self.passkey_limit.allow(client(), self.clock()):
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        return self.form()
+
+    def password_locked(self, account_id: str) -> bool:
+        """Whether password sign-ins are locked for the account (PASSWORD_ACCOUNT_FAILURES from
+        anywhere) or the client (PASSWORD_CLIENT_FAILURES) within LOCK_SECONDS."""
+        now = self.clock()
+        with self.passkey_lock:
+            for key, most in (
+                (f"a:{account_id}", PASSWORD_ACCOUNT_FAILURES),
+                (f"c:{client()}", PASSWORD_CLIENT_FAILURES),
+            ):
+                count, since = self.password_failures.get(key, (0, 0.0))
+                if count >= most and now - since < LOCK_SECONDS:
+                    return True
+        return False
+
+    def password_failed(self, account_id: str, reason: str, location: str = "/signin?m=password_failed") -> Response:
+        """A failed password (or code) counted against the account and the client; the same answer
+        for every failure (no account told apart from a wrong password): 303 to location."""
+        now = self.clock()
+        with self.passkey_lock:
+            if len(self.password_failures) > 10_000:
+                self.password_failures = {k: v for k, v in self.password_failures.items() if now - v[1] < LOCK_SECONDS}
+            for key in (f"a:{account_id}", f"c:{client()}"):
+                count, since = self.password_failures.get(key, (0, now))
+                if now - since >= LOCK_SECONDS:
+                    count, since = 0, now
+                self.password_failures[key] = (count + 1, since)
+        print(f"password refused: {reason}", file=sys.stderr, flush=True)
+        return see_other(location)
+
+    def local_session(self, account: store.Account, location: str) -> Response:
+        """The local account's session (its id and generation) and 303 to location."""
+        sessions = self.sessions
+        assert sessions is not None
+        response = see_other(location)
+        set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
+        response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    def post_signin_password(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """A local account's sign-in with its login name and password (argon2id; a check against a
+        dummy hash without such an account, so it takes as long), then its TOTP code when it has
+        one (a page asks for it: a ceremony cookie of five minutes holds the account and
+        generation); the hash made again when its parameters changed. Locked per account and per
+        client; the same answer for every failure."""
+        form = self.local_form()
+        if isinstance(form, Response):
+            return form
+        database, sessions = self.database, self.sessions
+        assert database is not None and sessions is not None
+        login, password = form.get("login", "").strip().lower(), form.get("password", "")
+        found = database.password_of(login) if store.LOGIN.fullmatch(login) else None
+        account_id = found[0].id if found else f"?{login}"[:80]
+        if self.password_locked(account_id):
+            return self.password_failed(account_id, "locked a while")
+        if not passwords.check(found[1] if found else "", password) or found is None or found[0].disabled:
+            return self.password_failed(account_id, "no such login, a wrong password, or a disabled account")
+        account, stored, secret, _ = found
+        if passwords.needs_rehash(stored):
+            database.rehash(account.id, account.generation, passwords.make(password))
+        if secret:
+            challenge = secrets.token_urlsafe(32)
+            response = self.page("signin_totp.html", message="")
+            ceremony = {"challenge": challenge, "kind": "totp", "invite": f"{account.id}:{account.generation}"}
+            set_cookie(response, oidc.PASSKEY_COOKIE, sessions.dump_passkey(ceremony), oidc.PASSKEY_SECONDS)
+            return response
+        try:
+            account = database.password_signed_in(account.id, self.clock(), generation=account.generation)
+        except store.StoreRefused:
+            return self.password_failed(account.id, "changed meanwhile")
+        return self.local_session(account, "/servers")
+
+    def post_signin_totp(self) -> Response:
+        """The TOTP code after a password (the ceremony cookie's account and generation; each code
+        once, each ceremony once)."""
+        form = self.local_form()
+        if isinstance(form, Response):
+            return form
+        database = self.database
+        assert database is not None
+        ceremony = self.ceremony("totp")
+        if ceremony is None:
+            return see_other("/signin?m=passkey_expired")
+        account_id, _, generation = ceremony["invite"].rpartition(":")
+        if self.password_locked(account_id):
+            return self.password_failed(account_id, "locked a while")
+        _, secret, last = database.secrets_of(account_id)
+        step = totp.verify(secret, form.get("code", ""), self.clock(), last) if secret else 0
+        if not step:
+            return self.password_failed(account_id, "a wrong code")
+        try:
+            account = database.password_signed_in(account_id, self.clock(), generation=int(generation), totp_step=step)
+        except store.StoreRefused, ValueError:
+            return self.password_failed(account_id, "changed meanwhile")
+        return self.local_session(account, "/servers")
+
+    def post_invite_password(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """A password set through an invite (instead of a passkey): the policy (passwords.problem)
+        and its repetition, then the invite used up (store.register_password) and the session."""
+        form = self.local_form()
+        if isinstance(form, Response):
+            return form
+        database = self.database
+        assert database is not None
+        token = form.get("t", "")
+        found = database.invite_of(token, self.clock()) if INVITE_TOKEN.fullmatch(token) else None
+        if found is None:
+            return self.page_error(404, "invite_invalid")
+        back_to = f"/invite?t={token}"
+        password = form.get("password", "")
+        refused = passwords.problem(password, self.config.password_min, (found.login, found.name, self.config.title))
+        if refused:
+            return see_other(f"{back_to}&m={refused}")
+        if not hmac.compare_digest(password.encode(), form.get("confirm", "").encode()):
+            return see_other(f"{back_to}&m=password_mismatch")
+        try:
+            account = database.register_password(store.token_hash(token), passwords.make(password), self.clock())
+        except store.StoreRefused:
+            return self.page_error(404, "invite_invalid")
+        return self.local_session(account, "/profile?m=password_ready")
+
+    def post_signin_email(self) -> Response:
+        """A sign-in link asked for (SMTP set): mailed to the address when an enabled account has
+        it verified, the same answer either way (no address told apart); at most
+        LINKS_PER_CLIENT_HOUR a client and LINKS_PER_ADDRESS_HOUR an address an hour."""
+        form = self.local_form()
+        if isinstance(form, Response):
+            return form
+        database, mail = self.database, self.mailer
+        assert database is not None
+        if mail is None:
+            return self.page_error(404, "not_found")
+        address, now = form.get("address", "").strip(), self.clock()
+        if not self.link_client_limit.allow(client(), now) or not self.link_address_limit.allow(
+            address.casefold(), now
+        ):
+            return see_other("/signin?m=email_sent")
+        account = database.account_by_email(address)
+        if account is not None:
+            token = database.new_link(account.id, "signin", account.email, now, LINK_SECONDS)
+            self.mail(account.email, "mail_signin_subject", "mail_signin_body", f"/signin/link?t={token}")
+        return see_other("/signin?m=email_sent")
+
+    def mail(self, to: str, subject: str, body: str, path: str) -> None:
+        """A mail with a link of the portal (its failure on stderr: the page answers the same)."""
+        if self.mailer is None:
+            return
+        link = f"{self.config.public_url}{path}"
+        try:
+            self.mailer.send(to, str(self.words(subject, site=self.config.title)), str(self.words(body, link=link)))
+        except mailer.MailFailed as error:
+            print(f"mail not sent: {error}", file=sys.stderr, flush=True)
+
+    def link(self, purpose: str) -> Response:
+        """A mailed link's address: its page (GET), its use (POST)."""
+        return self.post_link(purpose) if request.method == "POST" else self.link_page(purpose)
+
+    def link_page(self, purpose: str) -> Response:
+        """A mailed link's page (GET: a mail program's preview never uses it): for a link that holds,
+        a button that uses it (a POST of the same token); else a fixed refusal."""
+        database = self.database
+        if self.party is None or database is None:
+            return self.page_error(404, "not_found")
+        if not self.invite_limit.allow(client(), self.clock()):
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        token = request.args.get("t", "")
+        found = database.link_of(token, purpose, self.clock()) if INVITE_TOKEN.fullmatch(token) else None
+        if found is None:
+            return self.page_error(404, "link_invalid")
+        return self.page("link.html", token=token, purpose=purpose, friend=found.name)
+
+    def post_link(self, purpose: str) -> Response:
+        """A mailed link used (single use, in a transaction): a sign-in link signs its account in; a
+        verification link verifies the account's address."""
+        form = self.local_form()
+        if isinstance(form, Response):
+            return form
+        database = self.database
+        assert database is not None
+        token = form.get("t", "")
+        try:
+            account = database.use_link(token, purpose, self.clock()) if INVITE_TOKEN.fullmatch(token) else None
+        except store.StoreRefused as refusal_key:
+            if str(refusal_key) == "email_taken":
+                return see_other("/signin?m=email_taken")
+            account = None
+        if account is None:
+            return self.page_error(404, "link_invalid")
+        if purpose == "signin":
+            return self.local_session(account, "/servers")
+        return see_other("/profile?m=email_verified" if who().user == account.id else "/signin?m=email_verified")
+
+    def methods_context(self) -> dict[str, Any]:
+        """The profile's sign-in methods of a local account (its password, TOTP, mail address,
+        passkeys) and their form's token; none for anyone else."""
+        database, person = self.database, who()
+        if not person.local or database is None:
+            return {"methods": None}
+        account = database.account(person.user or "")
+        return {
+            "methods": account,
+            "mail_on": self.mailer is not None,
+            "password_min": self.config.password_min,
+            "methods_token": make_token(self.config.secret, PURPOSE_METHODS, person.user or "", self.clock()),
+        }
+
+    # pylint: disable-next=too-many-return-statements,too-many-branches,too-many-locals  # one per check
+    def post_methods(self, action: str) -> Response:
+        """A local account's own sign-in methods (view, its profile's forms): its password set or
+        changed (the current one first when it has one; the policy; its other sessions end), its
+        TOTP added (the secret of the setup's cookie, its first code) or removed (its password
+        first), its mail address set (a verification link mailed)."""
+        database, sessions, person = self.database, self.sessions, who()
+        if database is None or sessions is None or not person.local:
+            return self.page_error(404, "not_found")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        user, now = person.user or "", self.clock()
+        if not token_valid(self.config.secret, PURPOSE_METHODS, user, form.get("token", ""), now):
+            return see_other("/profile?m=token")
+        account = database.account(user)
+        if account is None:
+            return self.page_error(403, "forbidden")
+        stored, _, _ = database.secrets_of(user)
+        if stored and form.get("current") is not None and self.password_locked(user):
+            return see_other("/profile?m=password_wrong")
+        current_ok = not stored or passwords.check(stored, form.get("current", ""))
+        if stored and not current_ok and form.get("current") is not None:
+            return self.password_failed(user, "a wrong current password", "/profile?m=password_wrong")
+        if action == "password":
+            if not current_ok:
+                return see_other("/profile?m=password_wrong")
+            password = form.get("password", "")
+            refused = passwords.problem(
+                password, self.config.password_min, (account.login, account.name, self.config.title)
+            )
+            if refused:
+                return see_other(f"/profile?m={refused}")
+            if not hmac.compare_digest(password.encode(), form.get("confirm", "").encode()):
+                return see_other("/profile?m=password_mismatch")
+            account = database.change_password(user, person.generation, passwords.make(password))
+            return self.local_session(account, "/profile?m=password_changed")
+        if action == "totp":
+            if form.get("remove"):
+                if not stored or not current_ok:
+                    return see_other("/profile?m=password_wrong")
+                database.revoke_method(user, "totp")
+                fresh = database.account(user)
+                assert fresh is not None
+                return self.local_session(fresh, "/profile?m=totp_removed")
+            setup = sessions.load_passkey(request.cookies.get(oidc.PASSKEY_COOKIE, ""))
+            if not stored or setup is None or setup["kind"] != "totp-setup":
+                return see_other("/profile?m=passkey_expired")
+            step = totp.verify(setup["invite"], form.get("code", ""), now, 0)
+            if not step:
+                return see_other("/profile?m=totp_wrong")
+            database.set_totp(user, person.generation, setup["invite"], step)
+            return see_other("/profile?m=totp_added")
+        try:
+            database.set_email(user, form.get("address", ""))
+        except store.StoreRefused as refusal_key:
+            return see_other(f"/profile?m={refusal_key}")
+        self.verify_mail(user)
+        return see_other("/profile?m=email_check")
+
+    def verify_mail(self, account_id: str) -> None:
+        """A verification link mailed to the account's address (when mail is set up)."""
+        database = self.database
+        found = None if database is None else database.account(account_id)
+        if database is None or found is None or not found.email or self.mailer is None:
+            return
+        token = database.new_link(found.id, "verify", found.email, self.clock(), VERIFY_SECONDS)
+        self.mail(found.email, "mail_verify_subject", "mail_verify_body", f"/email/verify?t={token}")
+
+    def totp_setup(self) -> Response:
+        """The page to add an authenticator app (a local account with a password): a new secret, as
+        a key and an otpauth URI, held in the setup's cookie until its first code confirms it."""
+        database, sessions, person = self.database, self.sessions, who()
+        if database is None or sessions is None or not person.local:
+            return self.page_error(404, "not_found")
+        account = database.account(person.user or "")
+        if account is None or not account.password:
+            return see_other("/profile")
+        secret = totp.new_secret()
+        response = self.page(
+            "totp.html",
+            secret=" ".join(secret[i : i + 4] for i in range(0, len(secret), 4)),
+            uri=totp.uri(secret, self.config.title, account.login),
+            token=make_token(self.config.secret, PURPOSE_METHODS, account.id, self.clock()),
+        )
+        ceremony = {"challenge": secrets.token_urlsafe(16), "kind": "totp-setup", "invite": secret}
+        set_cookie(response, oidc.PASSKEY_COOKIE, sessions.dump_passkey(ceremony), oidc.PASSKEY_SECONDS)
         return response
 
     def accounts_page(self, link: str = "", made: str = "") -> Response:
@@ -1278,7 +1644,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 players = [
                     (server.id, server.instance) for server in every.servers if server.active and server.id in chosen
                 ]
-                account_id, token = database.create_account(form.get("name", ""), user, now, players)
+                account_id, token = database.create_account(
+                    form.get("name", ""), user, now, players, form.get("email", "").strip()
+                )
+                self.verify_mail(account_id)
             elif action == "invite":
                 token = database.reinvite(account_id, user, now)
             else:
@@ -1289,6 +1658,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     "enable": lambda: database.set_disabled(account_id, False),
                     "remove": lambda: database.remove(account_id),
                     "revoke_passkeys": lambda: database.revoke_credentials(account_id),
+                    "revoke_password": lambda: database.revoke_method(account_id, "password"),
+                    "revoke_totp": lambda: database.revoke_method(account_id, "totp"),
+                    "remove_email": lambda: database.revoke_method(account_id, "email"),
                 }[action]()
                 return see_other(f"/accounts?m=account_{action}")
         except store.StoreRefused as refusal_key:
@@ -1888,6 +2260,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             checked=self.config.mojang_check,
             token=make_token(self.config.secret, PURPOSE_PROFILE, user, self.clock()) if allowed else "",
             message=self.message(),
+            **self.methods_context(),
         )
 
     def post_profile(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
@@ -2759,6 +3132,17 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
             passkey_script = (static / "passkey.js").read_bytes()
             route("/signin/oidc", "signin_oidc", portal.signin)
             route("/signin/passkey", "signin_passkey", portal.post_signin_passkey, ("POST",))
+            route("/signin/password", "signin_password", portal.post_signin_password, ("POST",))
+            route("/signin/totp", "signin_totp", portal.post_signin_totp, ("POST",))
+            route("/signin/email", "signin_email", portal.post_signin_email, ("POST",))
+            route("/invite/password", "invite_password", portal.post_invite_password, ("POST",))
+            for path, purpose in (("/signin/link", "signin"), ("/email/verify", "verify")):
+                route(path, path, functools.partial(portal.link, purpose), ("GET", "POST"))
+            route("/profile/totp", "profile_totp", portal.totp_setup)
+            for action in ("password", "totp", "email"):
+                route(
+                    f"/profile/{action}", f"profile_{action}", functools.partial(portal.post_methods, action), ("POST",)
+                )
             route(
                 "/invite",
                 "invite",

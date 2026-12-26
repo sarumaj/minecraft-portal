@@ -521,7 +521,8 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
         the last TOTP step taken; None without such an account or password."""
         with self.connection() as db:
             row = db.execute(
-                "SELECT id, password, coalesce(totp, ''), totp_step FROM accounts WHERE login = ? AND password IS NOT NULL",
+                "SELECT id, password, coalesce(totp, ''), totp_step FROM accounts"
+                " WHERE login = ? AND password IS NOT NULL",
                 (login,),
             ).fetchone()
             found = None if row is None else self.account_in(db, str(row[0]))
@@ -546,7 +547,8 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
 
         def work(db: sqlite3.Connection) -> Account:
             row = db.execute(
-                "SELECT totp_step FROM accounts WHERE id = ? AND disabled = 0 AND generation = ? AND password IS NOT NULL",
+                "SELECT totp_step FROM accounts"
+                " WHERE id = ? AND disabled = 0 AND generation = ? AND password IS NOT NULL",
                 (account_id, generation),
             ).fetchone()
             if row is None or (totp_step and totp_step <= int(row[0])):
@@ -559,6 +561,15 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
             return cast(Account, self.account_in(db, account_id))
 
         return cast(Account, self.change(work))
+
+    def rehash(self, account_id: str, generation: int, password_hash: str) -> None:
+        """The account's password hash made again with the hasher's parameters now (same password)."""
+        self.change(
+            lambda db: db.execute(
+                "UPDATE accounts SET password = ? WHERE id = ? AND generation = ? AND password IS NOT NULL",
+                (password_hash, account_id, generation),
+            )
+        )
 
     def change_password(self, account_id: str, generation: int, password_hash: str) -> Account:
         """The account's password set or changed by itself (signed in, of that generation): its other
@@ -756,8 +767,11 @@ def new_id(name: str, taken: set[str]) -> str:
             return found
 
 
+# A mail address of the plain form (a local part of the usual characters, a domain of labels).
 EMAIL = re.compile(
-    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+)
 )
 LOGIN = re.compile(r"^[a-z0-9][a-z0-9.-]{0,30}[a-z0-9]$|^[a-z0-9]$")
 
