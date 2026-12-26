@@ -21,6 +21,10 @@ Unreleased section.
 
 - **roles:** managers no longer restore backups (owners and admins do); a host-managed server (`"kind": "role"`) is managed by the admins alone (owner and manager count for nothing there, its host-reported managers too); an admin must be one in `people.json` too wherever it is there; admins may sign up like players.
 
+### Fixed
+
+- **accounts:** a session alone no longer adds, replaces or removes an authenticator app or changes the mail address (the password is asked; accounts without one get their address from an admin); adding an authenticator is bound to its setup and to the account, counts once, and a password sign-in without a code is refused once one is set; removing an address ends its sessions; a sign-in link asked for leaves the earlier ones valid; mail is sent apart from the answer (no address told apart by time); attempts at once count against the lockout; verification mails are limited.
+
 ## 0.8.0 - 2026-12-26
 
 ### Added

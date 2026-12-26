@@ -917,6 +917,7 @@ TEXTS: dict[str, str] = {
     "methods_unverified": "not verified yet",
     "email_hint": "For sign-in links; a link to verify it is mailed first.",
     "email_save": "Save the address",
+    "email_by_admin": "A maintainer sets your mail address (or set a password first to change it yourself).",
     "link_signin_title": "Sign in",
     "link_signin_button": "Sign in as {name}",
     "link_verify_title": "Verify your mail address",

@@ -12,6 +12,8 @@
 <dl class="facts"><dt>{{ t("totp_key") }}</dt><dd><code>{{ secret }}</code></dd>
 <dt>{{ t("totp_uri") }}</dt><dd><code>{{ uri }}</code></dd></dl>
 <form method="post" action="/profile/totp"><input type="hidden" name="token" value="{{ token }}">
+<label for="setup-current">{{ t("password_current_label") }}</label>
+<input type="password" id="setup-current" name="current" required maxlength="128" autocomplete="current-password">
 <label for="setup-code">{{ t("totp_code_label") }}</label>
 <input type="text" id="setup-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code">
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("totp_confirm") }}</button></div></form>
