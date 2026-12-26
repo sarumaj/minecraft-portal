@@ -505,6 +505,13 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `PORTAL_DB`               | (none: no grants)                  | `view` alone: the portal's SQLite database of the grants (needs `POLICY_FILE`)                                   |
 | `LOCAL_ACCOUNTS`          | `0`                                | `1`: the portal's own accounts with passkeys, beside `oidc` ([Local accounts](#local-accounts))                  |
 | `OIDC_NAME`               | (the issuer's host)                | `LOCAL_ACCOUNTS=1`: the issuer's name on the sign-in page's button                                               |
+| `PASSWORD_MIN`            | `12`                               | `LOCAL_ACCOUNTS=1`: a local account's password's least length (12 at least)                                      |
+| `SMTP_HOST`               | (none: no mail)                    | `LOCAL_ACCOUNTS=1`, `view`: the mail server for verification and sign-in links                                   |
+| `SMTP_PORT`               | `587` (`465` with `tls`)           | its port                                                                                                         |
+| `SMTP_SECURITY`           | `starttls`                         | `starttls` or `tls` (implicit); the server's certificate is checked                                              |
+| `SMTP_USER`               | (none: no login)                   | its login name                                                                                                   |
+| `SMTP_PASSWORD_FILE`      | `/run/secrets/smtp`                | a file with its password (with `SMTP_USER`)                                                                      |
+| `SMTP_FROM`               | (none)                             | the sender's address (with `SMTP_HOST`)                                                                          |
 | `MODS_DIR`                | (none: no mods pages)              | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
 | `MODRINTH_API`            | `https://api.modrinth.com/v2`      | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`        | (none)                             | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
@@ -768,11 +775,11 @@ environment:
 ### Local accounts
 
 For people without an account at the identity provider (friends of the group), the portal keeps
-accounts of its own, signed in with a **passkey** (WebAuthn): `LOCAL_ACCOUNTS=1`, with
+accounts of its own, signed in with a passkey, a password or a mailed link: `LOCAL_ACCOUNTS=1`, with
 `AUTH_MODE=oidc` only (never with the proxy's headers, which another sign-in sets), `PORTAL_DB` in
 `view` and `POLICY_FILE` everywhere ([Roles and permissions](#roles-and-permissions)). The portal
 then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OIDC_NAME`,
-`/signin/oidc`) for the members and "Sign in with a passkey" for the friends.
+`/signin/oidc`) for the members and the friends' ways below.
 
 - **Accounts** (`/accounts`, the admins: `accounts.invite`, `accounts.manage`): a friend is made
   with a name and the servers they play on (the player's role there, in the same transaction), and
@@ -786,10 +793,37 @@ then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OID
   revocable, replaced by a new one; disabling the account or revoking its passkeys takes it too. A
   new invite is also how a lost passkey is replaced: the passkey made through it replaces the
   account's others and ends its sessions.
-- **Passkeys only, no passwords**: nothing to guess, phish or reuse, nothing secret kept by the
-  portal (only public keys), no password hashing library to add. The registration asks for a
-  discoverable credential with user verification (a fingerprint, a face, a PIN), ES256 or RS256,
-  attestation `none` (the invite vouches for the person, not the authenticator's make).
+- **Three ways to sign in, in this order**, all through the same invite and the same new invite
+  when one is lost:
+  1. **A passkey** (the default, offered first on the invite page): nothing to guess, phish or
+     reuse, nothing secret kept by the portal (only public keys). The registration asks for a
+     discoverable credential with user verification (a fingerprint, a face, a PIN), ES256 or
+     RS256, attestation `none` (the invite vouches for the person, not the authenticator's make).
+  2. **A password** (set through the invite instead, or later on the profile), with the account's
+     login name (shown on the invite page and the profile). It is kept as an **argon2id** hash
+     (argon2-cffi: the reference implementation's maintained bindings, pinned, with musl wheels;
+     its defaults, RFC 9106's second option: 64 MiB, 3 passes, 4 lanes), made again with the
+     hasher's parameters at the next sign-in when they change. The policy, checked when a password
+     is set: at least `PASSWORD_MIN` characters (12 at least), not one of the 10,000 most common
+     passwords (a list bundled with the image, SecLists' MIT list: no lookup leaves the portal),
+     also with digits or symbols around it, not containing the login name, a word of the name or
+     the site's name, not a short run repeated; the form says which rule a password broke. A
+     strength estimator such as zxcvbn is not used: its Python port is not kept up, and length
+     plus the list carries most of its value. Ten failed passwords lock the account, twenty lock
+     the client, for a quarter of an hour (with the right password too, and the same answer as any
+     failure; an unknown login name is checked against a dummy hash, so it takes as long).
+     **An authenticator app** (TOTP, RFC 6238, standard library) may be added on the profile, and
+     the profile recommends it: then a password sign-in asks for a code next (each code counts
+     once, its step is kept); removing it needs the password.
+  3. **A sign-in link by mail**, last and only when the deployment sets `SMTP_HOST`: to an address
+     the account has verified (the admin gives one when making the account, or the friend on the
+     profile; a link verifies it first). A link is random (256 bits), kept as its SHA-256, bound to
+     the account and its address, valid 15 minutes, used once (its page is a button: a mail
+     program's preview does not use it); at most five a client and three an address an hour; the
+     answer is the same whether an account has the address or not.
+
+  The accounts page shows each account's methods and revokes each one (its passkeys, its password
+  with its authenticator, its authenticator, its address); a revocation ends its sessions.
 - **The checks** (`webauthn.py`, standard library only, tested with a fake authenticator and RFC
   6979's known answers): the challenge from a signed cookie of five minutes, each taken once; the
   client data's type, the exact origin (`PUBLIC_URL`) and no cross-origin; the RP ID hash of
@@ -1345,10 +1379,12 @@ maintainers alone), else other.
   to its SQLite database and the policy snapshot every other container reads (the snapshot holds
   Casbin's lines alone, each checked before Casbin reads it); admins come from `ADMIN_GROUPS` alone,
   host-managed servers take no owner or manager, a grant counts for one server instance.
-- **Local accounts** ([Local accounts](#local-accounts)): passkeys only, checked whole by the
-  portal (origin, RP ID, challenge once, user verification, signature, counter, user handle);
-  invites stored hashed, single use, seven days; rate limits and a lockout; never an admin nor a
-  global role; their sessions end everywhere when the account is disabled or its passkeys revoked.
+- **Local accounts** ([Local accounts](#local-accounts)): passkeys checked whole by the portal
+  (origin, RP ID, challenge once, user verification, signature, counter, user handle); passwords as
+  argon2id hashes under a policy, locked per account and per client, with an optional TOTP code
+  taken once; mailed links hashed, single use, 15 minutes, limited, never telling whether an address
+  exists; invites stored hashed, single use, seven days; never an admin nor a global role; their
+  sessions end everywhere when the account is disabled or a method revoked.
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for the hour
   it was made and the 11 after); a POST with `Sec-Fetch-Site` other than `same-origin`/`none`, or an
   `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded`
