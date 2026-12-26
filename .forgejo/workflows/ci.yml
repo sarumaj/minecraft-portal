@@ -1,7 +1,7 @@
 ---
-# The portal: formatting, lint, strict types and the tests with their coverage; then the image,
-# built and started once for every change, and pushed to this Forgejo's container registry
-# (README.md, Deployment) from main, a version tag and the weekly run. A version
+# The portal: formatting, lint, strict types and the tests with their coverage, and the Markdown's
+# lint; then the image, built and started once for every change, and pushed to this Forgejo's
+# container registry (README.md, Deployment) from main, a version tag and the weekly run. A version
 # tag (vX.Y.Z, the release bot's, .cz.toml) also gets its Forgejo release once its image is
 # pushed, with the version's section of CHANGELOG.md as the notes.
 name: CI
@@ -24,6 +24,11 @@ enable-email-notifications: true
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+# The screenshots (docs/screenshots/*.png) are Git LFS objects no job needs: a checkout keeps
+# their pointers, also where git-lfs is installed (the image's build context excludes docs/).
+env:
+  GIT_LFS_SKIP_SMUDGE: "1"
 
 jobs:
   test:
@@ -75,12 +80,25 @@ jobs:
           junit: junit.xml
           coverage: coverage.xml
 
+  # The Markdown (README.md, CHANGELOG.md) by markdownlint-cli2 and .markdownlint-cli2.yaml, at a
+  # pinned version (npx fetches it).
+  markdown:
+    runs-on: docker
+    container: docker.io/library/node:24-trixie
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        run: *checkout
+
+      - name: markdownlint
+        run: npx --yes markdownlint-cli2@0.25.0
+
   # Built in the rootless Docker of ubuntu-latest (a runner with Docker; docker jobs have none),
   # from the newest base image and without cache, and started once (read-only, as a deployment
   # runs it) to answer its health check. Pushed only from main, a version tag, the weekly run
   # and a manual one; a pull request's image is built and checked only.
   image:
-    needs: [test]
+    needs: [test, markdown]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

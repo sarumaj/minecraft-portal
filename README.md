@@ -1,11 +1,15 @@
 # minecraft-portal
 
-The web portal of a group's Minecraft servers (a family, a club, friends), at one address behind
-a reverse proxy with forward authentication (for example Traefik with Authelia, or any proxy that
-signs people in and passes who they are and their groups as headers, [Security](#security)).
-The portal runs no Minecraft server itself: a program on the host does (here simply *the host*),
-and the two talk only through files ([File contracts](#file-contracts)). The host reports its servers (`servers-status`,
-[File contracts](#file-contracts)); each has its own pages under `/s/<id>/`:
+![The public front page: a pixel-art scene with Sign in, then the servers Survival (online, 3 of
+20 players) and Creative (sleeping), each with its address and a Download the modpack
+button](docs/screenshots/front.png)
+
+The web portal of a group's Minecraft servers (a family, a club, friends), at one address behind a
+reverse proxy with forward authentication (for example Traefik with Authelia, or any proxy that
+signs people in and passes who they are and their groups as headers, [Security](#security)). The
+portal runs no Minecraft server itself: a program on the host does (here simply *the host*), and the
+two talk only through files ([File contracts](#file-contracts)). The host reports its servers
+(`servers-status`, [File contracts](#file-contracts)); each has its own pages under `/s/<id>/`:
 
 - **`/` the public front page** (no sign-in): what the portal is, every active server with its
   title, address, state and the number of players online (never a name, an owner or a manager),
@@ -56,6 +60,24 @@ and the two talk only through files ([File contracts](#file-contracts)). The hos
   sign-in says they are, and their Minecraft names, which they keep themselves when the
   deployment sets `PROFILES_DIR` ([People and roles](#people-and-roles)).
 
+The servers as a maintainer sees them (each with its state, address, players and owner, a new
+server, and "Stop Survival and start this one" while another runs):
+
+![The servers page as a maintainer: New server, then Survival online with 3 of 20 players and
+Creative sleeping, each owned by the maintainer, Creative with Stop Survival and start this
+one](docs/screenshots/servers.png)
+
+A server's page, here as one of its managers (its state scene, who is online as blocky faces,
+its version, modpack, owner and managers, then the managers' controls), on a computer and on a
+phone:
+
+![The Survival server's page as its manager: the server switcher, the state Online with 3 of 20
+players and their faces, the Minecraft version, modpack, sleep time, owner and managers, then
+Restart and Stop](docs/screenshots/server.png)
+
+![The same server page at phone width: the pages' links wrap into rows above the state scene and
+the players](docs/screenshots/server-phone.png)
+
 Two kinds of groups of the proxy matter, both configurable ([People and roles](#people-and-roles)):
 the players (`PLAYER_GROUPS`, else `FAMILY_GROUP`, default `family`), who use the portal and ask
 to be let in, and the maintainers (`ADMIN_GROUPS`, else `MAINTAINER_GROUP`, default
@@ -71,10 +93,11 @@ The roles (per server, from the host's `servers-status` and `people.json`):
 | manager    | one of the server's `managers`, while a player (headers and `people.json`), the grant not in `stale_grants` | start, stop, restart, settings, players, sign-up decisions, backups, restores, extra mods (no packs, no imports) |
 | player     | one of `PLAYER_GROUPS`                                                                                      | see every server, download its packs, sign up; start it while on its whitelist                                   |
 
-A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is
-approved there (one of the server's instance, or one without an instance: main's of 0.4), or a Minecraft name `people.json` gives them is approved there or (main alone)
-is one of the names the host always lets in (`RESERVED`), or, without names in `people.json`, a
-name on their profile is approved there in a sign-up they made themselves.
+A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is approved
+there (one of the server's instance, or one without an instance: main's of 0.4), or a Minecraft name
+`people.json` gives them is approved there or (main alone) is one of the names the host always lets
+in (`RESERVED`), or, without names in `people.json`, a name on their profile is approved there in a
+sign-up they made themselves.
 
 This repository holds the portal alone. The host's side (its jobs, below) is not part of it: a
 deployment brings its own, written to the [File contracts](#file-contracts) and the
@@ -201,6 +224,9 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 
 ### Public front page
 
+![The public front page at phone width: the scene and Sign in, then each server's card stacked
+with its state, address, players and modpack download](docs/screenshots/front-phone.png)
+
 `/` opens without sign-in. It shows the active servers'
 titles, addresses, states and player counts, how to join and Sign in, and nothing about people:
 no player's, owner's or manager's name. It answers the same for everybody: on the open paths
@@ -215,8 +241,8 @@ A signed-in member's start page is `/servers`; Sign in (`/signin`) goes through 
 sign-in and on to `/servers`. `/` itself is served without the proxy's sign-in, so it never sees
 who is signed in.
 
-**The proxy's route for it (the deployment's contract)**: these exact paths, and nothing broader, may
-reach `view` without the forward authentication:
+**The proxy's route for it (the deployment's contract)**: these exact paths, and nothing broader,
+may reach `view` without the forward authentication:
 
 | Path                               | What                  |
 |------------------------------------|-----------------------|
@@ -231,13 +257,15 @@ reach `view` without the forward authentication:
   (`/signin`, `/servers`, `/s/…`, `/join` and every writer's path stay behind the forward
   authentication). `/healthz` needs no route (the container's own health check).
 - The route must **strip every client-sent `Remote-*` header** (`Remote-User`, `Remote-Groups`,
-  `Remote-Email`, `Remote-Name`, or the headers configured in their place) before `view`: the portal does not read them on these paths,
-  but the contract keeps a forged identity from ever reaching it without the sign-in.
-- GET and HEAD only (the portal answers 405 to anything else anyway), and a per-client rate limit
-  at the proxy (the portal's own limit is a fallback). The portal's limit keys on `X-Real-Ip`,
-  which the proxy must set to the address it was reached from (Traefik does so, replacing a
-  visitor's copy: the entry point must not trust forwarded headers from the internet), and `view` stays reachable by
-  the proxy alone (its internal network); a value that is no IP address counts as the peer.
+  `Remote-Email`, `Remote-Name`, or the headers configured in their place) before `view`: the portal
+  does not read them on these paths, but the contract keeps a forged identity from ever reaching it
+  without the sign-in.
+- GET and HEAD only (the portal answers 405 to anything else anyway), and a per-client rate limit at
+  the proxy (the portal's own limit is a fallback). The portal's limit keys on `X-Real-Ip`, which
+  the proxy must set to the address it was reached from (Traefik does so, replacing a visitor's
+  copy: the entry point must not trust forwarded headers from the internet), and `view` stays
+  reachable by the proxy alone (its internal network); a value that is no IP address counts as the
+  peer.
 - **What becomes public**: each active server's `title` and `address` from `servers-status`,
   its state and its player count. Titles and addresses must therefore name no person (no
   "Sam's world"); the owner and managers stay on the signed-in pages.
@@ -282,19 +310,20 @@ wants to join can install it first. **`GET`/`HEAD /p/<id>.mrpack`**, the path ma
 ^/p/[a-z0-9][a-z0-9-]{0,31}\.mrpack$
 ```
 
-serves the pack an **active** server runs (`CURRENT.txt`'s `The server runs <name>`), the upload
-of exactly that name its packs folder lists (a regular file, never through a link), while
-`servers-status` is fresh (missing or older than five minutes: 404, and no button), as an attachment under its own
-name (`Content-Disposition`, `application/x-modrinth-modpack+zip`, `Cache-Control: public,
-max-age=300`). Anything else is 404: an unknown server, one not `active`, no pack or one not
-known yet, a current pack no longer listed, any other path. Never another upload, a backup or
-a world. Like the front page it never reads `Remote-*` (forged headers change nothing, an unusable
-`Remote-User` is no refusal there), names nobody, and answers at most 20 downloads a minute per
-client (`X-Real-Ip`; then 429). The front page has a "Download the modpack" button on each server
-with a current pack.
+serves the pack an **active** server runs (`CURRENT.txt`'s `The server runs <name>`), the upload of
+exactly that name its packs folder lists (a regular file, never through a link), while
+`servers-status` is fresh (missing or older than five minutes: 404, and no button), as an attachment
+under its own name (`Content-Disposition`, `application/x-modrinth-modpack+zip`,
+`Cache-Control: public, max-age=300`). Anything else is 404: an unknown server, one not `active`, no
+pack or one not known yet, a current pack no longer listed, any other path. Never another upload, a
+backup or a world. Like the front page it never reads `Remote-*` (forged headers change nothing, an
+unusable `Remote-User` is no refusal there), names nobody, and answers at most 20 downloads a minute
+per client (`X-Real-Ip`; then 429). The front page has a "Download the modpack" button on each
+server with a current pack.
 
-**The proxy's route for it (the deployment's contract)**: one more router to `view` without the forward
-authentication, with the same header-stripping and rate-limit middlewares as the front page's:
+**The proxy's route for it (the deployment's contract)**: one more router to `view` without the
+forward authentication, with the same header-stripping and rate-limit middlewares as the front
+page's:
 
 ```yaml
     minecraft-public-pack:
@@ -320,6 +349,9 @@ page and the servers' cards a server's, the import page each import's, the serve
 lifecycle request's. A host that reports no progress (one written before it) leaves the pages as
 they were: the states alone, and a bar without stage while something waits or runs.
 
+![A server's status while it starts: Starting, the stage Minecraft is loading with its bar at
+62 percent for 1 minute, then the players, version and modpack](docs/screenshots/server-starting.png)
+
 While a page shows something under way (or a form just asked for something), it refreshes
 itself: the portal's script (`/static/portal.js`, the only one, never inline) asks `GET /progress`
 every four seconds, updates the bars, and reloads the page when an operation it shows ends, one
@@ -336,11 +368,11 @@ would; without it the form posts as before (the browser shows its own progress).
 
 ## Mods
 
-A server may load extra mods from [Modrinth](https://modrinth.com) besides its modpack, or
-without one, chosen on its mods page (`/s/<id>/mods`) instead of a new modpack upload each time.
-The page is there when the deployment sets `MODS_DIR` **and** the host reports a mod target for
-the server (`servers-status`'s `"mods": {"loader", "minecraft"}`, [File contracts](#file-contracts)):
-the host applies the list, so the portal offers it only where the host says it does.
+A server may load extra mods from [Modrinth](https://modrinth.com) besides its modpack, or without
+one, chosen on its mods page (`/s/<id>/mods`) instead of a new modpack upload each time. The page is
+there when the deployment sets `MODS_DIR` **and** the host reports a mod target for the server
+(`servers-status`'s `"mods": {"loader", "minecraft"}`, [File contracts](#file-contracts)): the host
+applies the list, so the portal offers it only where the host says it does.
 
 - **Everyone signed in** sees the list: each mod with its page at Modrinth, whether players need
   it too (Modrinth's `client_side`), its version (the newest that fits, or the one chosen), and
@@ -366,12 +398,12 @@ old one as outdated (the host takes the newest that fits).
 
 ## Mounts
 
-The container paths are the defaults of the environment below; the host paths are examples
-(`<data>` the host's data folder, such as `/srv/minecraft/data`, and `<config>` its
-configuration folder, such as `/srv/minecraft/config`: name them as you like). Each per-function folder holds a folder per server (`<folder>/<id>/`: layout
-v2), which the host makes (root-owned parents, 0755; the `<id>` folders the portal writes belong
-to its user); the portal never makes, renames or removes a server's folder, and builds a path
-only from a server id the host lists.
+The container paths are the defaults of the environment below; the host paths are examples (`<data>`
+the host's data folder, such as `/srv/minecraft/data`, and `<config>` its configuration folder, such
+as `/srv/minecraft/config`: name them as you like). Each per-function folder holds a folder per
+server (`<folder>/<id>/`: layout v2), which the host makes (root-owned parents, 0755; the `<id>`
+folders the portal writes belong to its user); the portal never makes, renames or removes a server's
+folder, and builds a path only from a server id the host lists.
 
 | Container path          | Host path (example)             | `view` | `decide` | `packs` | `imports` | `control` | `servers` |
 |-------------------------|---------------------------------|--------|----------|---------|-----------|-----------|-----------|
@@ -395,30 +427,28 @@ only from a server id the host lists.
 
 **rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
 parent. Every mode reads `servers-status` (which servers there are, their instances, owners and
-managers, whether the portal may write, and for `servers` the limits, the deleted servers and
-the lifecycle requests' states); `view`, `decide`, `control` and `servers` read `people.json`
-(the managers' and owners' groups, and for `servers` whom a grant or transfer may name; packs
-and imports are the maintainers' alone, by the headers). `servers` writes only the flat
-`server-requests` folder (25565, 0750), like `control` its own.
-`decide` reads the requests (to decide on what the page showed); `control` reads the sign-ups
-(who is on a server's whitelist); `packs` reads `CURRENT.txt` in the server's
-packs folder (to never delete the server's pack); `imports` reads the host's status (to cancel
-only an import that waits, and to count those not finished); `control` reads the host's control
-status (to start only a server that does not run, and to count the requests not finished). The
-statuses are the host's alone, in folders of their own that no container writes: none can report
-an import done or a server online. `view` reads the world backups for their download (the host
-makes them readable by the portal's user). `people.json` is mounted as its folder, so the
-host's atomic replace of the file is seen without a restart. The folders a mode writes must
-belong to the user it runs as (25565, the image's default). The optional profiles folder
-(`PROFILES_DIR`, flat, 25565, 0750) holds `profiles.json`, which `view` writes and `control` reads
-(the names that let a person start a server). The optional mods folder (`MODS_DIR`, a folder per
-server the host makes, 25565, 0750) holds each server's `mods.json`, which `control` writes and
-`view` and the host read ([Mods](#mods)).
-The root file system can be read-only (`read_only: true`); nothing else is written, no `/tmp`
-needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a network with the proxy alone (but `view`'s
-lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJANG_CHECK=1`:
-[People and roles](#people-and-roles); and `view`'s search at Modrinth's API with `MODS_DIR`:
-[Mods](#mods)).
+managers, whether the portal may write, and for `servers` the limits, the deleted servers and the
+lifecycle requests' states); `view`, `decide`, `control` and `servers` read `people.json` (the
+managers' and owners' groups, and for `servers` whom a grant or transfer may name; packs and imports
+are the maintainers' alone, by the headers). `servers` writes only the flat `server-requests` folder
+(25565, 0750), like `control` its own. `decide` reads the requests (to decide on what the page
+showed); `control` reads the sign-ups (who is on a server's whitelist); `packs` reads `CURRENT.txt`
+in the server's packs folder (to never delete the server's pack); `imports` reads the host's status
+(to cancel only an import that waits, and to count those not finished); `control` reads the host's
+control status (to start only a server that does not run, and to count the requests not finished).
+The statuses are the host's alone, in folders of their own that no container writes: none can report
+an import done or a server online. `view` reads the world backups for their download (the host makes
+them readable by the portal's user). `people.json` is mounted as its folder, so the host's atomic
+replace of the file is seen without a restart. The folders a mode writes must belong to the user it
+runs as (25565, the image's default). The optional profiles folder (`PROFILES_DIR`, flat, 25565,
+0750) holds `profiles.json`, which `view` writes and `control` reads (the names that let a person
+start a server). The optional mods folder (`MODS_DIR`, a folder per server the host makes, 25565,
+0750) holds each server's `mods.json`, which `control` writes and `view` and the host read
+([Mods](#mods)). The root file system can be read-only (`read_only: true`); nothing else is written,
+no `/tmp` needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No
+network egress is needed: each container joins a network with the proxy alone (but `view`'s lookup
+of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJANG_CHECK=1`: [People and
+roles](#people-and-roles); and `view`'s search at Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 
 ## Environment
 
@@ -553,6 +583,9 @@ host gives the name to another person. A profile's names never put anyone on a w
 stays a sign-up's approval. The Join page offers the person's first name. Without `PROFILES_DIR`
 the profile page shows the host's names alone, as before.
 
+![The profile page: name, account, mail address and role on the portal, then the Minecraft names
+the host's people.json gives the person](docs/screenshots/profile.png)
+
 ## Sign-in
 
 Two ways, by `AUTH_MODE`:
@@ -571,28 +604,29 @@ minutes in a cookie of their own. `/auth/callback` checks the state against that
 the code at the token endpoint (client authentication `client_secret_basic`), and checks the ID
 token whole: its signature by the one algorithm configured (`OIDC_ALGORITHM`: RS256 by a key of the
 issuer's JWKS, 2048 bits at least, the default; or HS256 with the client secret, of at least 32
-characters; any other, `none` among them, is refused), `iss` (the configured issuer exactly),
-`aud` (the client id alone: a token for other audiences too is refused; `azp`, when there, the
-client id), `exp` and `iat` (finite numbers, a minute's leeway), `nbf` when there (the same), `nonce` and `sub`. The person's claims are the ID token's and, when the issuer has a
-userinfo endpoint, the userinfo's over them (the same `sub`): the name from `OIDC_USER_CLAIM`
-(after `USER_DOMAIN`, the same rule as `Remote-User`: a name the portal cannot use is no sign-in),
-the groups from `OIDC_GROUPS_CLAIM`, `email` and `name`. The portal keys everything on that name
-(`people.json`, owners, managers, sign-ups), so the user claim must be one the person cannot change
-at the issuer and the issuer never hands to another person (a login name, as Authelia's
-`preferred_username`; not a display name, nor a mail address people may change). Roles are then as in
-[People and roles](#people-and-roles) (`ADMIN_GROUPS`, `PLAYER_GROUPS`, `people.json`).
+characters; any other, `none` among them, is refused), `iss` (the configured issuer exactly), `aud`
+(the client id alone: a token for other audiences too is refused; `azp`, when there, the client id),
+`exp` and `iat` (finite numbers, a minute's leeway), `nbf` when there (the same), `nonce` and `sub`.
+The person's claims are the ID token's and, when the issuer has a userinfo endpoint, the userinfo's
+over them (the same `sub`): the name from `OIDC_USER_CLAIM` (after `USER_DOMAIN`, the same rule as
+`Remote-User`: a name the portal cannot use is no sign-in), the groups from `OIDC_GROUPS_CLAIM`,
+`email` and `name`. The portal keys everything on that name (`people.json`, owners, managers,
+sign-ups), so the user claim must be one the person cannot change at the issuer and the issuer never
+hands to another person (a login name, as Authelia's `preferred_username`; not a display name, nor a
+mail address people may change). Roles are then as in [People and roles](#people-and-roles)
+(`ADMIN_GROUPS`, `PLAYER_GROUPS`, `people.json`).
 
-The session is a cookie, `__Host-portal-session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`,
-no `Domain`), signed with a key made of the form secret, so all six containers read it (the writers
+The session is a cookie, `__Host-portal-session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no
+`Domain`), signed with a key made of the form secret, so all six containers read it (the writers
 need `AUTH_MODE=oidc` and the form secret alone; `view` the whole client). It holds the name,
 groups, mail address and name to show, and lasts `SESSION_HOURS` from the sign-in: the groups are
 those of the sign-in until then (a maintainer's actions are still checked against `people.json` on
 every request, so a former maintainer changes nothing once the host's file drops them). The cookie
 is not kept on the server: signing out removes it in the browser; a copy taken from the browser
-stays valid until it ends (choose `SESSION_HOURS` accordingly). Sign out is a form in the top
-bar (a POST with the person's token, from the page itself); `/signout` removes the cookie and goes to the issuer's `end_session_endpoint`
-(with `id_token_hint` and the way back to `PUBLIC_URL`), or to the front page when the issuer has
-none.
+stays valid until it ends (choose `SESSION_HOURS` accordingly). Sign out is a form in the top bar (a
+POST with the person's token, from the page itself); `/signout` removes the cookie and goes to the
+issuer's `end_session_endpoint` (with `id_token_hint` and the way back to `PUBLIC_URL`), or to the
+front page when the issuer has none.
 
 Every answer of the issuer is read over HTTPS, without redirects, within five seconds and at most
 256 KB; the discovery and the keys are kept an hour (the keys fetched again for an unknown key id,
@@ -792,7 +826,8 @@ read on every request. The portal reads these fields and ignores the others (`al
                       "stale_grants": ["<person>"], "mods": {"loader": "fabric", "minecraft": "1.21.4"}}},
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
  "requests": {"<request id>": {"action": "create", "server": "creative", "by": "<person>",
-                               "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}
+                               "state": "queued|running|done|failed", "message": "<key>",
+                               "updated": "<time>"}}}
 ```
 
 **Optional, for self-service (0.7.0):** `limits`, `running.players`,
@@ -867,9 +902,9 @@ JSON list, one entry per person who saved names:
 ```
 
 `user` a person's name (`[A-Za-z0-9._-]{1,64}`, once), `minecraft` at most five names of
-`[A-Za-z0-9_]{3,16}`, none held by another entry or by another person in `people.json` (in any case),
-`updated` a UTC time. Another entry makes the file unreadable (503). The host's jobs need not read
-it: it lets nobody in.
+`[A-Za-z0-9_]{3,16}`, none held by another entry or by another person in `people.json` (in any
+case), `updated` a UTC time. Another entry makes the file unreadable (503). The host's jobs need not
+read it: it lets nobody in.
 
 Every other file is one of a server's, in its folder of each per-function folder (`<id>/`); the
 files are those of 0.4, and everything the portal
@@ -889,18 +924,18 @@ host, which applies it at the server's next start):
 
 At most 100 entries, each `project` once, in the order they were added. `project` is Modrinth's
 project id (`[A-Za-z0-9]{8}`), `version` a version id (`[A-Za-z0-9]{8}`) or `""` for the newest
-version that fits; `slug` (`[A-Za-z0-9._+-]{1,64}`), `title` and `version_number` (1 to 64
-printable characters) are for the pages alone; `loader` and `minecraft` the target the entry was
-chosen for (a pin made for another target no longer counts); `client` whether players need it.
-A file naming another `instance` (a server made again under the name) is passed over; one that is
-not as it should be is answered 503. **The host** builds itzg/minecraft-server's
-`MODRINTH_PROJECTS` from `project` and `version` alone (`<project>` or `<project>:<version>`,
-comma-separated; each marked optional, `<project>?`, so a project without a version that fits is
-skipped with a warning instead of stopping the start), checks both patterns again, drops a pin
-whose `loader`/`minecraft` differ from the server's, never uses `slug` or `title`, sets it even when the list is empty (so the image
-removes what it installed before), and adds `MODRINTH_DOWNLOAD_DEPENDENCIES=required`; nothing a
-person typed reaches the server's environment. It may report what it applied in
-`control-status`'s `server.mods` (below).
+version that fits; `slug` (`[A-Za-z0-9._+-]{1,64}`), `title` and `version_number` (1 to 64 printable
+characters) are for the pages alone; `loader` and `minecraft` the target the entry was chosen for (a
+pin made for another target no longer counts); `client` whether players need it. A file naming
+another `instance` (a server made again under the name) is passed over; one that is not as it should
+be is answered 503. **The host** builds itzg/minecraft-server's `MODRINTH_PROJECTS` from `project`
+and `version` alone (`<project>` or `<project>:<version>`, comma-separated; each marked optional,
+`<project>?`, so a project without a version that fits is skipped with a warning instead of stopping
+the start), checks both patterns again, drops a pin whose `loader`/`minecraft` differ from the
+server's, never uses `slug` or `title`, sets it even when the list is empty (so the image removes
+what it installed before), and adds `MODRINTH_DOWNLOAD_DEPENDENCIES=required`; nothing a person
+typed reaches the server's environment. It may report what it applied in `control-status`'s
+`server.mods` (below).
 
 **`<id>/requests.json`** (written by `view` alone, mode 0640, beside it `.requests.json.lock`): a
 JSON list, one object per request, appended:
@@ -933,16 +968,16 @@ once and pending once; the pending one cannot be approved then (the name is take
 `tests/golden/` holds the files of a scenario byte for byte, and `tests/whitelist_contract.py`
 the host's own reading of them, copied from its whitelist job.
 
-**`signup-status/<id>/status.json`** (the host's, read only): `{"accounts": {"<name, lower case>": "<32 hex>"}}`.
+**`signup-status/<id>/status.json`** (the host's, read only):
+`{"accounts": {"<name, lower case>": "<32 hex>"}}`.
 
-**A server's packs folder** (`packs/<id>/`): `.mrpack` files and `CURRENT.txt`, which the pack job writes (`The
-server runs <name>` or `The server has no modpack yet`); the server runs the newest valid pack
-by modification time. An upload is written as `.incoming-<16 hex>.mrpack` (hidden, so
-the pack job passes over it, and `.mrpack`, so its tidy-up leaves it), checked whole, then
-linked to its name (never over another file, nor one differing only in case) and so appears at
-once and complete. Leftovers of a broken-off upload are removed after a day. **`applied/<id>/.failed`**
-(optional): the server's copy's name of the pack it did not become healthy with; shown as
-*failed* when readable.
+**A server's packs folder** (`packs/<id>/`): `.mrpack` files and `CURRENT.txt`, which the pack job
+writes (`The server runs <name>` or `The server has no modpack yet`); the server runs the newest
+valid pack by modification time. An upload is written as `.incoming-<16 hex>.mrpack` (hidden, so the
+pack job passes over it, and `.mrpack`, so its tidy-up leaves it), checked whole, then linked to its
+name (never over another file, nor one differing only in case) and so appears at once and complete.
+Leftovers of a broken-off upload are removed after a day. **`applied/<id>/.failed`** (optional): the
+server's copy's name of the pack it did not become healthy with; shown as *failed* when readable.
 
 **A server's imports folder** (`imports/<id>/`, written by `imports` alone, read by the host's
 the import job, files 0640): per import, with `<id>` its UTC time and 8 random hex digits
@@ -961,30 +996,31 @@ the import job, files 0640): per import, with `<id>` its UTC time and 8 random h
    "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z"}
   ```
 
-  `parts` always starts with `map`, then those chosen, in this order. `player` is the Minecraft
-  name (`[A-Za-z0-9_]{3,16}`, or empty) a maintainer gives for a singleplayer world's or a Realm
-  backup's own player (its data in `level.dat`): the host gives it that account. The upload's name matches
+  `parts` always starts with `map`, then those chosen, in this order. `player` is the Minecraft name
+  (`[A-Za-z0-9_]{3,16}`, or empty) a maintainer gives for a singleplayer world's or a Realm backup's
+  own player (its data in `level.dat`): the host gives it that account. The upload's name matches
   `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,95}` and `.zip`, `.tar.gz` or `.tgz` (no `..`).
 - `<id>.cancel` (empty): a maintainer cancelled the import while it waited (the status said
   `queued`, or nothing yet). The host looks for it under its lock right before it begins an
   import (and only then): it passes over a cancelled one and reports it `cancelled`; one it has
   begun goes on (the page says so: cancelled unless just begun).
 
-At most three imports of a server may be unfinished (no state, `queued` or `running`) when another is
-uploaded. Leftovers of a broken-off upload are removed after a day (incoming files, and an
-archive whose request was never written); everything else in the folder is the host's to remove
-(it keeps the last few). Each writer serialises its own uploads only: when `packs` and `imports`
-share a disk, `MIN_FREE_MB` is headroom for one upload of each at once.
+At most three imports of a server may be unfinished (no state, `queued` or `running`) when another
+is uploaded. Leftovers of a broken-off upload are removed after a day (incoming files, and an
+archive whose request was never written); everything else in the folder is the host's to remove (it
+keeps the last few). Each writer serialises its own uploads only: when `packs` and `imports` share a
+disk, `MIN_FREE_MB` is headroom for one upload of each at once.
 
 **`import-status/<id>/status.json`** (the host's, read only, at most 1 MB):
 `{"imports": {"<id>": {"state": "queued|running|done|failed|cancelled", "message": "<key>",
-"notes": ["<key>", …], "updated": "<time>"}}}`. The page shows fixed texts for the keys it knows
-(`message`: `waiting`, `running`, `done`, `cancelled`, `bad_request`, `bad_archive`,
-`unsafe_archive`, `too_large`, `no_world`, `ambiguous_world`, `too_new`, `unknown_version`,
-`no_space`, `unhealthy`, `rollback_failed`, `error`, `bedrock_world`; `notes`: `offline_players`, `no_players`,
-`no_dimensions`, `no_mods`, `settings_applied`, `no_settings`, `gamerules_kept`,
-`gamerules_partial`, `not_started`, `player_written`, `player_pending`, `player_unassigned`), a generic text for another; nothing the archive holds is ever shown. An
-import without an entry is waiting.
+"notes": ["<key>", …], "updated": "<time>"}}}`.
+The page shows fixed texts for the keys it knows (`message`: `waiting`, `running`, `done`,
+`cancelled`, `bad_request`, `bad_archive`, `unsafe_archive`, `too_large`, `no_world`,
+`ambiguous_world`, `too_new`, `unknown_version`, `no_space`, `unhealthy`, `rollback_failed`,
+`error`, `bedrock_world`; `notes`: `offline_players`, `no_players`, `no_dimensions`, `no_mods`,
+`settings_applied`, `no_settings`, `gamerules_kept`, `gamerules_partial`, `not_started`,
+`player_written`, `player_pending`, `player_unassigned`), a generic text for another; nothing the
+archive holds is ever shown. An import without an entry is waiting.
 
 **The control folder** (written by `control` alone, read by the host's control job,
 files 0640): one request per action, `<id>.json` with `<id>` its UTC time and 8 random hex digits
@@ -1002,30 +1038,32 @@ over) and linked into place whole, never over another file:
               "max_players": "1…100"}}
 ```
 
-`server` is the server the request is for, an `active` one of `servers-status`, and `instance`
-its instance there (the form's, checked against the status: the host refuses another one,
-`stale_instance`). `player` matches `[A-Za-z0-9_]{3,16}`; `backup` `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz`
-(no `..`; a `-final` one only a maintainer's); `settings` holds those a manager or maintainer changed (any of the six, never one the status
-says the deployment sets, nor one left as the page showed it, so a page shown before another
-maintainer's change does not undo it), each one of its values. A start is written only while the status
-says the server neither runs nor is being changed (`online`, `starting`, `busy`), the person may
-start it (a maintainer, its manager, or on its whitelist), no start waits already for that server, and the person asked fewer than `STARTS_PER_HOUR` times in the last hour
-(each server's starts apart) (counted from
-the files: the host keeps finished requests' files a day). At most ten requests may be
+`server` is the server the request is for, an `active` one of `servers-status`, and `instance` its
+instance there (the form's, checked against the status: the host refuses another one,
+`stale_instance`). `player` matches `[A-Za-z0-9_]{3,16}`; `backup`
+`[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz` (no `..`; a `-final` one only a maintainer's);
+`settings` holds those a manager or maintainer changed (any of the six, never one the status says
+the deployment sets, nor one left as the page showed it, so a page shown before another maintainer's
+change does not undo it), each one of its values. A start is written only while the status says the
+server neither runs nor is being changed (`online`, `starting`, `busy`), the person may start it (a
+maintainer, its manager, or on its whitelist), no start waits already for that server, and the
+person asked fewer than `STARTS_PER_HOUR` times in the last hour (each server's starts apart)
+(counted from the files: the host keeps finished requests' files a day). At most ten requests may be
 unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
-(`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is
-no person's name of `[A-Za-z0-9._-]{1,64}` is refused before (Security, Who). The host treats every request as untrusted (its
-checks are its own) and does the work; nothing a person typed is ever sent to the server's
-console but a checked Minecraft name. Leftovers of a broken-off write are removed after a day.
+(`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is no
+person's name of `[A-Za-z0-9._-]{1,64}` is refused before (Security, Who). The host treats every
+request as untrusted (its checks are its own) and does the work; nothing a person typed is ever sent
+to the server's console but a checked Minecraft name. Leftovers of a broken-off write are removed
+after a day.
 
-A **start that replaces** another server adds `"replace": {"server": "<id>", "instance": "<32 hex>"}`
-to `{"action": "start", …}`: the server `servers-status` says runs (`running`), of its instance
-there. The portal writes it only when the person may stop that server (its managers and the
-maintainers, by the headers and `people.json`; anyone else once `running.players` is 0 and
-`running.empty_since` is at least `REPLACE_EMPTY_MINUTES` old), and refuses a start while another
-server runs without it (`other_running`) or when the rule does not allow it (`replace_refused`).
-The host checks it all again under its own lock; without `running` in the
-status a start is written as before.
+A **start that replaces** another server adds
+`"replace": {"server": "<id>", "instance": "<32 hex>"}` to `{"action": "start", …}`: the server
+`servers-status` says runs (`running`), of its instance there. The portal writes it only when the
+person may stop that server (its managers and the maintainers, by the headers and `people.json`;
+anyone else once `running.players` is 0 and `running.empty_since` is at least
+`REPLACE_EMPTY_MINUTES` old), and refuses a start while another server runs without it
+(`other_running`) or when the rule does not allow it (`replace_refused`). The host checks it all
+again under its own lock; without `running` in the status a start is written as before.
 
 **The server-requests folder** (`server-requests/`, flat, written by `servers` alone, read by the
 host's the servers job, files 0640): one request per lifecycle action, `<id>.json` with `<id>`
@@ -1092,23 +1130,23 @@ may name its `instance` (32 hex): one naming another instance than `servers-stat
 as not known. `/s/<id>/` shows the server's entry.
 
 `sleep_minutes` 0: the server never sleeps. `mods` (optional): `applied` the `updated` of the
-`mods.json` the server started with (the mods page says it waits for the next start while the
-list's differs), `failed` the projects it could not install. `ops` are the portal's operators (a maintainer may
-take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the settings
-as they apply (the deployment's over the portal's over an imported server's), `locked` those the
-deployment sets. Every field is checked (names, versions, the known values); a status older than
-five minutes is shown as old. The page shows fixed texts for the message keys it knows
+`mods.json` the server started with (the mods page says it waits for the next start while the list's
+differs), `failed` the projects it could not install. `ops` are the portal's operators (a maintainer
+may take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the
+settings as they apply (the deployment's over the portal's over an imported server's), `locked`
+those the deployment sets. Every field is checked (names, versions, the known values); a status
+older than five minutes is shown as old. The page shows fixed texts for the message keys it knows
 (`waiting`, `running`, `done`, `next_start`, `already_running`, `not_running`, `rate_limited`,
 `no_pack`, `start_failed`, `stop_failed`, `unknown_backup`, `bad_backup`, `too_new`, `no_space`,
 `unhealthy`, `rollback_failed`, `locked`, `inventory_op`, `bad_request`, `error`, and for several
 servers `other_running`, `replace_refused`, `waiting_slot`, `not_routed`, `stale_instance`,
 `not_allowed`), a generic text for another.
 
-**A server's backups folder** (`world-backups/<id>/`, the host's, read only): the world backups, `*.tar.gz` of the names above
-(hidden files, links and folders left out). The time is the one in the name
-(`<YYYY-MM-DDTHHMMSSZ>-…`), else the file's; why it was made by its name: `-before-<pack>`
-(a modpack switch), `-before-import-<id>`, `-before-restore`, `-manual`, `-replaced` (a restore
-by hand), `-final` (the last before the server's deletion: listed, served and restored for the
+**A server's backups folder** (`world-backups/<id>/`, the host's, read only): the world backups,
+`*.tar.gz` of the names above (hidden files, links and folders left out). The time is the one in the
+name (`<YYYY-MM-DDTHHMMSSZ>-…`), else the file's; why it was made by its name: `-before-<pack>` (a
+modpack switch), `-before-import-<id>`, `-before-restore`, `-manual`, `-replaced` (a restore by
+hand), `-final` (the last before the server's deletion: listed, served and restored for the
 maintainers alone), else other.
 
 ## Security
@@ -1127,11 +1165,11 @@ maintainers alone), else other.
   the maintainers (a `-final` backup: the maintainers alone).
 - **Self-service** (`servers`): the maintainers alone make, delete, undelete, grant, revoke,
   transfer and change a tier (a title: the server's managers too), checked by the headers and
-  `people.json` in the mode itself (a maintainer must be one in both, while `people.json` is
-  there, so an old session of a former maintainer changes nothing); every field is checked against an allowlist (the name rule
-  and the reserved names, the title's characters, a tier the host offers, a person the page
-  offers, the instances of `servers-status`) and the request is written whole with no other
-  field; nothing typed is reflected (`?m=<key>`). The host checks it all again; a deletion
+  `people.json` in the mode itself (a maintainer must be one in both, while `people.json` is there,
+  so an old session of a former maintainer changes nothing); every field is checked against an
+  allowlist (the name rule and the reserved names, the title's characters, a tier the host offers, a
+  person the page offers, the instances of `servers-status`) and the request is written whole with
+  no other field; nothing typed is reflected (`?m=<key>`). The host checks it all again; a deletion
   needs the name typed and is undone for 14 days (no purge from the portal).
 - **Servers**: a form names its server and instance; a writer takes it only for a server
   `servers-status` lists as `active`, of that instance, while the status is fresh and
@@ -1141,9 +1179,11 @@ maintainers alone), else other.
   commas), each without the whitespace around it, must all be alike, and the name, after
   `@<USER_DOMAIN>` is taken off, must be of `[A-Za-z0-9._-]{1,64}`. Anything else is refused in
   every mode (403, "Your account name cannot be used here") but the open paths (the front page,
-  `/healthz`, the style, its font and the icon, which never read it), and described on stderr without the value (`refused: a Remote-User the portal cannot use:
-  copies=… parts=… length=… classes=… comma=… space=… at=…`). `Remote-Name` (optional) is only shown:
-  valid UTF-8, printable, at most 64 characters, else the name is shown.
+  `/healthz`, the style, its font and the icon, which never read it), and described on stderr
+  without the value (`refused: a Remote-User the portal cannot use: copies=… parts=… length=…
+  classes=… comma=… space=… at=…`).
+  `Remote-Name` (optional) is only shown: valid UTF-8, printable, at most 64 characters, else the
+  name is shown.
 - **Profiles** (`PROFILES_DIR`): a person changes only their own names (their token, their
   name from the headers), each `[A-Za-z0-9_]{3,16}`, at most five, none another person holds
   (their profile, `people.json`) nor one of `RESERVED`, under the file's lock; with `MOJANG_CHECK`
@@ -1153,10 +1193,10 @@ maintainers alone), else other.
   person's own word: they never put a name on a whitelist, they count only where `people.json`
   names none for the person, and only for a sign-up the person made themselves (never another
   person's, never a `RESERVED` name or one `people.json` gives another person).
-- **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for
-  the hour it was made and the 11 after); a POST with `Sec-Fetch-Site` other than
-  `same-origin`/`none`, or an `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded` (uploads
-  `multipart/form-data`) with an exact `Content-Length` (no chunked bodies), at most 4 KB.
+- **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for the hour
+  it was made and the 11 after); a POST with `Sec-Fetch-Site` other than `same-origin`/`none`, or an
+  `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded`
+  (uploads `multipart/form-data`) with an exact `Content-Length` (no chunked bodies), at most 4 KB.
 - **Uploads**: read as they arrive (never whole in memory), the token before the file, the
   file's name from an allowlist (`[A-Za-z0-9][A-Za-z0-9 ._+-]{0,95}.mrpack`, no `..`), the size
   capped while reading and before (`Content-Length`), the disk's free space kept; then checked
@@ -1176,15 +1216,14 @@ maintainers alone), else other.
   `IMPORT_SECONDS`), a download within
   an hour, each socket read and write within 30 seconds; at most `MAX_CONNECTIONS` at once
   (gunicorn, one process with a thread each). The proxy sends the request line and headers whole.
-- **Pages**: everything shown is escaped (Jinja's autoescape); a strict CSP (`default-src
-  'none'`, the style and its font the portal's own files (`style-src 'self'`, `font-src
-  'self'`), images from the portal, forms to the portal, no frames, scripts only the portal's own
-  file (`script-src 'self'`, its requests to the portal alone, `connect-src 'self'`), nothing inline;
-  the mods pages alone also show images from `https://cdn.modrinth.com`),
-  `nosniff`, `no-referrer`, `no-store` (but the public front page, the style, the font and the
-  icon, which hold nobody's data); `Cross-Origin-Resource-Policy: same-origin` on every answer but
-  the icon's (`/icon`, `/favicon.ico`: `cross-origin`, so another site, such as a start page, may
-  show it).
+- **Pages**: everything shown is escaped (Jinja's autoescape); a strict CSP (`default-src 'none'`,
+  the style and its font the portal's own files (`style-src 'self'`, `font-src 'self'`), images from
+  the portal, forms to the portal, no frames, scripts only the portal's own file
+  (`script-src 'self'`, its requests to the portal alone, `connect-src 'self'`), nothing inline; the
+  mods pages alone also show images from `https://cdn.modrinth.com`), `nosniff`, `no-referrer`,
+  `no-store` (but the public front page, the style, the font and the icon, which hold nobody's
+  data); `Cross-Origin-Resource-Policy: same-origin` on every answer but the icon's (`/icon`,
+  `/favicon.ico`: `cross-origin`, so another site, such as a start page, may show it).
 - **Files read** are capped (the request files 2 MB, the statuses 1 MB, an import's and a
   control request 4 KB, the icon 1 MB) and never
   followed through a link.
@@ -1431,13 +1470,16 @@ What the host provides, in the [File contracts](#file-contracts)' forms:
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt --group dev
 .venv/bin/black --check src tests && .venv/bin/pylint src tests && .venv/bin/pyright
 .venv/bin/coverage run -m pytest && .venv/bin/coverage report
+npx --yes markdownlint-cli2@0.25.0
 docker build -t minecraft-portal .
 ```
 
-The tests use Flask's test client, and start `python -m minecraft_portal` (gunicorn) on a free
-local port for what only the server does. `requirements.txt` pins what the image installs. CI (`.forgejo/workflows/ci.yml`, Forgejo Actions) runs the same, builds the image, starts each
-mode once, and pushes it to the Forgejo instance's container registry as `:main` and `:sha-<12>`
-from main (`:<version>` and `:latest` from a tag `v<version>`), weekly too on a fresh base image.
+The tests use Flask's test client, and start `python -m minecraft_portal` (gunicorn) on a free local
+port for what only the server does. `requirements.txt` pins what the image installs. The Markdown
+follows `.markdownlint-cli2.yaml` (lines of at most 100 characters, tables exempt). CI
+(`.forgejo/workflows/ci.yml`, Forgejo Actions) runs the same, builds the image, starts each mode
+once, and pushes it to the Forgejo instance's container registry as `:main` and `:sha-<12>` from
+main (`:<version>` and `:latest` from a tag `v<version>`), weekly too on a fresh base image.
 
 ## Releases
 
