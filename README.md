@@ -352,53 +352,63 @@ lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJ
 
 ## Environment
 
-| Variable                | Default                            | What                                                                                                       |
-|-------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `MODE`                  | `view`                             | `view`, `decide`, `packs`, `imports`, `control` or `servers`                                               |
-| `SECRET_FILE`           | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all six                                              |
-| `SERVERS_STATUS_FILE`   | `/data/servers-status/status.json` | the servers job's status: the servers, their instances and roles                                           |
-| `PEOPLE_FILE`           | `/data/people/people.json`         | the host's people: their groups (and Minecraft names)                                                      |
-| `REQUESTS_DIR`          | `/data/requests`                   | the requests, `<id>/requests.json` (`view` writes)                                                         |
-| `DECISIONS_DIR`         | `/data/decisions`                  | the decisions, `<id>/decisions.json` (`decide` writes)                                                     |
-| `SIGNUP_STATUS_DIR`     | `/data/status`                     | the whitelist job's status, `<id>/status.json`: the names' accounts                                        |
-| `PACKS_DIR`             | `/data/packs`                      | the uploaded packs and `CURRENT.txt`, in `<id>/`                                                           |
-| `APPLIED_DIR`           | (none)                             | the pack job's applied folders, `<id>/.failed`                                                             |
-| `IMPORTS_DIR`           | `/data/imports`                    | the world archives and their requests, in `<id>/` (`imports` writes)                                       |
-| `IMPORT_STATUS_DIR`     | `/data/import-status`              | the import job's status, `<id>/status.json`: each import's state                                           |
-| `CONTROL_DIR`           | `/data/control`                    | the control requests of every server (`control` writes)                                                    |
-| `CONTROL_STATUS_FILE`   | `/data/control-status/status.json` | the control job's status: the servers, players, requests                                                   |
-| `BACKUPS_DIR`           | `/data/backups`                    | the world backups, in `<id>/` (`view` lists and serves them)                                               |
-| `SERVER_REQUESTS_DIR`   | `/data/server-requests`            | the lifecycle requests of every server (`servers` writes)                                                  |
-| `RESERVED_SERVERS`      | (none)                             | names no new server may take besides the built-in ones (File contracts), comma-separated                   |
-| `REPLACE_EMPTY_MINUTES` | `3`                                | how long the running server must have been empty before anyone may stop it for another (`control`, `view`) |
-| `STARTS_PER_HOUR`       | `3`                                | starts a person may ask for an hour (each server's apart)                                                  |
-| `READ_ONLY`             | `0`                                | `1`: every page read-only, no form taken (maintenance, a migration)                                        |
-| `SERVERS`               | `main`                             | the servers shown (read-only) while `servers-status` is missing                                            |
-| `BRANDING_DIR`          | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                         |
-| `PLAYER_GROUPS`         | (`FAMILY_GROUP`)                   | the players' groups, comma-separated: each uses the portal and asks to be let in                           |
-| `ADMIN_GROUPS`          | (`MAINTAINER_GROUP`)               | the maintainers' groups, comma-separated: each runs every server                                           |
-| `FAMILY_GROUP`          | `family`                           | the players' group while `PLAYER_GROUPS` is not set                                                        |
-| `GROUP_NOUN`            | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                             |
-| `MAINTAINER_GROUP`      | `maintainers`                      | the maintainers' group while `ADMIN_GROUPS` is not set                                                     |
-| `HEADER_USER`           | `Remote-User`                      | the proxy's header with the person's name                                                                  |
-| `HEADER_GROUPS`         | `Remote-Groups`                    | the proxy's header with their groups (comma-separated)                                                     |
-| `HEADER_EMAIL`          | `Remote-Email`                     | the proxy's header with their mail address                                                                 |
-| `HEADER_NAME`           | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                |
-| `PROFILES_DIR`          | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                         |
-| `MOJANG_CHECK`          | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)          |
-| `RESERVED`              | (none)                             | Minecraft names always let in on main (optional), comma-separated                                          |
-| `MAX_FRIENDS`           | `3`                                | pending requests for friends a person may have (per server)                                                |
-| `MAX_PER_DAY`           | `5`                                | requests a person may make a day (per server)                                                              |
-| `MAX_UPLOAD_MB`         | `256`                              | a pack's largest size (MB, 10^6 bytes)                                                                     |
-| `MIN_FREE_MB`           | `512`                              | the space an upload must leave free on its folder's disk                                                   |
-| `UPLOAD_SECONDS`        | `1800`                             | the time an upload may take                                                                                |
-| `MAX_IMPORT_MB`         | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                                                          |
-| `IMPORT_SECONDS`        | `7200`                             | the time a world's upload may take                                                                         |
-| `MAX_CONNECTIONS`       | `32`                               | connections served at once (more wait in the queue)                                                        |
-| `PORT`                  | `8080`                             | the port                                                                                                   |
-| `TITLE`                 | `Minecraft`                        | the name in the header and the tab                                                                         |
-| `SIGN_OUT_URL`          | (none: no link)                    | the header's sign-out link, an `https://` address (see below)                                              |
-| `USER_DOMAIN`           | (none)                             | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)                                          |
+| Variable                  | Default                            | What                                                                                                       |
+|---------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------|
+| `MODE`                    | `view`                             | `view`, `decide`, `packs`, `imports`, `control` or `servers`                                               |
+| `SECRET_FILE`             | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all six                                              |
+| `SERVERS_STATUS_FILE`     | `/data/servers-status/status.json` | the servers job's status: the servers, their instances and roles                                           |
+| `PEOPLE_FILE`             | `/data/people/people.json`         | the host's people: their groups (and Minecraft names)                                                      |
+| `REQUESTS_DIR`            | `/data/requests`                   | the requests, `<id>/requests.json` (`view` writes)                                                         |
+| `DECISIONS_DIR`           | `/data/decisions`                  | the decisions, `<id>/decisions.json` (`decide` writes)                                                     |
+| `SIGNUP_STATUS_DIR`       | `/data/status`                     | the whitelist job's status, `<id>/status.json`: the names' accounts                                        |
+| `PACKS_DIR`               | `/data/packs`                      | the uploaded packs and `CURRENT.txt`, in `<id>/`                                                           |
+| `APPLIED_DIR`             | (none)                             | the pack job's applied folders, `<id>/.failed`                                                             |
+| `IMPORTS_DIR`             | `/data/imports`                    | the world archives and their requests, in `<id>/` (`imports` writes)                                       |
+| `IMPORT_STATUS_DIR`       | `/data/import-status`              | the import job's status, `<id>/status.json`: each import's state                                           |
+| `CONTROL_DIR`             | `/data/control`                    | the control requests of every server (`control` writes)                                                    |
+| `CONTROL_STATUS_FILE`     | `/data/control-status/status.json` | the control job's status: the servers, players, requests                                                   |
+| `BACKUPS_DIR`             | `/data/backups`                    | the world backups, in `<id>/` (`view` lists and serves them)                                               |
+| `SERVER_REQUESTS_DIR`     | `/data/server-requests`            | the lifecycle requests of every server (`servers` writes)                                                  |
+| `RESERVED_SERVERS`        | (none)                             | names no new server may take besides the built-in ones (File contracts), comma-separated                   |
+| `REPLACE_EMPTY_MINUTES`   | `3`                                | how long the running server must have been empty before anyone may stop it for another (`control`, `view`) |
+| `STARTS_PER_HOUR`         | `3`                                | starts a person may ask for an hour (each server's apart)                                                  |
+| `READ_ONLY`               | `0`                                | `1`: every page read-only, no form taken (maintenance, a migration)                                        |
+| `SERVERS`                 | `main`                             | the servers shown (read-only) while `servers-status` is missing                                            |
+| `BRANDING_DIR`            | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                         |
+| `PLAYER_GROUPS`           | (`FAMILY_GROUP`)                   | the players' groups, comma-separated: each uses the portal and asks to be let in                           |
+| `ADMIN_GROUPS`            | (`MAINTAINER_GROUP`)               | the maintainers' groups, comma-separated: each runs every server                                           |
+| `FAMILY_GROUP`            | `family`                           | the players' group while `PLAYER_GROUPS` is not set                                                        |
+| `GROUP_NOUN`              | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                             |
+| `MAINTAINER_GROUP`        | `maintainers`                      | the maintainers' group while `ADMIN_GROUPS` is not set                                                     |
+| `HEADER_USER`             | `Remote-User`                      | the proxy's header with the person's name                                                                  |
+| `HEADER_GROUPS`           | `Remote-Groups`                    | the proxy's header with their groups (comma-separated)                                                     |
+| `HEADER_EMAIL`            | `Remote-Email`                     | the proxy's header with their mail address                                                                 |
+| `HEADER_NAME`             | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                |
+| `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                         |
+| `MOJANG_CHECK`            | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)          |
+| `RESERVED`                | (none)                             | Minecraft names always let in on main (optional), comma-separated                                          |
+| `MAX_FRIENDS`             | `3`                                | pending requests for friends a person may have (per server)                                                |
+| `MAX_PER_DAY`             | `5`                                | requests a person may make a day (per server)                                                              |
+| `MAX_UPLOAD_MB`           | `256`                              | a pack's largest size (MB, 10^6 bytes)                                                                     |
+| `MIN_FREE_MB`             | `512`                              | the space an upload must leave free on its folder's disk                                                   |
+| `UPLOAD_SECONDS`          | `1800`                             | the time an upload may take                                                                                |
+| `MAX_IMPORT_MB`           | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                                                          |
+| `IMPORT_SECONDS`          | `7200`                             | the time a world's upload may take                                                                         |
+| `MAX_CONNECTIONS`         | `32`                               | connections served at once (more wait in the queue)                                                        |
+| `PORT`                    | `8080`                             | the port                                                                                                   |
+| `TITLE`                   | `Minecraft`                        | the name in the header and the tab                                                                         |
+| `SIGN_OUT_URL`            | (none: no link)                    | the header's sign-out link, an `https://` address (see below)                                              |
+| `USER_DOMAIN`             | (none)                             | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)                                          |
+| `AUTH_MODE`               | `proxy`                            | `proxy`: the proxy's headers; `oidc`: the portal's own OpenID Connect sign-in ([Sign-in](#sign-in))        |
+| `PUBLIC_URL`              | (none)                             | `oidc`: the portal's own `https://` address, no path (the redirect URI is `<PUBLIC_URL>/auth/callback`)    |
+| `OIDC_ISSUER`             | (none)                             | `oidc`: the issuer, an `https://` address (its discovery at `/.well-known/openid-configuration`)           |
+| `OIDC_CLIENT_ID`          | (none)                             | `oidc`: the portal's client id at the issuer                                                               |
+| `OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc`                | `oidc`: a file with the client's secret (`view` alone)                                                     |
+| `OIDC_SCOPES`             | `openid profile email groups`      | `oidc`: the scopes asked for (`openid` among them)                                                         |
+| `OIDC_USER_CLAIM`         | `preferred_username`               | `oidc`: the claim with the person's name (`USER_DOMAIN` applies)                                           |
+| `OIDC_GROUPS_CLAIM`       | `groups`                           | `oidc`: the claim with their groups (a list, or a comma-separated text)                                    |
+| `OIDC_ALGORITHM`          | `RS256`                            | `oidc`: the ID token's signature: `RS256` (the issuer's keys) or `HS256` (the client secret, 32+ chars)    |
+| `SESSION_HOURS`           | `12`                               | `oidc`: how long a sign-in holds                                                                           |
 
 A wrong setting stops the container at its start (exit 2, the reason on stderr), also one of
 0.4's single-server files (`REQUESTS_FILE`, `DECISIONS_FILE`, `STATUS_FILE`,
@@ -468,6 +478,86 @@ a second account), never for another person's sign-up nor a `RESERVED` name, and
 host gives the name to another person. A profile's names never put anyone on a whitelist; that
 stays a sign-up's approval. The Join page offers the person's first name. Without `PROFILES_DIR`
 the profile page shows the host's names alone, as before.
+
+## Sign-in
+
+Two ways, by `AUTH_MODE`:
+
+- **`proxy`** (the default): a reverse proxy with forward authentication signs people in and passes
+  who they are in headers ([People and roles](#people-and-roles)); the routes and examples in
+  [Routes](#routes) and [Deployment](#deployment).
+- **`oidc`**: the portal signs people in itself at an OpenID Connect issuer (Authelia, Keycloak,
+  Authentik, Zitadel, Dex, …), with no forward authentication. The proxy then only terminates TLS
+  and routes the paths to the six containers as before, none behind a sign-in middleware (and none
+  need their headers stripped: the portal reads none of them in this mode).
+
+With `oidc`, `/signin` (the front page's Sign in, and every page asked for without a session) goes
+to the issuer: the authorization code flow with PKCE (S256), a random state and nonce, kept for ten
+minutes in a cookie of their own. `/auth/callback` checks the state against that cookie, exchanges
+the code at the token endpoint (client authentication `client_secret_basic`), and checks the ID
+token whole: its signature by the one algorithm configured (`OIDC_ALGORITHM`: RS256 by a key of the
+issuer's JWKS, 2048 bits at least, the default; or HS256 with the client secret, of at least 32
+characters; any other, `none` among them, is refused), `iss` (the configured issuer exactly),
+`aud` (the client id alone: a token for other audiences too is refused; `azp`, when there, the
+client id), `exp` and `iat` (finite numbers, a minute's leeway), `nonce` and `sub`. The person's claims are the ID token's and, when the issuer has a
+userinfo endpoint, the userinfo's over them (the same `sub`): the name from `OIDC_USER_CLAIM`
+(after `USER_DOMAIN`, the same rule as `Remote-User`: a name the portal cannot use is no sign-in),
+the groups from `OIDC_GROUPS_CLAIM`, `email` and `name`. The portal keys everything on that name
+(`people.json`, owners, managers, sign-ups), so the user claim must be one the person cannot change
+at the issuer and the issuer never hands to another person (a login name, as Authelia's
+`preferred_username`; not a display name, nor a mail address people may change). Roles are then as in
+[People and roles](#people-and-roles) (`ADMIN_GROUPS`, `PLAYER_GROUPS`, `people.json`).
+
+The session is a cookie, `__Host-portal-session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`,
+no `Domain`), signed with a key made of the form secret, so all six containers read it (the writers
+need `AUTH_MODE=oidc` and the form secret alone; `view` the whole client). It holds the name,
+groups, mail address and name to show, and lasts `SESSION_HOURS` from the sign-in: the groups are
+those of the sign-in until then (a maintainer's actions are still checked against `people.json` on
+every request, so a former maintainer changes nothing once the host's file drops them). The cookie
+is not kept on the server: signing out removes it in the browser; a copy taken from the browser
+stays valid until it ends (choose `SESSION_HOURS` accordingly). Sign out is a form in the top
+bar (a POST with the person's token, from the page itself); `/signout` removes the cookie and goes to the issuer's `end_session_endpoint`
+(with `id_token_hint` and the way back to `PUBLIC_URL`), or to the front page when the issuer has
+none.
+
+Every answer of the issuer is read over HTTPS, without redirects, within five seconds and at most
+256 KB; the discovery and the keys are kept an hour (the keys fetched again for an unknown key id,
+at most once a minute). `view` therefore needs a way out to the issuer (directly or through the
+proxy `HTTPS_PROXY` names); the writers need none.
+
+At the issuer, register a confidential client with the redirect URI
+`https://portal.example.org/auth/callback`, the grant type `authorization_code`, PKCE (S256), the
+scopes above and, for the logout, the post-logout redirect URI `https://portal.example.org/`. With
+Authelia, for example:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: minecraft-portal
+        client_name: Minecraft
+        client_secret: '$pbkdf2-sha512$...'      # the hash of the secret in OIDC_CLIENT_SECRET_FILE
+        authorization_policy: two_factor
+        redirect_uris: [https://portal.example.org/auth/callback]
+        post_logout_redirect_uris: [https://portal.example.org/]
+        scopes: [openid, profile, email, groups]
+        require_pkce: true
+        pkce_challenge_method: S256
+        token_endpoint_auth_method: client_secret_basic
+```
+
+and the portal's shared environment (the client secret a file like the form secret, mounted in
+`view`):
+
+```yaml
+environment:
+  AUTH_MODE: oidc
+  PUBLIC_URL: https://portal.example.org
+  OIDC_ISSUER: https://auth.example.org
+  OIDC_CLIENT_ID: minecraft-portal
+  ADMIN_GROUPS: admins
+  PLAYER_GROUPS: family,friends
+```
 
 ## File contracts
 

@@ -133,7 +133,8 @@ def handle(  # pylint: disable=too-many-arguments,too-many-positional-arguments 
     routes.clock = lambda: now
     keep_fresh(routes.config.servers_status_file, now)
     overrides = {} if length is None else {"CONTENT_LENGTH": str(length)}
-    response = app.test_client().open(
+    # No cookie jar: a test sends the cookies it means (the Cookie header) and reads Set-Cookie.
+    response = app.test_client(use_cookies=False).open(
         target, method=method, headers=dict(headers or {}), data=body, environ_overrides=overrides
     )
     return Reply(response.status_code, response.headers, response.get_data())

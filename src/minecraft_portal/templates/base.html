@@ -3,7 +3,8 @@
     (on a server's pages, here: app.Here, that server's pages: the import page for a maintainer,
     the backups and access pages for its managers and the maintainers; the current one marked),
     and who is signed in (person_name: the name header, else the user's, person_user; initial, its first
-    letter; a link to their profile) with the sign-out link (sign_out_url, when set), or Sign in on the public front page (public);
+    letter; a link to their profile) with the sign-out link (sign_out_url, when set; the portal's own sign-out a form,
+    sign_out_token), or Sign in on the public front page (public);
     the server strip (its title, address, the person's role and the server switcher, a GET form,
     with more than one server); the registry and read-only notices (read_only); a form's answer
     (message, a key of ui.MESSAGES) and the host's answer to the lifecycle request it made
@@ -41,10 +42,11 @@
 {% endif %}
 {% if public %}
 <div class="user"><a class="button go small" href="/signin">{{ icon("key") }} {{ t("sign_in") }}</a></div>
-{% elif person_name or sign_out_url %}
+{% elif person_name or sign_out_url or sign_out_token %}
 <div class="user">
 {%- if person_name %}<a class="chip" href="/profile" title="{{ t('profile_link') }}: {{ person_user }}"{% if current == "nav_profile" %} aria-current="page"{% endif %}><span class="avatar" aria-hidden="true">{{ initial }}</span><span class="name">{{ person_name }}</span></a>{% endif -%}
-{%- if sign_out_url %}<a class="sign-out" href="{{ sign_out_url }}">{{ t("sign_out") }}</a>{% endif -%}
+{%- if sign_out_token %}<form class="sign-out-form" method="post" action="/signout"><input type="hidden" name="token" value="{{ sign_out_token }}"><button class="sign-out">{{ t("sign_out") }}</button></form>
+{%- elif sign_out_url %}<a class="sign-out" href="{{ sign_out_url }}">{{ t("sign_out") }}</a>{% endif -%}
 </div>
 {% endif %}
 </header>
