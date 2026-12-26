@@ -92,6 +92,16 @@ MIGRATIONS: tuple[str, ...] = (
         expires_at REAL NOT NULL
     );
     """,
+    """
+    CREATE TABLE identities (
+        provider TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+        linked_at REAL NOT NULL,
+        PRIMARY KEY (provider, subject),
+        UNIQUE (account, provider)
+    );
+    """,
 )
 SCHEMA = len(MIGRATIONS)
 # Grants at most (the snapshot stays small: every mode reads it on every change).
@@ -272,7 +282,8 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
         "SELECT a.id, a.name, a.created_by, a.created_at, a.disabled, a.handle, a.generation,"
         " a.last_sign_in, (SELECT count(*) FROM credentials c WHERE c.account = a.id),"
         " coalesce((SELECT i.expires_at FROM invites i WHERE i.account = a.id), 0),"
-        " a.login, a.password IS NOT NULL, a.totp IS NOT NULL, coalesce(a.email, ''), a.email_verified"
+        " a.login, a.password IS NOT NULL, a.totp IS NOT NULL, coalesce(a.email, ''), a.email_verified,"
+        " (SELECT group_concat(d.provider, ' ') FROM identities d WHERE d.account = a.id)"
         " FROM accounts a"
     )
 
@@ -718,6 +729,79 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
             ).fetchone()
             return None if row is None else self.account_in(db, str(row[0]))
 
+    # Accounts at OAuth2 providers (oauth2.py), linked to local accounts.
+
+    def link_identity(  # pylint: disable=too-many-arguments  # a link's parts
+        self, provider: str, subject: str, now: float, *, invite_hash: str = "", account: tuple[str, int] = ("", -1)
+    ) -> Account:
+        """A provider's user id linked to an account, in one transaction: through an invite (used up,
+        the account's sessions ended, as a registration) or by the account itself (account: its id
+        and the session's generation, still the account's, which counts up; the account for the new
+        session). One id per account and provider (a new
+        one replaces it), one account per id: StoreRefused("identity_taken"); ("invite_invalid"),
+        ("account_unknown")."""
+
+        def work(db: sqlite3.Connection) -> Account:
+            if invite_hash:
+                account_id = self.invite_account(db, invite_hash, now)
+                db.execute(
+                    "UPDATE accounts SET generation = generation + 1, last_sign_in = ? WHERE id = ?", (now, account_id)
+                )
+            else:
+                # The account's other sessions end (as for a new authenticator): one a former
+                # identity, now replaced, signed in among them.
+                account_id, generation = account
+                changed = db.execute(
+                    "UPDATE accounts SET generation = generation + 1 WHERE id = ? AND generation = ? AND disabled = 0",
+                    (account_id, generation),
+                ).rowcount
+                if not changed:
+                    raise StoreRefused("account_unknown")
+            db.execute("DELETE FROM identities WHERE account = ? AND provider = ?", (account_id, provider))
+            try:
+                db.execute("INSERT INTO identities VALUES (?, ?, ?, ?)", (provider, subject, account_id, now))
+            except sqlite3.IntegrityError as error:
+                raise StoreRefused("identity_taken") from error
+            return cast(Account, self.account_in(db, account_id))
+
+        return cast(Account, self.change(work))
+
+    def identity_signed_in(self, provider: str, subject: str, now: float) -> Account | None:
+        """The enabled account a provider's user id is linked to, its sign-in recorded; None for an
+        id linked to none (no account is ever made by a provider)."""
+
+        def work(db: sqlite3.Connection) -> Account | None:
+            row = db.execute(
+                "SELECT d.account FROM identities d JOIN accounts a ON a.id = d.account"
+                " WHERE d.provider = ? AND d.subject = ? AND a.disabled = 0",
+                (provider, subject),
+            ).fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE accounts SET last_sign_in = ? WHERE id = ?", (now, str(row[0])))
+            return self.account_in(db, str(row[0]))
+
+        return cast(Account | None, self.change(work))
+
+    def unlink_identity(self, account_id: str, provider: str, generation: int | None = None) -> Account:
+        """The account's link to a provider removed, its sessions ended (the generation counts up):
+        by an admin (generation None), or by the account itself (of the session's generation, the
+        account enabled: a session ended meanwhile unlinks nothing and gets no new one); the
+        account. StoreRefused("account_unknown")."""
+
+        def work(db: sqlite3.Connection) -> Account:
+            check = "" if generation is None else " AND generation = ? AND disabled = 0"
+            changed = db.execute(
+                "UPDATE accounts SET generation = generation + 1 WHERE id = ?" + check,
+                (account_id,) if generation is None else (account_id, generation),
+            ).rowcount
+            if not changed:
+                raise StoreRefused("account_unknown")
+            db.execute("DELETE FROM identities WHERE account = ? AND provider = ?", (account_id, provider))
+            return cast(Account, self.account_in(db, account_id))
+
+        return cast(Account, self.change(work))
+
 
 @dataclasses.dataclass(frozen=True)
 class Account:  # pylint: disable=too-many-instance-attributes  # a row's fields
@@ -738,6 +822,7 @@ class Account:  # pylint: disable=too-many-instance-attributes  # a row's fields
     totp: bool = False
     email: str = ""
     email_verified: bool = False
+    providers: tuple[str, ...] = ()
 
 
 def account_of(row: Any) -> Account:
@@ -758,6 +843,7 @@ def account_of(row: Any) -> Account:
         bool(row[12]),
         str(row[13]),
         bool(row[14]),
+        tuple(sorted(str(row[15] or "").split())),
     )
 
 

@@ -741,7 +741,7 @@ def test_the_schema_of_before_is_brought_up_to_date(tmp_path: pathlib.Path) -> N
     assert [found for found, _, _ in database.grants()] == [policy.Grant("ann", "viewer")]
     assert database.accounts() == []
     with sqlite3.connect(tmp_path / "portal.sqlite") as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA == 3
 
 
 def test_an_accounts_change_is_whole_or_nothing(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:

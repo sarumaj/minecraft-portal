@@ -2,7 +2,8 @@
     passkey's registration (passkey.js runs the ceremony with challenge, rp_id, the site's name and
     the account's user handle, then posts the new credential to /invite with the invite's token);
     again: the account had a way to sign in, which the new one replaces; then, second, a password
-    instead (/invite/password; login: its login name; password_min). -#}
+    instead (/invite/password; login: its login name; password_min); third, an OAuth2 provider's
+    account linked (providers; a form posting t=<token> to /auth/<name>/start). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = t("invite_title") %}
@@ -32,4 +33,10 @@
 <input type="password" id="invite-confirm" name="confirm" required minlength="{{ password_min }}" maxlength="128" autocomplete="new-password">
 <div class="form-actions"><button class="quiet">{{ icon("lock") }} {{ t("invite_password_button") }}</button></div></form>
 </section>
+{% if providers %}<section class="card" aria-labelledby="h-invite-provider">
+<div class="card-head">{{ icon("person") }}<h2 id="h-invite-provider">{{ t("invite_provider_heading") }}</h2></div>
+<p>{{ t("invite_provider_intro") }}</p>
+{% for name, title in providers %}<form method="post" action="/auth/{{ name }}/start"><input type="hidden" name="t" value="{{ token }}">
+<div class="form-actions"><button class="quiet">{{ icon("key") }} {{ t("invite_provider_button", provider=title) }}</button></div></form>
+{% endfor %}</section>{% endif %}
 {% endblock %}

@@ -516,6 +516,19 @@ class Sessions:
             return None
         return account_id, generation
 
+    def dump_oauth(self, flow: dict[str, str]) -> str:
+        """An OAuth2 provider's sign-in in progress (its state, PKCE verifier, purpose and target)."""
+        return str(self.login.dumps({"oauth": flow}))
+
+    def load_oauth(self, value: str) -> dict[str, str] | None:
+        """An OAuth2 sign-in of the last LOGIN_SECONDS, None for any other value."""
+        data = self.loaded(self.login, value, LOGIN_SECONDS)
+        flow: Any = None if data is None else data.get("oauth")
+        keys = ("provider", "state", "verifier", "purpose", "target")
+        if not isinstance(flow, dict) or not all(isinstance(cast(dict[str, Any], flow).get(key), str) for key in keys):
+            return None
+        return {key: str(cast(dict[str, Any], flow)[key]) for key in keys}
+
     def dump_passkey(self, ceremony: dict[str, str]) -> str:
         """A passkey ceremony's cookie value: its challenge, its kind and (a registration) the
         invite's hash."""
