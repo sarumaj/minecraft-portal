@@ -41,11 +41,15 @@ class Outcome:
 
 
 class Words:  # pylint: disable=too-few-public-methods  # the texts, as the templates call them
-    """The texts, as Markup with their fields escaped."""
+    """The texts, as Markup with their fields escaped; {group} is the configured word for the
+    people of FAMILY_GROUP (GROUP_NOUN)."""
+
+    def __init__(self, group: str = "friends") -> None:
+        self.group = group
 
     def __call__(self, key: str, **fields: object) -> Markup:
         """The text, escaped, with its fields escaped too."""
-        return escape(TEXTS[key]).format(**fields)
+        return escape(TEXTS[key]).format(**{"group": self.group, **fields})
 
 
 def when(value: str | float) -> str:

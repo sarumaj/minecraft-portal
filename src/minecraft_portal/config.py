@@ -21,6 +21,8 @@ DOMAIN = re.compile(
     r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
 URL_MAX = 2048
+# GROUP_NOUN's longest length: it stands in sentences.
+NOUN_MAX = 40
 RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
 # The settings of the single-server layout (0.4), each a file in a folder that now holds a
 # folder per server: a container still given one stops at its start instead of writing beside
@@ -53,6 +55,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     imports_dir: Path = Path("/data/imports")
     import_status_dir: Path = Path("/data/import-status")
     family_group: str = "family"
+    # The word the pages use for FAMILY_GROUP's people, plural or collective, without an article.
+    group_noun: str = "friends"
     maintainer_group: str = "maintainers"
     reserved: frozenset[str] = frozenset()
     max_friends: int = 3
@@ -108,6 +112,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         for key, value in groups.items():
             if not GROUP.fullmatch(value):
                 raise ConfigError(f"{key} is no group name: {value!r}")
+        group_noun = " ".join(environ.get("GROUP_NOUN", "").split()) or "friends"
+        if len(group_noun) > NOUN_MAX or not group_noun.isprintable():
+            raise ConfigError(f"GROUP_NOUN is at most {NOUN_MAX} printable characters, not {group_noun!r}")
         reserved = listed(environ, "RESERVED", RESERVED_NAME, "Minecraft name")
         reserved_servers = listed(environ, "RESERVED_SERVERS", SERVER_ID, "server name")
         servers = tuple(item.strip() for item in environ.get("SERVERS", "main").split(",") if item.strip())
@@ -129,6 +136,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             imports_dir=Path(environ.get("IMPORTS_DIR", "/data/imports")),
             import_status_dir=Path(environ.get("IMPORT_STATUS_DIR", "/data/import-status")),
             family_group=groups["FAMILY_GROUP"],
+            group_noun=group_noun,
             maintainer_group=groups["MAINTAINER_GROUP"],
             reserved=reserved,
             max_friends=number(environ, "MAX_FRIENDS", 3, 0),
