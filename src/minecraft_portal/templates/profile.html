@@ -60,6 +60,15 @@
 {% else %}<p class="callout">{{ icon("lock") }}<span>{{ t("totp_recommended") }}</span></p>
 <p><a class="button go small" href="/profile/totp">{{ icon("plus") }} {{ t("totp_add") }}</a></p>{% endif %}
 {% endif %}
+{% for name, title in providers %}<h3>{{ title }}</h3>
+{% if name in methods.providers %}<form method="post" action="/profile/provider"><input type="hidden" name="token" value="{{ methods_token }}"><input type="hidden" name="provider" value="{{ name }}">
+<p>{{ t("provider_linked_note", provider=title) }}</p><div class="form-actions"><button class="quiet">{{ t("provider_unlink", provider=title) }}</button></div></form>
+{% elif methods.password %}<form method="post" action="/auth/{{ name }}/link"><input type="hidden" name="token" value="{{ methods_token }}">
+<label for="link-{{ name }}-current">{{ t("password_current_label") }}</label>
+<input type="password" id="link-{{ name }}-current" name="current" required maxlength="128" autocomplete="current-password">
+<div class="form-actions"><button class="quiet">{{ icon("key") }} {{ t("provider_link", provider=title) }}</button></div></form>
+{% else %}<p class="hint">{{ t("provider_by_invite", provider=title) }}</p>{% endif %}
+{% endfor %}
 {% if mail_on %}<h3>{{ t("email_label") }}</h3>
 {% if methods.password %}<form method="post" action="/profile/email"><input type="hidden" name="token" value="{{ methods_token }}">
 <label for="profile-email">{{ t("email_label") }}<small>{{ t("email_hint") }}</small></label>

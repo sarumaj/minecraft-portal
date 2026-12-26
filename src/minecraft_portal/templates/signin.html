@@ -3,7 +3,8 @@
     local account (passkey.js runs the ceremony with challenge and rp_id, then posts the assertion
     to /signin/passkey; without WebAuthn or the script, a note says so), then a password's
     (/signin/password; a TOTP code next when the account has one) and, with mail set up (mail_on),
-    a mailed sign-in link's (/signin/email). -#}
+    a mailed sign-in link's (/signin/email), and an OAuth2 provider's for a linked account
+    (providers: their names and titles; /auth/<name>/start). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = t("signin_title") %}
@@ -30,6 +31,8 @@
 <label for="signin-password">{{ t("password_label") }}</label>
 <input type="password" id="signin-password" name="password" required maxlength="128" autocomplete="current-password">
 <div class="form-actions"><button class="quiet">{{ icon("key") }} {{ t("signin_password_button") }}</button></div></form>
+{% for name, title in providers %}<p><a class="button quiet" href="/auth/{{ name }}/start">{{ icon("key") }} {{ t("signin_provider", provider=title) }}</a></p>
+{% endfor %}
 {% if mail_on %}<h3>{{ t("signin_email_heading") }}</h3>
 <form method="post" action="/signin/email">
 <label for="signin-email">{{ t("email_label") }}<small>{{ t("signin_email_hint") }}</small></label>

@@ -101,6 +101,7 @@ from . import (
     lifecycle,
     mailer,
     mods,
+    oauth2,
     oidc,
     packs,
     passwords,
@@ -263,6 +264,10 @@ LINKS_PER_ADDRESS_HOUR = 3
 LINK_SECONDS = 900
 VERIFY_SECONDS = 86400
 PURPOSE_METHODS = "methods"
+# An OAuth2 provider's sign-in in progress (oauth2.py), for at most oidc.LOGIN_SECONDS.
+OAUTH_COOKIE = "__Host-portal-oauth"
+# A provider's sign-ins begun and answers a client may bring a minute.
+OAUTH_PER_MINUTE = 30
 # The local accounts' forms (LOCAL_ACCOUNTS=1): the admins' (one token purpose, the action a
 # field), a passkey's (its credential's parts, base64url: an RSA key and a long credential id fit),
 # the sign-in attempts and invite pages a client may make a minute, and the failed passkey sign-ins
@@ -280,6 +285,7 @@ ACCOUNT_ACTIONS = (
     "revoke_password",
     "revoke_totp",
     "remove_email",
+    "unlink_provider",
 )
 PASSKEY_BODY_MAX = 16384
 PASSKEY_PER_MINUTE = 10
@@ -534,6 +540,16 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.link_client_limit = Limit(LINKS_PER_CLIENT_HOUR, 3600.0)
         self.link_address_limit = Limit(LINKS_PER_ADDRESS_HOUR, 3600.0)
         self.password_failures: dict[str, tuple[int, float]] = {}
+        # The OAuth2 providers a friend may sign in with (OAUTH2_*, view), and their paths that need
+        # no session (their start and their answer).
+        self.providers: dict[str, oauth2.Provider] = {}
+        if self.party is not None:
+            for name, client_id, secret, redirect_uri in config.oauth_providers:
+                self.providers[name] = oauth2.Provider(oauth2.PRESETS[name], client_id, secret, redirect_uri)
+        self.oauth_limit = Limit(OAUTH_PER_MINUTE, 60.0)
+        self.open_sign_in = frozenset(
+            path for name in self.providers for path in (f"/auth/{name}/start", f"/auth/{name}/callback")
+        )
         self.search_limit = Limit(SEARCHES_PER_MINUTE, 60.0)
         # The portal's own sign-in (AUTH_MODE=oidc): the sessions in every mode, the client in view.
         self.sessions: oidc.Sessions | None = None
@@ -846,7 +862,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if self.client is not None and self.sessions is not None and not who().user:
             if self.party is not None and request.path == "/signin":
                 return self.passkey_page(
-                    "signin.html", "sign-in", "", issuer=self.config.oidc_name, mail_on=self.mailer is not None
+                    "signin.html",
+                    "sign-in",
+                    "",
+                    issuer=self.config.oidc_name,
+                    mail_on=self.mailer is not None,
+                    providers=self.provider_titles(),
                 )
             login = oidc.new_login()
             try:
@@ -1230,6 +1251,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             friend=found.name,
             handle=found.handle,
             login=found.login,
+            providers=self.provider_titles(),
             password_min=self.config.password_min,
             again=found.passkeys > 0 or found.password,
         )
@@ -1528,6 +1550,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         account = database.account(person.user or "")
         return {
             "methods": account,
+            "providers": self.provider_titles(),
             "mail_on": self.mailer is not None,
             "password_min": self.config.password_min,
             "methods_token": make_token(self.config.secret, PURPOSE_METHODS, person.user or "", self.clock()),
@@ -1628,6 +1651,153 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         set_cookie(response, oidc.PASSKEY_COOKIE, sessions.dump_passkey(ceremony), oidc.PASSKEY_SECONDS)
         return response
 
+    # The OAuth2 providers (oauth2.py): a friend's linked account there, for invited friends alone.
+
+    def provider_titles(self) -> list[tuple[str, str]]:
+        """The configured providers' names and titles (the pages' buttons)."""
+        return [(name, provider.preset.title) for name, provider in self.providers.items()]
+
+    def oauth_start(self, name: str, purpose: str, target: str) -> Response:
+        """To the provider's consent page: a new state and PKCE verifier, with the flow's purpose
+        (signin, invite, link) and target (an invite's hash; an account's id and generation) in a
+        signed cookie of ten minutes."""
+        provider, sessions = self.providers[name], self.sessions
+        assert sessions is not None
+        state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+        response = see_other(provider.authorize_url(state, verifier))
+        flow = {"provider": name, "state": state, "verifier": verifier, "purpose": purpose, "target": target}
+        set_cookie(response, OAUTH_COOKIE, sessions.dump_oauth(flow), oidc.LOGIN_SECONDS)
+        return response
+
+    def oauth_signin(self, name: str) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """A provider's sign-in begun: GET /auth/<name>/start for a friend whose account is linked
+        there; POST with t=<invite token> (the invite page's form, same site alone: no other site
+        links a visitor's provider account to an invite it holds) the link made while accepting the
+        invite. At most OAUTH_PER_MINUTE a minute for a client."""
+        database = self.database
+        if name not in self.providers or database is None:
+            return self.page_error(404, "not_found")
+        if not self.oauth_limit.allow(client(), self.clock()):
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        if request.method != "POST":
+            return self.oauth_start(name, "signin", "")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        token = form.get("t", "")
+        found = database.invite_of(token, self.clock()) if INVITE_TOKEN.fullmatch(token) else None
+        if found is None:
+            return self.page_error(404, "invite_invalid")
+        return self.oauth_start(name, "invite", store.token_hash(token))
+
+    def oauth_link(self, name: str) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """A signed-in friend links their account at a provider (POST /auth/<name>/link, their
+        profile's form and token): their password first, as for every change of the sign-in
+        methods (a session alone links no stranger's account for good; an account without a
+        password links through an invite); the flow bound to the session's account and
+        generation."""
+        database, person = self.database, who()
+        if database is None or name not in self.providers or not person.local:
+            return self.page_error(404, "not_found")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        user = person.user or ""
+        if not token_valid(self.config.secret, PURPOSE_METHODS, user, form.get("token", ""), self.clock()):
+            return see_other("/profile?m=token")
+        stored, _, _ = database.secrets_of(user)
+        if not stored or self.password_locked(user):
+            return see_other("/profile?m=password_wrong")
+        if not passwords.check(stored, form.get("current", "")):
+            return self.password_failed(user, "a wrong current password", "/profile?m=password_wrong")
+        return self.oauth_start(name, "link", f"{user}:{person.generation}")
+
+    def oauth_callback(self, name: str) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """The provider's answer (GET /auth/<name>/callback): the state that of this browser's flow
+        (each state once), the code exchanged and the user id read (oauth2.Provider.identity, the
+        token then forgotten); then by the flow's purpose a sign-in (an id linked to an account
+        alone: no account is made), the invite's link (as a registration) or the signed-in
+        friend's link. A fixed answer for anything else (the reason on stderr)."""
+        provider, sessions, database = self.providers.get(name), self.sessions, self.database
+        if provider is None or sessions is None or database is None:
+            return self.page_error(404, "not_found")
+        if not self.oauth_limit.allow(client(), self.clock()):
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        flow = sessions.load_oauth(request.cookies.get(OAUTH_COOKIE, ""))
+        state, code, now = request.args.get("state", ""), request.args.get("code", ""), self.clock()
+        response = self.oauth_answer(name, provider, database, flow, state, code, now)
+        response.delete_cookie(OAUTH_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-return-statements  # its parts
+    def oauth_answer(
+        self,
+        name: str,
+        provider: oauth2.Provider,
+        database: store.Store,
+        flow: dict[str, str] | None,
+        state: str,
+        code: str,
+        now: float,
+    ) -> Response:
+        """oauth_callback's work, its answer (the caller removes the flow's cookie)."""
+        if flow is None or flow["provider"] != name or not hmac.compare_digest(state.encode(), flow["state"].encode()):
+            print(f"{name} sign-in: the answer is no flow of this browser (state, cookie)", file=sys.stderr, flush=True)
+            return self.page_error(400, "signin_failed")
+        if not database.consume(f"oauth:{state}", now + oidc.LOGIN_SECONDS, now):
+            print(f"{name} sign-in: the state was used before", file=sys.stderr, flush=True)
+            return self.page_error(400, "signin_failed")
+        if request.args.get("error") or not code or len(code) > 2048:
+            return see_other("/signin?m=provider_cancelled")
+        try:
+            subject = provider.identity(code, flow["verifier"])
+        except oidc.SignInFailed as error:
+            print(f"{name} sign-in: {error}", file=sys.stderr, flush=True)
+            return self.page_error(502, "signin_failed")
+        try:
+            if flow["purpose"] == "invite":
+                account = database.link_identity(name, subject, now, invite_hash=flow["target"])
+                return self.local_session(account, "/profile?m=provider_linked")
+            if flow["purpose"] == "link":
+                account_id, _, generation = flow["target"].rpartition(":")
+                if who().user != account_id or str(who().generation) != generation:
+                    return see_other("/profile?m=passkey_expired")
+                account = database.link_identity(name, subject, now, account=(account_id, int(generation)))
+                return self.local_session(account, "/profile?m=provider_linked")
+        except store.StoreRefused as refusal_key:
+            if str(refusal_key) == "invite_invalid":
+                return self.page_error(404, "invite_invalid")
+            return see_other(f"/profile?m={refusal_key}" if flow["purpose"] == "link" else f"/signin?m={refusal_key}")
+        account = database.identity_signed_in(name, subject, now)
+        if account is None:
+            print(f"{name} sign-in refused: the id is linked to no account", file=sys.stderr, flush=True)
+            return see_other("/signin?m=provider_unknown")
+        return self.local_session(account, "/servers")
+
+    def oauth_unlink(self) -> Response:
+        """A friend's link to a provider removed by themselves (their profile's form; their sessions
+        end, this one is made again)."""
+        database, person = self.database, who()
+        if database is None or not person.local:
+            return self.page_error(404, "not_found")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        user = person.user or ""
+        if not token_valid(self.config.secret, PURPOSE_METHODS, user, form.get("token", ""), self.clock()):
+            return see_other("/profile?m=token")
+        try:
+            account = database.unlink_identity(user, provider_of(form), person.generation)
+        except store.StoreRefused:
+            return self.page_error(403, "forbidden")
+        return self.local_session(account, "/profile?m=provider_unlinked")
+
     def accounts_page(self, link: str = "", made: str = "") -> Response:
         """The local accounts (the admins': accounts.manage): each with its name, id, who made it and
         when, its state, passkeys, invite and last sign-in, and the forms; link: an invite's link
@@ -1641,6 +1811,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             "accounts.html",
             read_only=self.config.read_only,
             entries=database.accounts(),
+            providers=dict(self.provider_titles()),
             now=now,
             link=link,
             made=made,
@@ -1699,6 +1870,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     "remove": lambda: database.remove(account_id),
                     "revoke_passkeys": lambda: database.revoke_credentials(account_id),
                     "revoke_password": lambda: database.revoke_method(account_id, "password"),
+                    "unlink_provider": lambda: database.unlink_identity(account_id, provider_of(form)),
                     "revoke_totp": lambda: database.revoke_method(account_id, "totp"),
                     "remove_email": lambda: database.revoke_method(account_id, "email"),
                 }[action]()
@@ -3038,6 +3210,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
+def provider_of(form: dict[str, str]) -> str:
+    """A form's provider's name when it is a preset's (oauth2.PRESETS), else ""."""
+    name = form.get("provider", "")
+    return name if name in oauth2.PRESETS else ""
+
+
 def form_list(name: str) -> list[str]:
     """Every value a form read by Portal.form gave for a field (a set of checkboxes)."""
     found: Any = g.get("form_lists", {})
@@ -3179,6 +3357,18 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
             for path, purpose in (("/signin/link", "signin"), ("/email/verify", "verify")):
                 route(path, path, functools.partial(portal.link, purpose), ("GET", "POST"))
             route("/profile/totp", "profile_totp_setup", portal.totp_setup)
+            route("/profile/provider", "profile_provider", portal.oauth_unlink, ("POST",))
+            for name in portal.providers:
+                route(
+                    f"/auth/{name}/start",
+                    f"oauth_start_{name}",
+                    functools.partial(portal.oauth_signin, name),
+                    ("GET", "POST"),
+                )
+                route(
+                    f"/auth/{name}/callback", f"oauth_callback_{name}", functools.partial(portal.oauth_callback, name)
+                )
+                route(f"/auth/{name}/link", f"oauth_link_{name}", functools.partial(portal.oauth_link, name), ("POST",))
             for action in ("password", "totp", "email"):
                 route(
                     f"/profile/{action}", f"profile_{action}", functools.partial(portal.post_methods, action), ("POST",)
@@ -3250,7 +3440,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
             portal.client is not None
             and request.method in ("GET", "HEAD")
             and not is_open(request.path)
-            and request.path not in SIGN_IN_PATHS
+            and request.path not in SIGN_IN_PATHS | portal.open_sign_in
             and not who().user
         ):
             return see_other("/signin")

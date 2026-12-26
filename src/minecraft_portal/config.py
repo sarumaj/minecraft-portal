@@ -157,6 +157,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    # The OAuth2 providers a friend may sign in with (oauth2.PRESETS: OAUTH2_<NAME>_CLIENT_ID, its
+    # secret, its redirect URI, by default <PUBLIC_URL>/auth/<name>/callback), view alone.
+    oauth_providers: tuple[tuple[str, str, str, str], ...] = ()
     # SERVER_BACKEND, and the docker backend's engine (MODE=engine): the Docker API (DOCKER_URL, a
     # docker-socket-proxy's address), the image, the engine's data folder and the same folder as
     # the Docker host sees it (its containers' worlds), the tiers (name to MB), the containers'
@@ -413,7 +416,40 @@ def local_settings(
         "oidc_name": name,
         "password_min": number(environ, "PASSWORD_MIN", 12, 12),
     }
-    return found | smtp_settings(environ, mode)
+    return found | smtp_settings(environ, mode) | oauth_settings(environ, mode, str(auth["public_url"]))
+
+
+def oauth_settings(environ: Mapping[str, str], mode: str, public_url: str) -> dict[str, Any]:
+    """The OAuth2 providers configured (view alone): for each preset NAME with OAUTH2_<NAME>_CLIENT_ID
+    set, its secret (OAUTH2_<NAME>_CLIENT_SECRET_FILE, else OAUTH2_<NAME>_CLIENT_SECRET) and its
+    redirect URI (OAUTH2_<NAME>_REDIRECT_URI, an https address; by default the portal's own,
+    <PUBLIC_URL>/auth/<name>/callback, as the OpenID Connect client's). ConfigError otherwise."""
+    from .oauth2 import PRESETS  # pylint: disable=import-outside-toplevel  # config stays light to import
+
+    if mode != "view":
+        return {}
+    found: list[tuple[str, str, str, str]] = []
+    for name in PRESETS:
+        key = f"OAUTH2_{name.upper()}"
+        client_id = environ.get(f"{key}_CLIENT_ID", "")
+        if not client_id:
+            continue
+        if not CLIENT_ID.fullmatch(client_id):
+            raise ConfigError(f"{key}_CLIENT_ID is 1 to 255 printable ASCII characters")
+        secret = environ.get(f"{key}_CLIENT_SECRET", "")
+        secret_file = environ.get(f"{key}_CLIENT_SECRET_FILE", "")
+        if secret_file:
+            try:
+                secret = Path(secret_file).read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeError) as error:
+                raise ConfigError(f"{key}_CLIENT_SECRET_FILE {secret_file} cannot be read") from error
+        if not secret or not secret.isprintable():
+            raise ConfigError(f"{key}_CLIENT_SECRET_FILE (or {key}_CLIENT_SECRET) holds no client secret")
+        redirect = environ.get(f"{key}_REDIRECT_URI", "") or f"{public_url}/auth/{name}/callback"
+        if not https_origin(redirect, path=True) or "?" in redirect or "#" in redirect:
+            raise ConfigError(f"{key}_REDIRECT_URI is an https address, not {redirect!r}")
+        found.append((name, client_id, secret, redirect))
+    return {"oauth_providers": tuple(found)}
 
 
 def smtp_settings(environ: Mapping[str, str], mode: str) -> dict[str, Any]:

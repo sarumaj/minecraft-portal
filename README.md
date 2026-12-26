@@ -179,6 +179,10 @@ still answer).
 | GET    | `/accounts`                                                                                                | `view`    | the local accounts (admins)                                                                                                      |
 | POST   | `/accounts`                                                                                                | `view`    | a local account made, invited, renamed, disabled, removed (admins)                                                               |
 | GET    | `/static/passkey.js`                                                                                       | `view`    | the passkey pages' script (no sign-in)                                                                                           |
+| GET    | `/auth/discord/start`                                                                                      | `view`    | to Discord's consent page for a sign-in                                                                                          |
+| POST   | `/auth/discord/start`                                                                                      | `view`    | the invite page's form (`t`): to Discord's consent page for the invite's link                                                    |
+| GET    | `/auth/discord/callback`                                                                                   | `view`    | Discord's answer: a linked friend signed in, or the link made                                                                    |
+| POST   | `/auth/discord/link`, `/profile/provider`                                                                  | `view`    | a signed-in friend links (with their password) or unlinks Discord                                                                |
 | GET    | `/profile`                                                                                                 | `view`    | the person's profile: who they are, their Minecraft names (family, maintainers)                                                  |
 | POST   | `/profile`                                                                                                 | `view`    | their own Minecraft names (`PROFILES_DIR`), then 303 to `/profile`                                                               |
 | GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                  |
@@ -468,78 +472,81 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 
 ## Environment
 
-| Variable                  | Default                            | What                                                                                                             |
-|---------------------------|------------------------------------|------------------------------------------------------------------------------------------------------------------|
-| `MODE`                    | `view`                             | `view`, `decide`, `packs`, `imports`, `control`, `servers`, or `engine` ([Docker backend](#docker-backend))      |
-| `SECRET_FILE`             | `/run/secrets/portal`              | the form secret, at least 32 characters, the same for all six                                                    |
-| `SERVERS_STATUS_FILE`     | `/data/servers-status/status.json` | the servers job's status: the servers, their instances and roles                                                 |
-| `PEOPLE_FILE`             | `/data/people/people.json`         | the host's people: their groups (and Minecraft names)                                                            |
-| `REQUESTS_DIR`            | `/data/requests`                   | the requests, `<id>/requests.json` (`view` writes)                                                               |
-| `DECISIONS_DIR`           | `/data/decisions`                  | the decisions, `<id>/decisions.json` (`decide` writes)                                                           |
-| `SIGNUP_STATUS_DIR`       | `/data/status`                     | the whitelist job's status, `<id>/status.json`: the names' accounts                                              |
-| `PACKS_DIR`               | `/data/packs`                      | the uploaded packs and `CURRENT.txt`, in `<id>/`                                                                 |
-| `APPLIED_DIR`             | (none)                             | the pack job's applied folders, `<id>/.failed`                                                                   |
-| `IMPORTS_DIR`             | `/data/imports`                    | the world archives and their requests, in `<id>/` (`imports` writes)                                             |
-| `IMPORT_STATUS_DIR`       | `/data/import-status`              | the import job's status, `<id>/status.json`: each import's state                                                 |
-| `CONTROL_DIR`             | `/data/control`                    | the control requests of every server (`control` writes)                                                          |
-| `CONTROL_STATUS_FILE`     | `/data/control-status/status.json` | the control job's status: the servers, players, requests                                                         |
-| `BACKUPS_DIR`             | `/data/backups`                    | the world backups, in `<id>/` (`view` lists and serves them)                                                     |
-| `SERVER_REQUESTS_DIR`     | `/data/server-requests`            | the lifecycle requests of every server (`servers` writes)                                                        |
-| `RESERVED_SERVERS`        | (none)                             | names no new server may take besides the built-in ones (File contracts), comma-separated                         |
-| `REPLACE_EMPTY_MINUTES`   | `3`                                | how long the running server must have been empty before anyone may stop it for another (`control`, `view`)       |
-| `STARTS_PER_HOUR`         | `3`                                | starts a person may ask for an hour (each server's apart)                                                        |
-| `READ_ONLY`               | `0`                                | `1`: every page read-only, no form taken (maintenance, a migration)                                              |
-| `SERVERS`                 | `main`                             | the servers shown (read-only) while `servers-status` is missing                                                  |
-| `BRANDING_DIR`            | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                               |
-| `PLAYER_GROUPS`           | (`FAMILY_GROUP`)                   | the players' groups, comma-separated: each uses the portal and asks to be let in                                 |
-| `ADMIN_GROUPS`            | (`MAINTAINER_GROUP`)               | the maintainers' groups, comma-separated: each runs every server                                                 |
-| `FAMILY_GROUP`            | `family`                           | the players' group while `PLAYER_GROUPS` is not set                                                              |
-| `GROUP_NOUN`              | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                                   |
-| `MAINTAINER_GROUP`        | `maintainers`                      | the maintainers' group while `ADMIN_GROUPS` is not set                                                           |
-| `HEADER_USER`             | `Remote-User`                      | the proxy's header with the person's name                                                                        |
-| `HEADER_GROUPS`           | `Remote-Groups`                    | the proxy's header with their groups (comma-separated)                                                           |
-| `HEADER_EMAIL`            | `Remote-Email`                     | the proxy's header with their mail address                                                                       |
-| `HEADER_NAME`             | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                      |
-| `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                               |
-| `POLICY_FILE`             | (none: no grants)                  | the policy snapshot, Casbin's grant lines (`view` writes, every mode reads; [Roles](#roles-and-permissions))     |
-| `PORTAL_DB`               | (none: no grants)                  | `view` alone: the portal's SQLite database of the grants (needs `POLICY_FILE`)                                   |
-| `LOCAL_ACCOUNTS`          | `0`                                | `1`: the portal's own accounts with passkeys, beside `oidc` ([Local accounts](#local-accounts))                  |
-| `OIDC_NAME`               | (the issuer's host)                | `LOCAL_ACCOUNTS=1`: the issuer's name on the sign-in page's button                                               |
-| `PASSWORD_MIN`            | `12`                               | `LOCAL_ACCOUNTS=1`: a local account's password's least length (12 at least)                                      |
-| `SMTP_HOST`               | (none: no mail)                    | `LOCAL_ACCOUNTS=1`, `view`: the mail server for verification and sign-in links                                   |
-| `SMTP_PORT`               | `587` (`465` with `tls`)           | its port                                                                                                         |
-| `SMTP_SECURITY`           | `starttls`                         | `starttls` or `tls` (implicit); the server's certificate is checked                                              |
-| `SMTP_USER`               | (none: no login)                   | its login name                                                                                                   |
-| `SMTP_PASSWORD_FILE`      | `/run/secrets/smtp`                | a file with its password (with `SMTP_USER`)                                                                      |
-| `SMTP_FROM`               | (none)                             | the sender's address (with `SMTP_HOST`)                                                                          |
-| `MODS_DIR`                | (none: no mods pages)              | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
-| `MODRINTH_API`            | `https://api.modrinth.com/v2`      | Modrinth's API, which `view` searches (an `https://` address)                                                    |
-| `MODRINTH_CONTACT`        | (none)                             | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
-| `MOJANG_CHECK`            | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
-| `RESERVED`                | (none)                             | Minecraft names always let in on main (optional), comma-separated                                                |
-| `MAX_FRIENDS`             | `3`                                | pending requests for friends a person may have (per server)                                                      |
-| `MAX_PER_DAY`             | `5`                                | requests a person may make a day (per server)                                                                    |
-| `MAX_UPLOAD_MB`           | `256`                              | a pack's largest size (MB, 10^6 bytes)                                                                           |
-| `MIN_FREE_MB`             | `512`                              | the space an upload must leave free on its folder's disk                                                         |
-| `UPLOAD_SECONDS`          | `1800`                             | the time an upload may take                                                                                      |
-| `MAX_IMPORT_MB`           | `4096`                             | a world's archive's largest size (MB, 10^6 bytes)                                                                |
-| `IMPORT_SECONDS`          | `7200`                             | the time a world's upload may take                                                                               |
-| `MAX_CONNECTIONS`         | `32`                               | connections served at once (more wait in the queue)                                                              |
-| `PORT`                    | `8080`                             | the port                                                                                                         |
-| `TITLE`                   | `Minecraft`                        | the name in the header and the tab                                                                               |
-| `SIGN_OUT_URL`            | (none: no link)                    | the header's sign-out link, an `https://` address (see below)                                                    |
-| `USER_DOMAIN`             | (none)                             | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)                                                |
-| `AUTH_MODE`               | `proxy`                            | `proxy`: the proxy's headers; `oidc`: the portal's own OpenID Connect sign-in ([Sign-in](#sign-in))              |
-| `PUBLIC_URL`              | (none)                             | `oidc`: the portal's own `https://` address, no path (the redirect URI is `<PUBLIC_URL>/auth/callback`)          |
-| `OIDC_ISSUER`             | (none)                             | `oidc`: the issuer, an `https://` address (its discovery at `/.well-known/openid-configuration`)                 |
-| `OIDC_CLIENT_ID`          | (none)                             | `oidc`: the portal's client id at the issuer                                                                     |
-| `OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc`                | `oidc`: a file with the client's secret (`view` alone)                                                           |
-| `OIDC_SCOPES`             | `openid profile email groups`      | `oidc`: the scopes asked for (`openid` among them)                                                               |
-| `OIDC_USER_CLAIM`         | `preferred_username`               | `oidc`: the claim with the person's name (`USER_DOMAIN` applies)                                                 |
-| `OIDC_GROUPS_CLAIM`       | `groups`                           | `oidc`: the claim with their groups (a list, or a comma-separated text)                                          |
-| `OIDC_ALGORITHM`          | `RS256`                            | `oidc`: the ID token's signature: `RS256` (the issuer's keys) or `HS256` (the client secret, 32+ chars)          |
-| `SESSION_HOURS`           | `12`                               | `oidc`: how long a sign-in holds                                                                                 |
-| `SERVER_BACKEND`          | `files`                            | `files`: the host's jobs do the servers' work; `docker`: the portal's engine ([Docker backend](#docker-backend)) |
+| Variable                            | Default                              | What                                                                                                             |
+|-------------------------------------|--------------------------------------|------------------------------------------------------------------------------------------------------------------|
+| `MODE`                              | `view`                               | `view`, `decide`, `packs`, `imports`, `control`, `servers`, or `engine` ([Docker backend](#docker-backend))      |
+| `SECRET_FILE`                       | `/run/secrets/portal`                | the form secret, at least 32 characters, the same for all six                                                    |
+| `SERVERS_STATUS_FILE`               | `/data/servers-status/status.json`   | the servers job's status: the servers, their instances and roles                                                 |
+| `PEOPLE_FILE`                       | `/data/people/people.json`           | the host's people: their groups (and Minecraft names)                                                            |
+| `REQUESTS_DIR`                      | `/data/requests`                     | the requests, `<id>/requests.json` (`view` writes)                                                               |
+| `DECISIONS_DIR`                     | `/data/decisions`                    | the decisions, `<id>/decisions.json` (`decide` writes)                                                           |
+| `SIGNUP_STATUS_DIR`                 | `/data/status`                       | the whitelist job's status, `<id>/status.json`: the names' accounts                                              |
+| `PACKS_DIR`                         | `/data/packs`                        | the uploaded packs and `CURRENT.txt`, in `<id>/`                                                                 |
+| `APPLIED_DIR`                       | (none)                               | the pack job's applied folders, `<id>/.failed`                                                                   |
+| `IMPORTS_DIR`                       | `/data/imports`                      | the world archives and their requests, in `<id>/` (`imports` writes)                                             |
+| `IMPORT_STATUS_DIR`                 | `/data/import-status`                | the import job's status, `<id>/status.json`: each import's state                                                 |
+| `CONTROL_DIR`                       | `/data/control`                      | the control requests of every server (`control` writes)                                                          |
+| `CONTROL_STATUS_FILE`               | `/data/control-status/status.json`   | the control job's status: the servers, players, requests                                                         |
+| `BACKUPS_DIR`                       | `/data/backups`                      | the world backups, in `<id>/` (`view` lists and serves them)                                                     |
+| `SERVER_REQUESTS_DIR`               | `/data/server-requests`              | the lifecycle requests of every server (`servers` writes)                                                        |
+| `RESERVED_SERVERS`                  | (none)                               | names no new server may take besides the built-in ones (File contracts), comma-separated                         |
+| `REPLACE_EMPTY_MINUTES`             | `3`                                  | how long the running server must have been empty before anyone may stop it for another (`control`, `view`)       |
+| `STARTS_PER_HOUR`                   | `3`                                  | starts a person may ask for an hour (each server's apart)                                                        |
+| `READ_ONLY`                         | `0`                                  | `1`: every page read-only, no form taken (maintenance, a migration)                                              |
+| `SERVERS`                           | `main`                               | the servers shown (read-only) while `servers-status` is missing                                                  |
+| `BRANDING_DIR`                      | `/branding`                          | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                               |
+| `PLAYER_GROUPS`                     | (`FAMILY_GROUP`)                     | the players' groups, comma-separated: each uses the portal and asks to be let in                                 |
+| `ADMIN_GROUPS`                      | (`MAINTAINER_GROUP`)                 | the maintainers' groups, comma-separated: each runs every server                                                 |
+| `FAMILY_GROUP`                      | `family`                             | the players' group while `PLAYER_GROUPS` is not set                                                              |
+| `GROUP_NOUN`                        | `friends`                            | what the pages call the players, read without an article (`family`, `members`)                                   |
+| `MAINTAINER_GROUP`                  | `maintainers`                        | the maintainers' group while `ADMIN_GROUPS` is not set                                                           |
+| `HEADER_USER`                       | `Remote-User`                        | the proxy's header with the person's name                                                                        |
+| `HEADER_GROUPS`                     | `Remote-Groups`                      | the proxy's header with their groups (comma-separated)                                                           |
+| `HEADER_EMAIL`                      | `Remote-Email`                       | the proxy's header with their mail address                                                                       |
+| `HEADER_NAME`                       | `Remote-Name`                        | the proxy's header with the name to show (optional; else the person's name)                                      |
+| `PROFILES_DIR`                      | (none: not kept)                     | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                               |
+| `POLICY_FILE`                       | (none: no grants)                    | the policy snapshot, Casbin's grant lines (`view` writes, every mode reads; [Roles](#roles-and-permissions))     |
+| `PORTAL_DB`                         | (none: no grants)                    | `view` alone: the portal's SQLite database of the grants (needs `POLICY_FILE`)                                   |
+| `LOCAL_ACCOUNTS`                    | `0`                                  | `1`: the portal's own accounts with passkeys, beside `oidc` ([Local accounts](#local-accounts))                  |
+| `OIDC_NAME`                         | (the issuer's host)                  | `LOCAL_ACCOUNTS=1`: the issuer's name on the sign-in page's button                                               |
+| `PASSWORD_MIN`                      | `12`                                 | `LOCAL_ACCOUNTS=1`: a local account's password's least length (12 at least)                                      |
+| `SMTP_HOST`                         | (none: no mail)                      | `LOCAL_ACCOUNTS=1`, `view`: the mail server for verification and sign-in links                                   |
+| `SMTP_PORT`                         | `587` (`465` with `tls`)             | its port                                                                                                         |
+| `SMTP_SECURITY`                     | `starttls`                           | `starttls` or `tls` (implicit); the server's certificate is checked                                              |
+| `SMTP_USER`                         | (none: no login)                     | its login name                                                                                                   |
+| `SMTP_PASSWORD_FILE`                | `/run/secrets/smtp`                  | a file with its password (with `SMTP_USER`)                                                                      |
+| `SMTP_FROM`                         | (none)                               | the sender's address (with `SMTP_HOST`)                                                                          |
+| `OAUTH2_DISCORD_CLIENT_ID`          | (none: no Discord)                   | `LOCAL_ACCOUNTS=1`, `view`: the Discord application's client id ([Local accounts](#local-accounts))              |
+| `OAUTH2_DISCORD_CLIENT_SECRET_FILE` | (none)                               | a file with its client secret (else `OAUTH2_DISCORD_CLIENT_SECRET`)                                              |
+| `OAUTH2_DISCORD_REDIRECT_URI`       | `<PUBLIC_URL>/auth/discord/callback` | the redirect URI registered at Discord, when another than the portal's own                                       |
+| `MODS_DIR`                          | (none: no mods pages)                | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
+| `MODRINTH_API`                      | `https://api.modrinth.com/v2`        | Modrinth's API, which `view` searches (an `https://` address)                                                    |
+| `MODRINTH_CONTACT`                  | (none)                               | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
+| `MOJANG_CHECK`                      | `1`                                  | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
+| `RESERVED`                          | (none)                               | Minecraft names always let in on main (optional), comma-separated                                                |
+| `MAX_FRIENDS`                       | `3`                                  | pending requests for friends a person may have (per server)                                                      |
+| `MAX_PER_DAY`                       | `5`                                  | requests a person may make a day (per server)                                                                    |
+| `MAX_UPLOAD_MB`                     | `256`                                | a pack's largest size (MB, 10^6 bytes)                                                                           |
+| `MIN_FREE_MB`                       | `512`                                | the space an upload must leave free on its folder's disk                                                         |
+| `UPLOAD_SECONDS`                    | `1800`                               | the time an upload may take                                                                                      |
+| `MAX_IMPORT_MB`                     | `4096`                               | a world's archive's largest size (MB, 10^6 bytes)                                                                |
+| `IMPORT_SECONDS`                    | `7200`                               | the time a world's upload may take                                                                               |
+| `MAX_CONNECTIONS`                   | `32`                                 | connections served at once (more wait in the queue)                                                              |
+| `PORT`                              | `8080`                               | the port                                                                                                         |
+| `TITLE`                             | `Minecraft`                          | the name in the header and the tab                                                                               |
+| `SIGN_OUT_URL`                      | (none: no link)                      | the header's sign-out link, an `https://` address (see below)                                                    |
+| `USER_DOMAIN`                       | (none)                               | a `Remote-User` of `<name>@<USER_DOMAIN>` is `<name>` (see below)                                                |
+| `AUTH_MODE`                         | `proxy`                              | `proxy`: the proxy's headers; `oidc`: the portal's own OpenID Connect sign-in ([Sign-in](#sign-in))              |
+| `PUBLIC_URL`                        | (none)                               | `oidc`: the portal's own `https://` address, no path (the redirect URI is `<PUBLIC_URL>/auth/callback`)          |
+| `OIDC_ISSUER`                       | (none)                               | `oidc`: the issuer, an `https://` address (its discovery at `/.well-known/openid-configuration`)                 |
+| `OIDC_CLIENT_ID`                    | (none)                               | `oidc`: the portal's client id at the issuer                                                                     |
+| `OIDC_CLIENT_SECRET_FILE`           | `/run/secrets/oidc`                  | `oidc`: a file with the client's secret (`view` alone)                                                           |
+| `OIDC_SCOPES`                       | `openid profile email groups`        | `oidc`: the scopes asked for (`openid` among them)                                                               |
+| `OIDC_USER_CLAIM`                   | `preferred_username`                 | `oidc`: the claim with the person's name (`USER_DOMAIN` applies)                                                 |
+| `OIDC_GROUPS_CLAIM`                 | `groups`                             | `oidc`: the claim with their groups (a list, or a comma-separated text)                                          |
+| `OIDC_ALGORITHM`                    | `RS256`                              | `oidc`: the ID token's signature: `RS256` (the issuer's keys) or `HS256` (the client secret, 32+ chars)          |
+| `SESSION_HOURS`                     | `12`                                 | `oidc`: how long a sign-in holds                                                                                 |
+| `SERVER_BACKEND`                    | `files`                              | `files`: the host's jobs do the servers' work; `docker`: the portal's engine ([Docker backend](#docker-backend)) |
 
 A wrong setting stops the container at its start (exit 2, the reason on stderr), also one of
 0.4's single-server files (`REQUESTS_FILE`, `DECISIONS_FILE`, `STATUS_FILE`,
@@ -825,8 +832,32 @@ then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OID
      an hour; the answer is the same whether an account has the address or not (mail is sent apart
      from the answer, so it takes as long); a new link leaves the earlier ones valid.
 
+  4. **Discord** (or another OAuth2 provider; Discord is the one preset), when the deployment sets
+     `OAUTH2_DISCORD_CLIENT_ID` and its secret: for invited friends alone, never an open sign-up.
+     A friend links their Discord account while accepting the invite ("Link my Discord account",
+     a form of the invite's page: no other site can link a visitor's Discord account to an invite)
+     or later from their profile with their password (as every change of the sign-in methods; an
+     account without a password links through a new invite); then "Sign in with Discord" signs
+     them in, as a passkey does (no authenticator code after it). Discord is plain
+     OAuth2: the authorization code flow with PKCE (S256) and a random state, kept with the flow's
+     purpose in a signed cookie of ten minutes and used once; the scope `identify` alone; the code
+     exchanged once, the access token used once for `GET /users/@me` and never kept. The portal
+     keeps Discord's stable user id alone (never the username or a mail address, which people
+     change), one per account and one account per id. An id linked to no account signs nobody in.
+     A link made from the profile is bound to the session that began it (its account and sign-in
+     generation) and ends the account's other sessions; the friend or an admin unlinks it, and
+     that ends the account's sessions too.
+     At most thirty starts and answers a client a minute.
+
+     At Discord (Developer Portal, the application, OAuth2): add the redirect URI
+     `https://portal.example.org/auth/discord/callback` (the portal's `PUBLIC_URL` with
+     `/auth/discord/callback`; `OAUTH2_DISCORD_REDIRECT_URI` when another one is registered), and
+     give the portal the application's client id and secret. Nothing else of the application is
+     used (no bot, no other scope).
+
   The accounts page shows each account's methods and revokes each one (its passkeys, its password
-  with its authenticator, its authenticator, its address); a revocation ends its sessions.
+  with its authenticator, its authenticator, its address, its Discord link); a revocation ends its
+  sessions.
 - **The checks** (`webauthn.py`, standard library only, tested with a fake authenticator and RFC
   6979's known answers): the challenge from a signed cookie of five minutes, each taken once; the
   client data's type, the exact origin (`PUBLIC_URL`) and no cross-origin; the RP ID hash of

@@ -38,7 +38,7 @@
 {% if entries %}<ul class="items">
 {% for entry in entries %}
 <li><span class="what"><strong>{{ entry.name }}</strong><small><code>{{ entry.login }}</code> · <code>{{ entry.id }}</code></small>
-<small>{{ t("accounts_methods") }}: {{ t("accounts_passkeys", count=entry.passkeys) }}{% if entry.password %} · {{ t("password_label") }}{% endif %}{% if entry.totp %} · {{ t("methods_totp") }}{% endif %}{% if entry.email %} · {{ entry.email }} ({{ t("methods_verified" if entry.email_verified else "methods_unverified") }}){% endif %}</small>
+<small>{{ t("accounts_methods") }}: {{ t("accounts_passkeys", count=entry.passkeys) }}{% if entry.password %} · {{ t("password_label") }}{% endif %}{% if entry.totp %} · {{ t("methods_totp") }}{% endif %}{% if entry.email %} · {{ entry.email }} ({{ t("methods_verified" if entry.email_verified else "methods_unverified") }}){% endif %}{% for name in entry.providers %} · {{ providers.get(name, name) }}{% endfor %}</small>
 <small>{{ t("accounts_made", by=entry.created_by, at=when(entry.created_at)) }}</small>
 <small>{% if entry.last_sign_in %}{{ t("accounts_last", at=when(entry.last_sign_in)) }}{% else %}{{ t("accounts_never") }}{% endif %}</small>
 <small>
@@ -55,6 +55,8 @@
 {%- if entry.totp %}<button name="action" value="revoke_totp" class="quiet small">{{ t("accounts_revoke_totp") }}</button>{% endif -%}
 {%- if entry.email %}<button name="action" value="remove_email" class="quiet small">{{ t("accounts_remove_email") }}</button>{% endif -%}
 </form>
+{%- for name in entry.providers %}<form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}"><input type="hidden" name="provider" value="{{ name }}">
+<button name="action" value="unlink_provider" class="quiet small">{{ t("accounts_unlink", provider=providers.get(name, name)) }}</button></form>{% endfor -%}
 <details class="confirm"><summary><span class="when-closed">{{ t("accounts_rename") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
 <div class="confirm-body"><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
 <label for="rename-{{ loop.index }}">{{ t("accounts_new_name") }}</label>
