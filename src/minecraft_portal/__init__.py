@@ -21,4 +21,4 @@ See README.md for the routes, the mounts and the file contracts. Only the standa
 """
 
 # The release bot writes it with each release (.cz.toml), as project.version in pyproject.toml.
-__version__ = "0.7.1"
+__version__ = "0.8.0"

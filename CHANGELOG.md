@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-26
+
 ### Added
 
 - **people:** the proxy's identity headers are settings (`HEADER_USER`, `HEADER_GROUPS`, `HEADER_EMAIL`, `HEADER_NAME`; defaults `Remote-User`, `Remote-Groups`, `Remote-Email`, `Remote-Name`), so a forward authentication other than Authelia's (oauth2-proxy's `X-Auth-Request-*`, …) works; only the four configured headers are read.
