@@ -12,7 +12,7 @@ import json
 from typing import Any, cast
 
 import pytest
-from conftest import NOW, SECRET, Portal, handle, routes_of, family, maintainer, stranger, text
+from conftest import NOW, PEOPLE, SECRET, Portal, handle, people, routes_of, family, maintainer, stranger, text
 
 from minecraft_portal import app as portal
 from minecraft_portal import signup
@@ -93,11 +93,12 @@ def test_the_page_is_for_the_family_and_the_maintainers_alone(site: Portal) -> N
     assert site.get("/s/main/join", stranger()).status == 403
     assert site.get("/s/main/join", {"host": "x"}).status == 403
     assert site.get("/s/main/join", family()).status == 200
+    people(site.root, PEOPLE | {"max": {"groups": ["maintainers"]}})
     only_maintainer = {"remote-user": "max", "remote-groups": "maintainers"}
     page = site.get("/s/main/join", only_maintainer)
     assert page.status == 200
-    # A maintainer outside the family decides but has no form to ask with.
-    assert 'action="/join"' not in text(page)
+    # An admin outside the family decides, and (holding every permission) may ask too.
+    assert 'action="/join"' in text(page)
 
 
 def test_a_maintainer_outside_the_family_may_not_ask(site: Portal) -> None:
@@ -194,6 +195,7 @@ def test_a_name_people_cannot_have_in_the_files_is_refused(site: Portal) -> None
 
 
 def test_a_maintainer_approves_denies_and_removes_logged_with_their_name(site: Portal) -> None:
+    people(site.root, PEOPLE | {"milo": {"groups": ["family", "maintainers"]}})
     ask(site, "Bob_1")
     request_id = only(site)["id"]
     assert decide(site, "approve", request_id).headers["location"] == "/s/main/join?m=decided"

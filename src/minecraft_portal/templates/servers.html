@@ -3,7 +3,7 @@
     many play (a bar), owner and its page. state_class, state_icon: a game server state's badge
     class and icon; scene: its scene's state; xp: the player bar's fill; the start (start.html) of
     an active one. For the maintainers (maintainer), the links to a new server and to the deleted
-    ones (deleted: how many), and the lifecycle requests with the host's states (changes). An
+    ones (deleted: how many), the roles page (roles_link), and the lifecycle requests with the host's states (changes). An
     operation under way shows its progress (ops: ui.Op by server id; request_ops by request id). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
@@ -16,7 +16,8 @@
 <p class="muted">{{ t("servers_intro") }}</p>
 {% if maintainer %}
 <p class="actions"><a class="button go small" href="/new">{{ icon("plus") }} {{ t("new_link") }}</a>
-{%- if deleted %} <a class="button quiet small" href="/deleted">{{ icon("clock") }} {{ t("deleted_link", count=deleted) }}</a>{% endif %}</p>
+{%- if deleted %} <a class="button quiet small" href="/deleted">{{ icon("clock") }} {{ t("deleted_link", count=deleted) }}</a>{% endif %}
+{%- if roles_link %} <a class="button quiet small" href="/roles">{{ icon("key") }} {{ t("nav_roles") }}</a>{% endif %}</p>
 {% endif %}
 {% if cards %}
 <div class="grid">

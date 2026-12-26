@@ -84,14 +84,15 @@ to be let in, and the maintainers (`ADMIN_GROUPS`, else `MAINTAINER_GROUP`, defa
 `maintainers`), who run every server. Below, "the family" means the players, whatever their
 groups are called.
 
-The roles (per server, from the host's `servers-status` and `people.json`):
+The roles ([Roles and permissions](#roles-and-permissions) has every permission):
 
-| Role       | Who                                                                                                         | May                                                                                                              |
-|------------|-------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
-| maintainer | one of `ADMIN_GROUPS` (the proxy's `Remote-Groups`)                                                         | everything on every server                                                                                       |
-| owner      | the server's `owner`, while a maintainer (and in `people.json`'s maintainers)                               | as a maintainer (shown on the pages; without one: "no owner, any maintainer")                                    |
-| manager    | one of the server's `managers`, while a player (headers and `people.json`), the grant not in `stale_grants` | start, stop, restart, settings, players, sign-up decisions, backups, restores, extra mods (no packs, no imports) |
-| player     | one of `PLAYER_GROUPS`                                                                                      | see every server, download its packs, sign up; start it while on its whitelist                                   |
+| Role    | Scope                | Who holds it                                                                                                                | May                                                                                                                                   |
+|---------|----------------------|-----------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| admin   | global only          | one of `ADMIN_GROUPS` (and, while it is there, in `people.json`'s); never granted                                           | everything on every server (the host-managed ones too), new servers, undeletions, global roles                                        |
+| owner   | one server           | a grant (an admin's); the host's `owner` is shown as one while an admin                                                     | everything on that server but the ownership's transfer and the last backup before a deletion; grants manager, player and viewer there |
+| manager | one server           | a grant (an admin's or its owner's); the host's `managers` while players (headers and `people.json`), not in `stale_grants` | start, stop, restart, settings, players, operators, extra mods, sign-up decisions, backups (no restore), the title                    |
+| player  | one server or global | `PLAYER_GROUPS`, or a grant                                                                                                 | the server's page, packs and mods' list, sign-ups; a start while on its whitelist                                                     |
+| viewer  | one server or global | a grant                                                                                                                     | the server's status page alone                                                                                                        |
 
 A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is approved
 there (one of the server's instance, or one without an instance: main's of 0.4), or a Minecraft name
@@ -169,6 +170,8 @@ still answer).
 | GET    | `/s/<id>/access`                                                                                           | `view`    | the access page (managers, maintainers)                                                                                          |
 | GET    | `/new`                                                                                                     | `view`    | the form for a new server (maintainers)                                                                                          |
 | GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                          |
+| GET    | `/roles`                                                                                                   | `view`    | the roles given in the portal; the global ones' form (admins)                                                                    |
+| POST   | `/roles/grant`, `/roles/revoke`                                                                            | `view`    | a role given or taken back (admins; a server's owners there), then 303 back                                                      |
 | GET    | `/profile`                                                                                                 | `view`    | the person's profile: who they are, their Minecraft names (family, maintainers)                                                  |
 | POST   | `/profile`                                                                                                 | `view`    | their own Minecraft names (`PROFILES_DIR`), then 303 to `/profile`                                                               |
 | GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                  |
@@ -424,6 +427,8 @@ folder, and builds a path only from a server id the host lists.
 | `/data/profiles`        | `<data>/profiles` (optional)    | **rw** | –        | –       | –         | ro        | –         |
 | `/data/server-requests` | `<data>/server-requests` (flat) | –      | –        | –       | –         | –         | **rw**    |
 | `/data/mods`            | `<data>/mods` (optional)        | ro     | –        | –       | –         | **rw**    | –         |
+| `/data/policy`          | `<data>/policy` (optional)      | **rw** | ro       | ro      | ro        | ro        | ro        |
+| `/data/portal`          | `<data>/portal` (optional)      | **rw** | –        | –       | –         | –         | –         |
 
 **rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
 parent. Every mode reads `servers-status` (which servers there are, their instances, owners and
@@ -442,13 +447,17 @@ them readable by the portal's user). `people.json` is mounted as its folder, so 
 replace of the file is seen without a restart. The folders a mode writes must belong to the user it
 runs as (25565, the image's default). The optional profiles folder (`PROFILES_DIR`, flat, 25565,
 0750) holds `profiles.json`, which `view` writes and `control` reads (the names that let a person
-start a server). The optional mods folder (`MODS_DIR`, a folder per server the host makes, 25565,
-0750) holds each server's `mods.json`, which `control` writes and `view` and the host read
-([Mods](#mods)). The root file system can be read-only (`read_only: true`); nothing else is written,
-no `/tmp` needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No
-network egress is needed: each container joins a network with the proxy alone (but `view`'s lookup
-of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJANG_CHECK=1`: [People and
-roles](#people-and-roles); and `view`'s search at Modrinth's API with `MODS_DIR`: [Mods](#mods)).
+start a server). The optional portal folder (`PORTAL_DB`, 25565, 0700) holds the portal's SQLite
+database (with its `-wal` and `-shm` files), mounted in `view` alone; the optional policy folder
+(`POLICY_FILE`, 25565, 0750) holds the policy snapshot `view` writes and every other mode (and the
+engine) reads ([Roles and permissions](#roles-and-permissions)). The optional mods folder
+(`MODS_DIR`, a folder per server the host makes, 25565, 0750) holds each server's `mods.json`, which
+`control` writes and `view` and the host read ([Mods](#mods)). The root file system can be read-only
+(`read_only: true`); nothing else is written, no `/tmp` needed (gunicorn's worker heartbeat goes to
+`/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a
+network with the proxy alone (but `view`'s lookup of a profile's new Minecraft name at Mojang, with
+`PROFILES_DIR` and `MOJANG_CHECK=1`: [People and roles](#people-and-roles); and `view`'s search at
+Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 
 ## Environment
 
@@ -485,6 +494,8 @@ roles](#people-and-roles); and `view`'s search at Modrinth's API with `MODS_DIR`
 | `HEADER_EMAIL`            | `Remote-Email`                     | the proxy's header with their mail address                                                                       |
 | `HEADER_NAME`             | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                      |
 | `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                               |
+| `POLICY_FILE`             | (none: no grants)                  | the policy snapshot, Casbin's grant lines (`view` writes, every mode reads; [Roles](#roles-and-permissions))     |
+| `PORTAL_DB`               | (none: no grants)                  | `view` alone: the portal's SQLite database of the grants (needs `POLICY_FILE`)                                   |
 | `MODS_DIR`                | (none: no mods pages)              | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
 | `MODRINTH_API`            | `https://api.modrinth.com/v2`      | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`        | (none)                             | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
@@ -585,6 +596,83 @@ the profile page shows the host's names alone, as before.
 
 ![The profile page: name, account, mail address and role on the portal, then the Minecraft names
 the host's people.json gives the person](docs/screenshots/profile.png)
+
+## Roles and permissions
+
+Every page and every writer (and the docker backend's engine) asks one question, `allowed(person,
+permission, server)` (`policy.py`), answered by [Casbin](https://casbin.org/) (`pycasbin`,
+Apache-2.0, pinned with its dependencies in `requirements.txt`). Casbin is a small, well-known
+authorization library; the portal uses its standard model **RBAC with domains**: a domain is a
+server of one instance (`<id>:<instance>`, so a server made again under an old name starts with
+no grants) or `*` for the portal as a whole. The model (`rbac_model.conf`) and the roles'
+permissions (`rbac_policy.csv`, `p, <role>, *, <permission>`) are fixed and ship in the package:
+there are no custom roles, and nothing a deployment writes can change what a role may do.
+
+| Permission               | Least role     | What                                               |
+|--------------------------|----------------|----------------------------------------------------|
+| `server.view`            | viewer         | the server page                                    |
+| `server.packs`           | player         | the modpack page, its downloads, the mods' list    |
+| `server.join`            | player         | the sign-up page, a sign-up                        |
+| `server.start`           | player         | a start (a player's once on its whitelist)         |
+| `server.stop`            | manager        | a stop, also of the running server for this one    |
+| `server.restart`         | manager        | a restart                                          |
+| `server.settings`        | manager        | the settings                                       |
+| `server.players`         | manager        | kick, ban, pardon                                  |
+| `server.ops`             | manager        | operator rights given and taken                    |
+| `server.mods`            | manager        | the extra mods changed                             |
+| `server.signups`         | manager        | the sign-ups' decisions                            |
+| `server.backups`         | manager        | the backups page, a download, a backup now         |
+| `server.title`           | manager        | the title                                          |
+| `server.access`          | manager        | the access page                                    |
+| `server.backups.restore` | owner          | a restore                                          |
+| `server.packs.upload`    | owner          | a modpack uploaded or deleted                      |
+| `server.import`          | owner          | a world imported or its import cancelled           |
+| `server.tier`            | owner          | the memory tier                                    |
+| `server.delete`          | owner          | the deletion                                       |
+| `server.grants`          | owner          | manager, player, viewer given and taken back there |
+| `server.transfer`        | admin          | the host's owner handed over                       |
+| `server.backups.final`   | admin          | the last backup before a deletion                  |
+| `servers.create`         | admin (global) | a new server                                       |
+| `servers.undelete`       | admin (global) | the deleted servers, an undeletion                 |
+| `roles.manage`           | admin (global) | the global roles (`/roles`)                        |
+| `accounts.invite`        | admin (global) | (reserved for the portal's own accounts)           |
+| `accounts.manage`        | admin (global) | (reserved for the portal's own accounts)           |
+
+Each role holds the permissions of the roles below it. The rules Casbin's model cannot say stay in
+the portal's own code around it:
+
+- **Admins** come from `ADMIN_GROUPS` alone (by the sign-in and, while `people.json` is there, by
+  it too, so a former admin's session changes nothing) and are never granted in the portal.
+- **Host-managed servers** (`"kind": "role"`, such as `main`) are managed by the admins alone:
+  owner and manager are refused when granted there and ignored when found (also the host's
+  `managers` of such a server).
+- **The identity provider's people** keep their groups' roles: `ADMIN_GROUPS` are admins,
+  `PLAYER_GROUPS` global players; the host's `owner` and `managers` in `servers-status` keep
+  counting as before (read as they are, no migration needed: the portal kept no grants of its own
+  before), the managers while players by the headers and `people.json` and not in `stale_grants`.
+- **Granting**: an admin grants owner, manager, player and viewer on a server and player or viewer
+  globally; a server's owner grants manager, player and viewer on it. The same rule takes a grant
+  back. A grant names a person of `people.json`.
+- **Local accounts** (a later release) are never admins and never hold a global role.
+
+**Where the grants live.** Three pieces, each with one writer:
+
+| Piece                                | What                                                                | Written by                                                | Read by                                                 |
+|--------------------------------------|---------------------------------------------------------------------|-----------------------------------------------------------|---------------------------------------------------------|
+| the model and the roles' permissions | `rbac_model.conf`, `rbac_policy.csv` in the package                 | nobody (the image)                                        | every mode                                              |
+| the database (`PORTAL_DB`, SQLite)   | the grants with who gave them and when                              | `view` alone, one transaction per change                  | `view` alone (no other container mounts it)             |
+| the policy snapshot (`POLICY_FILE`)  | the grants as Casbin's lines alone: `g, <person>, <role>, <domain>` | `view`, after each change (beside it, renamed into place) | every mode and the engine, loaded again when it changes |
+
+Roles are given on a server's access page (owner, manager, player, viewer) and on `/roles` (the
+admins: the global player and viewer, and an overview). Both forms post to `view`
+(`/roles/grant`, `/roles/revoke`): no new route at the proxy. Without `PORTAL_DB` and
+`POLICY_FILE` nothing is granted in the portal and everything works as before: the groups and the
+host's `servers-status` decide, and a manager's grant goes to the host as a lifecycle request.
+
+**Changes from before** (the same groups, a few rights moved to fit the roles): managers no longer
+restore backups (owners and admins do); nobody manages a host-managed server but the admins (its
+`managers` count for nothing); an admin must be one in `people.json` too wherever it is there (as
+the self-service pages already required); admins may sign up like players.
 
 ## Sign-in
 
@@ -1193,6 +1281,12 @@ maintainers alone), else other.
   person's own word: they never put a name on a whitelist, they count only where `people.json`
   names none for the person, and only for a sign-up the person made themselves (never another
   person's, never a `RESERVED` name or one `people.json` gives another person).
+- **Roles** ([Roles and permissions](#roles-and-permissions)): every check is
+  `allowed(person, permission, server)` over fixed roles and permissions (Casbin, the model and the
+  permissions in the package); grants are given and taken back by `view` alone, which writes them
+  to its SQLite database and the policy snapshot every other container reads (the snapshot holds
+  Casbin's lines alone, each checked before Casbin reads it); admins come from `ADMIN_GROUPS` alone,
+  host-managed servers take no owner or manager, a grant counts for one server instance.
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for the hour
   it was made and the 11 after); a POST with `Sec-Fetch-Site` other than `same-origin`/`none`, or an
   `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded`

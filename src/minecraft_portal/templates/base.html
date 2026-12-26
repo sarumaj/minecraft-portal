@@ -37,10 +37,13 @@
 <nav class="nav" aria-label="{{ site }}">
 {%- set links = [("nav_servers", "/servers", "grid")] -%}
 {%- if here -%}
-{%- set links = links + [("nav_server", here.server.href(), "play"), ("nav_pack", here.server.href("packs"), "book"), ("nav_join", here.server.href("join"), "door")] -%}
-{%- if here.role.maintainer %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}
-{%- if mods_on %}{% set links = links + [("nav_mods", here.server.href("mods"), "gear")] %}{% endif -%}
-{%- if here.role.manages %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest"), ("nav_access", here.server.href("access"), "key")] %}{% endif -%}
+{%- set links = links + [("nav_server", here.server.href(), "play")] -%}
+{%- if "server.packs" in here.can %}{% set links = links + [("nav_pack", here.server.href("packs"), "book")] %}{% endif -%}
+{%- if "server.join" in here.can %}{% set links = links + [("nav_join", here.server.href("join"), "door")] %}{% endif -%}
+{%- if "server.import" in here.can %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}
+{%- if mods_on and "server.packs" in here.can %}{% set links = links + [("nav_mods", here.server.href("mods"), "gear")] %}{% endif -%}
+{%- if "server.backups" in here.can %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest")] %}{% endif -%}
+{%- if "server.access" in here.can %}{% set links = links + [("nav_access", here.server.href("access"), "key")] %}{% endif -%}
 {%- endif -%}
 {%- for key, href, name in links -%}
 <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ t(key) }}</span></a>
@@ -61,7 +64,7 @@
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>
 {%- if here.server.address %}<code class="addr">{{ here.server.address }}</code>{% endif %}
-{%- if here.role.name %}<span class="badge role">{{ icon("person") }}<span>{{ t("role_" + here.role.name) }}</span></span>{% endif %}
+{%- if here.role %}<span class="badge role">{{ icon("person") }}<span>{{ t("role_" + ("maintainer" if here.role == "admin" else here.role)) }}</span></span>{% endif %}
 {%- if here.all.servers | length > 1 %}
 <form class="switch" method="get" action="/s"><label for="switch-id">{{ t("switch_label") }}<select id="switch-id" name="id">
 {% for item in here.all.servers %}<option value="{{ item.id }}"{% if item.id == here.server.id %} selected{% endif %}>{{ item.title }}</option>{% endfor %}

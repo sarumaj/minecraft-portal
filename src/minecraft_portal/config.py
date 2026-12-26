@@ -137,6 +137,11 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     oidc_groups_claim: str = "groups"
     oidc_algorithm: str = "RS256"
     session_hours: int = 12
+    # The roles granted in the portal: the policy snapshot every mode loads (POLICY_FILE, Casbin's
+    # grouping lines), and the database the view mode keeps them in and writes it from (PORTAL_DB,
+    # view alone); None: the roles come from the groups and the host's servers-status alone.
+    policy_file: Path | None = None
+    portal_db: Path | None = None
     # SERVER_BACKEND, and the docker backend's engine (MODE=engine): the Docker API (DOCKER_URL, a
     # docker-socket-proxy's address), the image, the engine's data folder and the same folder as
     # the Docker host sees it (its containers' worlds), the tiers (name to MB), the containers'
@@ -230,6 +235,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         if not servers or any(not SERVER_ID.fullmatch(item) for item in servers):
             raise ConfigError(f"SERVERS holds server ids ([a-z0-9][a-z0-9-]{{0,31}}), not {servers!r}")
         applied = environ.get("APPLIED_DIR", "")
+        policy_file, portal_db = access_settings(environ, mode)
         user_domain = environ.get("USER_DOMAIN", "")
         if user_domain and not DOMAIN.fullmatch(user_domain):
             raise ConfigError(f"USER_DOMAIN is no domain name: {user_domain!r}")
@@ -241,6 +247,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             signup_status_dir=Path(environ.get("SIGNUP_STATUS_DIR", "/data/status")),
             packs_dir=Path(environ.get("PACKS_DIR", "/data/packs")),
             applied_dir=Path(applied) if applied else None,
+            policy_file=policy_file,
+            portal_db=portal_db,
             branding_dir=Path(environ.get("BRANDING_DIR", "/branding")),
             imports_dir=Path(environ.get("IMPORTS_DIR", "/data/imports")),
             import_status_dir=Path(environ.get("IMPORT_STATUS_DIR", "/data/import-status")),
@@ -339,6 +347,25 @@ def oidc_settings(environ: Mapping[str, str], mode: str) -> dict[str, object]:
     if needed:
         found["oidc_client_secret"] = client_secret(environ, str(found["oidc_algorithm"]))
     return found
+
+
+def access_settings(environ: Mapping[str, str], mode: str) -> tuple[Path | None, Path | None]:
+    """POLICY_FILE (the policy snapshot, in a folder that is there) and PORTAL_DB (the view mode's
+    database, in a folder that is there; it needs POLICY_FILE, which it writes). The other modes
+    never open the database: PORTAL_DB set for one is refused. ConfigError otherwise."""
+    policy_text, db_text = environ.get("POLICY_FILE", ""), environ.get("PORTAL_DB", "")
+    policy_file = Path(policy_text) if policy_text else None
+    portal_db = Path(db_text) if db_text else None
+    if policy_file is not None and not policy_file.parent.is_dir():
+        raise ConfigError(f"POLICY_FILE {policy_file}: its folder is not there")
+    if portal_db is not None:
+        if mode != "view":
+            raise ConfigError("PORTAL_DB is the view mode's alone (the other modes read POLICY_FILE)")
+        if policy_file is None:
+            raise ConfigError("PORTAL_DB needs POLICY_FILE (the policy snapshot it writes)")
+        if not portal_db.parent.is_dir():
+            raise ConfigError(f"PORTAL_DB {portal_db}: its folder is not there")
+    return policy_file, portal_db
 
 
 def client_secret(environ: Mapping[str, str], algorithm: str) -> str:

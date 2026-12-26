@@ -255,11 +255,13 @@ def test_a_manager_sees_and_restores_backups_but_not_a_final_one(site: Portal) -
     assert "the last before a deletion" in page(site, "/s/creative/backups", maintainer())
     assert site.get("/s/creative/backups/2026-12-14T090000Z-final.tar.gz", maintainer()).status == 200
     final = "2026-12-14T090000Z-final.tar.gz"
-    response = site.post("/backups/restore", family("milo"), server="creative", backup=final)
-    assert response.headers["location"] == "/s/creative/backups?m=backup_final"
+    assert site.post("/backups/restore", family("milo"), server="creative", backup=final).status == 403
+    # A manager restores nothing (the owners and the admins do).
     response = site.post(
         "/backups/restore", family("milo"), server="creative", backup="2026-12-13T100000Z-manual.tar.gz"
     )
+    assert response.status == 403
+    response = site.post("/backups/restore", maintainer(), server="creative", backup="2026-12-13T100000Z-manual.tar.gz")
     assert response.headers["location"] == "/s/creative/backups?m=restore_asked"
     assert site.post("/backups/restore", maintainer(), server="creative", backup=final).status == 303
     assert site.get("/s/main/backups", family("milo")).status == 403
@@ -288,7 +290,8 @@ def test_without_people_json_the_proxys_groups_decide(site: Portal) -> None:
 def test_an_owner_no_longer_a_maintainer_is_no_owner(site: Portal) -> None:
     people(site.root, PEOPLE | {"oscar": {"groups": ["family"]}})
     assert "<dt>Owner</dt><dd>none: any maintainer</dd>" in page(site, "/s/main/", family())
-    assert "you are a maintainer" in page(site, "/s/main/", maintainer())
+    # A session still in the admins' group, people.json no longer: a player alone.
+    assert "you play" in page(site, "/s/main/", maintainer())
 
 
 # Who may start a server.
@@ -507,19 +510,6 @@ def test_every_field_of_the_servers_status_is_checked(tmp_path: pathlib.Path) ->
     assert found.running == "" and found.fresh and found.get("nowhere") is None
     path.write_text(json.dumps(content | {"updated": "yesterday"}))
     assert not servers.read_servers(path, NOW).fresh
-
-
-def test_the_roles_by_their_sources() -> None:
-    server = servers.Server("main", owner="oscar", managers=("alice",), stale_grants=())
-    groups = (frozenset({"family"}), frozenset({"maintainers"}))
-    role = servers.role_of(server, "oscar", family=True, maintainer=True, people=None, groups=groups)
-    assert (role.name, role.manages, role.owner) == ("owner", True, True)
-    role = servers.role_of(server, "alice", family=True, maintainer=False, people=None, groups=groups)
-    assert (role.name, role.manages) == ("manager", True)
-    role = servers.role_of(server, "eve", family=False, maintainer=False, people=None, groups=groups)
-    assert (role.name, role.member) == ("", False)
-    role = servers.role_of(server, "bob", family=True, maintainer=False, people={}, groups=groups)
-    assert role.name == "player"
 
 
 def test_a_servers_folder_not_made_yet_or_a_broken_sign_up_file_is_a_503_not_a_start(site: Portal) -> None:

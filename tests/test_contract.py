@@ -15,7 +15,7 @@ import pathlib
 
 import pytest
 import whitelist_contract as host
-from conftest import NOW, Portal, family, maintainer
+from conftest import NOW, PEOPLE, Portal, family, maintainer, people
 
 from minecraft_portal import signup
 
@@ -33,7 +33,8 @@ def fixture_fixed_ids(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def scenario(site: Portal) -> None:
-    """Requests and decisions covering every kind and action."""
+    """Requests and decisions covering every kind and action (milo an admin too: people.json)."""
+    people(site.root, PEOPLE | {"milo": {"groups": ["family", "maintainers"], "minecraft": ["Alex"]}})
     site.post("/join", family("alice"), now=NOW, name="Bob_1", kind="self")
     site.post("/join", family("alice"), now=NOW + 60, name="Carl", kind="friend", note="my cousin")
     site.post("/join", family("milo"), now=NOW + 120, name="Dora", kind="self")

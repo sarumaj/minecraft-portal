@@ -217,10 +217,11 @@ def test_the_host_saying_the_disk_is_full_refuses_a_creation(site: Portal) -> No
 
 def test_at_most_five_requests_wait_and_one_is_never_asked_twice(site: Portal) -> None:
     people(site.root, PEOPLE | {"ola": {"groups": ["family", "maintainers"]}})
-    for name in ("alice", "milo"):
-        assert location(site.post("/servers/grant", maintainer(), server="main", person=name)).endswith("grant_asked")
-    again = site.post("/servers/grant", maintainer(), server="main", person="alice")
-    assert location(again) == "/s/main/access?m=request_waiting"
+    for name in ("alice", "ola"):
+        answer = site.post("/servers/grant", maintainer(), server="creative", person=name)
+        assert location(answer).endswith("grant_asked")
+    again = site.post("/servers/grant", maintainer(), server="creative", person="alice")
+    assert location(again) == "/s/creative/access?m=request_waiting"
     site.post("/servers/transfer", maintainer(), server="main", person="ola")
     site.post("/servers/title", maintainer(), server="main", title="Main world")
     site.post("/servers/tier", maintainer(), server="creative", tier="medium")
@@ -287,8 +288,10 @@ def test_a_server_the_host_manages_itself_offers_no_deletion_nor_tier(site: Port
     shown = page(site, "/s/main/access", maintainer())
     assert 'action="/servers/delete"' not in shown and 'action="/servers/tier"' not in shown
     assert "The host manages this server itself" in shown
-    for action in ("grant", "transfer", "title"):
+    for action in ("transfer", "title"):
         assert f'action="/servers/{action}"' in shown, action
+    # Nobody but the admins manages it: no manager is granted there.
+    assert 'action="/servers/grant"' not in shown
     other = page(site, "/s/creative/access", maintainer())
     assert 'action="/servers/delete"' in other and "The host manages this server itself" not in other
 
@@ -736,8 +739,7 @@ def test_a_maintainers_session_after_leaving_the_group_changes_nothing(site: Por
     assert site.post("/servers/tier", maintainer(), server="creative", tier="medium").status == 403
     assert site.post("/servers/title", maintainer(), server="creative", title="Builders").status == 403
     assert site.get("/new", maintainer()).status == 403 and site.get("/deleted", maintainer()).status == 403
-    shown = page(site, "/s/creative/access", maintainer())
-    assert 'action="/servers/' not in shown
+    assert site.get("/s/creative/access", maintainer()).status == 403
     assert not written(site)
 
 

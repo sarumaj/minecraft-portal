@@ -1,8 +1,14 @@
-# What the portal runs on, every package pinned (the direct ones and Flask's; gunicorn needs
+# What the portal runs on, every package pinned (the direct ones and theirs; gunicorn needs
 # none); the image installs exactly these (Dockerfile), Renovate proposes updates. Flask: the routes, the requests, the
 # templates (Jinja2, escaped by MarkupSafe); gunicorn: the HTTP server (server.py).
 flask==3.1.3
 gunicorn==27.0.1
+# The roles' permissions (policy.py): Casbin's RBAC with domains (pycasbin, Apache-2.0), and its own
+# dependencies (simpleeval evaluates the model's matcher; wcmatch and bracex its glob functions).
+pycasbin==2.8.0
+simpleeval==1.0.8
+wcmatch==13.0
+bracex==3.2.4
 # Flask's own dependencies.
 blinker==1.9.0
 click==8.5.1

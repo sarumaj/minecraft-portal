@@ -217,6 +217,9 @@ def test_a_sign_in_makes_a_session_every_mode_takes(site: Portal, issuer: Issuer
     }
     (site.root / "control-status" / "status.json").write_text(json.dumps(status))
     issuer.claims["groups"] = ["family", "maintainers"]
+    (site.root / "people" / "people.json").write_text(
+        json.dumps({"v": 1, "people": {"lena": {"groups": ["maintainers"]}}})
+    )
     _, admin = sign_in(site, issuer)
     form = {"token": make_token(SECRET, "start", "lena", NOW), "server": "main"}
     form["instance"] = routes_of(site.control).servers().servers[0].instance
