@@ -112,7 +112,7 @@ def test_every_answer_has_the_security_headers(site: Portal, mode: str, target: 
     headers = handle(getattr(site, mode), "GET", target, family()).headers
     csp = headers["content-security-policy"]
     assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp and "form-action 'self'" in csp
-    assert "script-src" not in csp and "unsafe-inline" not in csp
+    assert "script-src 'self';" in csp and "unsafe-inline" not in csp and "unsafe-eval" not in csp
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["referrer-policy"] == "no-referrer"
     assert headers["x-frame-options"] == "DENY"
@@ -152,9 +152,12 @@ def test_the_icon_is_cross_origin_without_a_person_and_nowhere_else(site: Portal
 def test_the_style_is_the_portals_own_file_and_nothing_is_inline(site: Portal) -> None:
     page = text(handle(site.view, "GET", "/s/main/packs", family()))
     assert '<link rel="stylesheet" href="/static/portal.css">' in page
-    assert "<style" not in page and "style=" not in page and "<script" not in page
+    assert "<style" not in page and "style=" not in page
+    assert "<script" not in page
+    upload = text(handle(site.view, "GET", "/s/main/packs", maintainer()))
+    assert upload.count("<script") == upload.count('<script src="/static/portal.js" defer></script>') == 1
     assert "http://" not in page and "https://" not in page
-    assert "style-src 'self';" in portal.CSP and "script-src" not in portal.CSP
+    assert "style-src 'self';" in portal.CSP and "script-src 'self';" in portal.CSP
     style = handle(site.view, "GET", "/static/portal.css")
     assert style.status == 200 and style.headers["content-type"].startswith("text/css")
     assert b"prefers-color-scheme:dark" in style.body

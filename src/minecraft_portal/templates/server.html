@@ -13,6 +13,7 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
+{% from "progress.html" import bar with context %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
 {% set state = scene(server.state) %}
@@ -21,6 +22,7 @@
 <div class="scene" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
 <h1 id="h-status"><span class="eyebrow">{{ t("status_eyebrow") }}</span><span class="state-word">{{ t("state_word_" + state) }}</span></h1>
 <p>{{ t("server_is_" + state) }}</p>
+{{ bar(op) }}
 {{ start_form(here.server, server.state, start_token, conflict) }}
 {% if not start_token and server.startable and not may_start and here.server.active %}
 {% set join %}<a href="{{ here.server.href('join') }}">{{ t("nav_join") }}</a>{% endset %}

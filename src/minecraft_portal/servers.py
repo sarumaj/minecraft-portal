@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from .control import TIME, USER, names, parse_time, section, text
+from .progress import Progress, read_progress
 from .security import Unreadable, read_capped
 
 # The contracts' version this release reads (README.md, File contracts): another one is a host
@@ -157,8 +158,9 @@ class Deleted:
 
 
 @dataclasses.dataclass(frozen=True)
-class Lifecycle:
-    """A lifecycle request as the host reports it (servers-status requests)."""
+class Lifecycle:  # pylint: disable=too-many-instance-attributes  # the host's entry, field by field
+    """A lifecycle request as the host reports it (servers-status requests), with its progress
+    while it runs (None: none reported)."""
 
     id: str
     action: str
@@ -167,6 +169,7 @@ class Lifecycle:
     state: str
     message: str
     updated: str
+    progress: Progress | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -296,6 +299,7 @@ def read_lifecycle(data: dict[str, Any]) -> tuple[Lifecycle, ...]:
                 state=str(fields["state"]),
                 message=message if isinstance(message, str) and message in LIFECYCLE_MESSAGES else "",
                 updated=text(fields.get("updated"), TIME),
+                progress=read_progress(fields.get("progress")) if fields["state"] == "running" else None,
             )
         )
     return tuple(sorted(found, key=lambda item: item.id, reverse=True)[:200])

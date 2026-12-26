@@ -8,6 +8,11 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **progress:** long operations show how far they are when the host reports it: an optional `progress` object (`stage`, `percent`, `started_at`, `message`) on an import (`import-status`), a server that starts or is being changed (`control-status`) and a lifecycle request (`servers-status`). The server page, the servers' cards, the import page and the servers page's requests show the stage's fixed text, a bar and the time taken; without it the pages are as before, with a bar without stage while something waits or runs.
+- **pages:** a page with something under way refreshes itself: the portal's own script (`/static/portal.js`, `script-src 'self'`, never inline) asks the new `GET /progress` (JSON, the signed-in alone, nobody's name) every four seconds, updates the bars and reloads when an operation ends or begins or the state of what the page shows changes (never during an upload); without script a `<noscript>` refresh every 15 seconds while an operation is shown. The pack and world uploads show their percent with the script. Every page still works without JavaScript.
+
 ## 0.8.0 - 2026-12-26
 
 ### Added

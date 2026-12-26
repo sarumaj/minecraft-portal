@@ -206,10 +206,12 @@ def every_page(site: Portal) -> dict[str, str]:
 
 def test_every_page_keeps_the_rules(site: Portal) -> None:
     for target, shown in every_page(site).items():
-        assert "style=" not in shown and "<script" not in shown and "<style" not in shown, target
+        assert "style=" not in shown and "<style" not in shown, target
+        # The one script is the portal's own file, never inline.
+        assert shown.count("<script") == shown.count('<script src="/static/portal.js" defer></script>'), target
         assert shown.count("<h1") == 1, target
         assert shown.count('aria-current="page"') == (0 if target == "/" else 1), target
-        assert '<a class="skip" href="#main">' in shown and '<main id="main">' in shown, target
+        assert '<a class="skip" href="#main">' in shown and '<main id="main"' in shown, target
         # Every visible input has its label (for its id); every icon is hidden from readers.
         ids = set(re.findall(r'<input type="(?:text|file)" id="([^"]+)"', shown))
         assert len(ids) == len(re.findall(r'<input type="(?:text|file)"', shown)), target

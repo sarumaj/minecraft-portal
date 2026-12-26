@@ -10,7 +10,10 @@
     (message, a key of ui.MESSAGES) and the host's answer to the lifecycle request it made
     (outcome: ui.Outcome) above the page's own cards; the footer with the version and
     who is signed in. The tab's title is the page's and the server's (or the site's), once when
-    they are the same. -#}
+    they are the same. While an operation is under way (poll: app.Portal.polling; watch: the keys
+    of what the page shows, each with its state as shown; busy: an operation shown) the page
+    refreshes itself: portal.js asks /progress, without script a refresh every 15 seconds while
+    busy; the script also comes with a page's uploads (uploads). -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -22,6 +25,8 @@
 <title>{{ title }}{% if title != suffix %} · {{ suffix }}{% endif %}</title>
 <link rel="icon" href="/icon">
 <link rel="stylesheet" href="/static/portal.css">
+{% if busy %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}
+{% if poll or uploads %}<script src="/static/portal.js" defer></script>{% endif %}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -50,7 +55,7 @@
 </div>
 {% endif %}
 </header>
-<main id="main">
+<main id="main"{% if poll %} data-poll="/progress" data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% if busy %} data-busy{% endif %}{% endif %}>
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>
 {%- if here.server.address %}<code class="addr">{{ here.server.address }}</code>{% endif %}
