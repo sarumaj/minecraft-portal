@@ -118,6 +118,37 @@ def test_every_answer_has_the_security_headers(site: Portal, mode: str, target: 
     assert headers["x-frame-options"] == "DENY"
 
 
+@pytest.mark.parametrize(
+    ("target", "policy"),
+    [
+        ("/icon", "cross-origin"),
+        ("/favicon.ico", "cross-origin"),
+        ("/", "same-origin"),
+        ("/servers", "same-origin"),
+        ("/s/main/", "same-origin"),
+        ("/static/portal.css", "same-origin"),
+        ("/healthz", "same-origin"),
+        ("/servers/delete", "same-origin"),
+        ("/nothing", "same-origin"),
+    ],
+)
+def test_only_the_icon_may_be_shown_by_other_sites(site: Portal, target: str, policy: str) -> None:
+    for method in ("GET", "HEAD"):
+        response = handle(site.view, method, target, family())
+        assert response.headers["cross-origin-resource-policy"] == policy, (method, target)
+
+
+def test_the_icon_is_cross_origin_without_a_person_and_nowhere_else(site: Portal) -> None:
+    for target in ("/icon", "/favicon.ico"):
+        response = handle(site.view, "GET", target, {"host": "mc.example.org"})
+        assert (response.status, response.headers["cross-origin-resource-policy"]) == (200, "cross-origin")
+        refused = handle(site.view, "POST", target, family())
+        assert (refused.status, refused.headers["cross-origin-resource-policy"]) == (405, "same-origin")
+        for mode in ("decide", "packs", "imports", "control", "servers"):
+            other = handle(getattr(site, mode), "GET", target, family())
+            assert (other.status, other.headers["cross-origin-resource-policy"]) == (404, "same-origin"), mode
+
+
 def test_the_style_is_the_portals_own_file_and_nothing_is_inline(site: Portal) -> None:
     page = text(handle(site.view, "GET", "/s/main/packs", family()))
     assert '<link rel="stylesheet" href="/static/portal.css">' in page

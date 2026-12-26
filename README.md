@@ -715,7 +715,9 @@ maintainers alone), else other.
   'none'`, the style and its font the portal's own files (`style-src 'self'`, `font-src
   'self'`), images from the portal, forms to the portal, no frames, no scripts, nothing inline),
   `nosniff`, `no-referrer`, `no-store` (but the public front page, the style, the font and the
-  icon, which hold nobody's data).
+  icon, which hold nobody's data); `Cross-Origin-Resource-Policy: same-origin` on every answer but
+  the icon's (`/icon`, `/favicon.ico`: `cross-origin`, so another site, such as a start page, may
+  show it).
 - **Files read** are capped (the request files 2 MB, the statuses 1 MB, an import's and a
   control request 4 KB, the icon 1 MB) and never
   followed through a link.
