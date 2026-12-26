@@ -1,4 +1,4 @@
-# The regenerate bot (bots/regenerate, set up in HomeLab) commits these generated files
+# The regenerate bot (set up on the Forgejo instance) commits these generated files
 # on Renovate's branches, so that the checks of ci.yml that compare them pass. It builds
 # in the image of the CI job named here, with no token in reach of the dependencies'
 # code, and pushes only commits with these messages that change these paths.

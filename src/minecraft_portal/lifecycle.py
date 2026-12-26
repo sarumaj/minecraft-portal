@@ -1,5 +1,5 @@
 """The servers' lifecycle requests: the server-requests folder (SERVER_REQUESTS_DIR), shared with
-the host's minecraft-servers, where the servers mode leaves one small request per action (create,
+the host's servers job, where the servers mode leaves one small request per action (create,
 delete, undelete, grant, revoke, transfer, tier, title). The host's servers-status reports each
 request's state (servers.Lifecycle).
 
@@ -26,7 +26,7 @@ from .security import read_object
 from .servers import LIFECYCLE_ACTIONS, TIERS, title_ok
 
 VERSION = 1
-# The names no server may take (section 4 of the design; the role may add more, RESERVED_SERVERS):
+# The names no server may take (the deployment may add more, RESERVED_SERVERS):
 # the portal's and the proxy's own, and words a page or Velocity's configuration uses.
 RESERVED = frozenset(
     {

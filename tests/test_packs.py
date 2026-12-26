@@ -1,4 +1,4 @@
-"""The pack page and its writer (packs): the listing with the server's pack from minecraft-pack's
+"""The pack page and its writer (packs): the listing with the server's pack from the pack job's
 CURRENT.txt, the downloads, and the maintainers' uploads (streamed, capped, a zip with a Minecraft
 index, names allowed, no traversal, never over another file, placed whole) and deletions (never
 the server's pack)."""
@@ -220,9 +220,9 @@ def test_an_upload_larger_than_the_cap_is_refused(site: Portal) -> None:
     small = dataclasses.replace(routes_of(site.packs).config, max_upload=1000)
     app = portal.create_app(small)
     big = modpack(extra={"overrides/big.bin": os.urandom(5000)})
-    body, kind = multipart([("token", None, make_token(small.secret, "packs", "dawid", NOW).encode())])
+    body, kind = multipart([("token", None, make_token(small.secret, "packs", "oscar", NOW).encode())])
     body, kind = multipart(
-        [("token", None, make_token(small.secret, "packs", "dawid", NOW).encode())], [("file", "big.mrpack", big)]
+        [("token", None, make_token(small.secret, "packs", "oscar", NOW).encode())], [("file", "big.mrpack", big)]
     )
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     # Within the cap plus the form's overhead: read and refused as it arrives.
@@ -244,7 +244,7 @@ def test_an_upload_without_room_on_the_disk_is_refused(site: Portal) -> None:
 
 def test_an_upload_needs_the_token_before_the_file(site: Portal) -> None:
     assert site.upload(maintainer(), "a.mrpack", modpack(), token="bad").headers["location"] == "/s/main/packs?m=token"
-    other = make_token(b"0123456789abcdef0123456789abcdef-test", "request", "dawid", NOW)
+    other = make_token(b"0123456789abcdef0123456789abcdef-test", "request", "oscar", NOW)
     assert site.upload(maintainer(), "a.mrpack", modpack(), token=other).headers["location"] == "/s/main/packs?m=token"
     # The file first, the token after it: refused before the file is written.
     body, kind = multipart([], [("file", "a.mrpack", modpack())])
@@ -257,7 +257,7 @@ def test_an_upload_needs_the_token_before_the_file(site: Portal) -> None:
 
 def test_an_upload_without_a_file_is_refused(site: Portal) -> None:
     assert site.upload(maintainer(), "", b"").headers["location"] == "/s/main/packs?m=nofile"
-    token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "dawid", NOW)
+    token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "oscar", NOW)
     body, kind = multipart([("token", None, token.encode())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     response = handle(site.packs, "POST", upload_path("/packs/upload", "main"), headers, body)
@@ -295,7 +295,7 @@ def test_an_upload_that_is_no_form_with_a_file_is_refused(site: Portal, kind: st
 
 
 def test_a_broken_body_leaves_nothing(site: Portal) -> None:
-    token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "dawid", NOW)
+    token = make_token(b"0123456789abcdef0123456789abcdef-test", "packs", "oscar", NOW)
     body, kind = multipart([("token", None, token.encode())], [("file", "a.mrpack", modpack())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     # A body that ends early.

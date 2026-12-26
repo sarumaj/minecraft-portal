@@ -75,11 +75,11 @@ def approve_self(site: Portal, server: str, user: str, name: str) -> None:
 def test_the_servers_page_lists_every_server_with_its_address_owner_and_role(site: Portal) -> None:
     online = {"state": "online", "players": ["Alex_1"], "max_players": 8, "updated": STAMP}
     control_status(site, main={"server": online})
-    shown = page(site, "/servers", family("maciej"))
+    shown = page(site, "/servers", family("milo"))
     assert "1 of 8 players online" in shown and '<span class="xp x1" aria-hidden="true">' in shown
     assert shown.index("Minecraft") < shown.index("Creative")
     assert '<a href="/s/main/">Minecraft</a>' in shown and '<a href="/s/creative/">Creative</a>' in shown
-    assert '<code class="addr">creative.minecraft.example.org</code>' in shown and "Owner: dawid" in shown
+    assert '<code class="addr">creative.minecraft.example.org</code>' in shown and "Owner: oscar" in shown
     assert "you manage it" in shown and "you play" in shown and ">online<" in shown
     assert '<section class="card server-card is-online"' in shown
     assert "you own it" in page(site, "/servers", maintainer())
@@ -100,12 +100,12 @@ def test_the_header_switches_between_the_servers_and_names_the_one_shown(site: P
 
 
 def test_each_server_links_its_own_pages_and_shows_its_owner_and_managers(site: Portal) -> None:
-    shown = page(site, "/s/creative/", family("maciej"))
+    shown = page(site, "/s/creative/", family("milo"))
     for href in ("/s/creative/", "/s/creative/packs", "/s/creative/join", "/s/creative/backups"):
         assert f'href="{href}"' in shown
     assert 'href="/s/creative/import"' not in shown
-    assert "<dt>Owner</dt><dd>dawid</dd>" in shown and "<dt>Managers</dt><dd>maciej</dd>" in shown
-    assert 'href="/s/main/backups"' not in page(site, "/s/main/", family("maciej"))
+    assert "<dt>Owner</dt><dd>oscar</dd>" in shown and "<dt>Managers</dt><dd>milo</dd>" in shown
+    assert 'href="/s/main/backups"' not in page(site, "/s/main/", family("milo"))
 
 
 # Every workflow on both servers, each in its own folders.
@@ -133,7 +133,7 @@ def test_sign_ups_and_decisions_are_per_server_with_the_instance(site: Portal, s
     response = site.post("/join", family(), server=server, name="Bob_1", kind="self")
     assert response.headers["location"] == f"/s/{server}/join?m=requested"
     [entry] = json.loads((site.folder("requests", server) / "requests.json").read_text())
-    assert entry["instance"] == INSTANCES[server] and entry["requested_by"] == "anna"
+    assert entry["instance"] == INSTANCES[server] and entry["requested_by"] == "alice"
     other = "creative" if server == "main" else "main"
     assert not (site.folder("requests", other) / "requests.json").exists()
     shown = page(site, f"/s/{server}/join", maintainer())
@@ -208,97 +208,95 @@ def test_the_server_that_runs_is_named_on_the_others_page(site: Portal) -> None:
 
 def test_a_manager_runs_their_server_and_no_other(site: Portal) -> None:
     control_status(site, creative={"server": {"state": "online", "players": ["Alex_1"], "updated": STAMP}})
-    shown = page(site, "/s/creative/", family("maciej"))
+    shown = page(site, "/s/creative/", family("milo"))
     for action in ("/server/stop", "/server/restart", "/server/players", "/server/settings"):
         assert f'action="{action}"' in shown
-    assert 'action="/server/stop"' not in page(site, "/s/main/", family("maciej"))
-    response = site.post("/server/stop", family("maciej"), server="creative")
+    assert 'action="/server/stop"' not in page(site, "/s/main/", family("milo"))
+    response = site.post("/server/stop", family("milo"), server="creative")
     assert response.headers["location"] == "/s/creative/?m=stop_asked"
-    assert site.post("/server/stop", family("maciej"), server="main").status == 403
-    assert (
-        site.post("/server/players", family("maciej"), server="creative", action="kick", player="Alex_1").status == 303
-    )
+    assert site.post("/server/stop", family("milo"), server="main").status == 403
+    assert site.post("/server/players", family("milo"), server="creative", action="kick", player="Alex_1").status == 303
     assert [r["server"] for r in control_requests(site)] == ["creative", "creative"]
 
 
 def test_a_manager_decides_their_servers_sign_ups_alone(site: Portal) -> None:
     for server in SERVERS:
         site.post("/join", family(), server=server, name="Bob_1", kind="self")
-    shown = page(site, "/s/creative/join", family("maciej"))
+    shown = page(site, "/s/creative/join", family("milo"))
     assert 'action="/join/decide"' in shown and "Bob_1" in shown
-    assert 'action="/join/decide"' not in page(site, "/s/main/join", family("maciej"))
+    assert 'action="/join/decide"' not in page(site, "/s/main/join", family("milo"))
     [creative] = site.states("creative")
     response = site.post(
-        "/join/decide", family("maciej"), server="creative", id=creative["id"], name="Bob_1", action="approve"
+        "/join/decide", family("milo"), server="creative", id=creative["id"], name="Bob_1", action="approve"
     )
     assert response.headers["location"] == "/s/creative/join?m=decided"
     [main] = site.states("main")
     assert (
-        site.post("/join/decide", family("maciej"), server="main", id=main["id"], name="Bob_1", action="approve").status
+        site.post("/join/decide", family("milo"), server="main", id=main["id"], name="Bob_1", action="approve").status
         == 403
     )
     assert [s["status"] for s in site.states("main")] == ["pending"]
 
 
 def test_a_manager_neither_uploads_packs_nor_imports(site: Portal) -> None:
-    assert site.upload(family("maciej"), "Family.mrpack", modpack(), server="creative").status == 403
-    assert site.import_upload(family("maciej"), "w.zip", world_zip(), server="creative").status == 403
-    assert site.get("/s/creative/import", family("maciej")).status == 403
-    assert 'action="/packs/upload' not in page(site, "/s/creative/packs", family("maciej"))
+    assert site.upload(family("milo"), "Family.mrpack", modpack(), server="creative").status == 403
+    assert site.import_upload(family("milo"), "w.zip", world_zip(), server="creative").status == 403
+    assert site.get("/s/creative/import", family("milo")).status == 403
+    assert 'action="/packs/upload' not in page(site, "/s/creative/packs", family("milo"))
 
 
 def test_a_manager_sees_and_restores_backups_but_not_a_final_one(site: Portal) -> None:
     folder = site.folder("backups", "creative")
     (folder / "2026-12-13T100000Z-manual.tar.gz").write_bytes(b"\x1f\x8b")
     (folder / "2026-12-14T090000Z-final.tar.gz").write_bytes(b"\x1f\x8b")
-    shown = page(site, "/s/creative/backups", family("maciej"))
+    shown = page(site, "/s/creative/backups", family("milo"))
     assert "2026-12-13T100000Z-manual.tar.gz" in shown and "final" not in shown
-    assert site.get("/s/creative/backups/2026-12-14T090000Z-final.tar.gz", family("maciej")).status == 404
+    assert site.get("/s/creative/backups/2026-12-14T090000Z-final.tar.gz", family("milo")).status == 404
     assert "the last before a deletion" in page(site, "/s/creative/backups", maintainer())
     assert site.get("/s/creative/backups/2026-12-14T090000Z-final.tar.gz", maintainer()).status == 200
     final = "2026-12-14T090000Z-final.tar.gz"
-    response = site.post("/backups/restore", family("maciej"), server="creative", backup=final)
+    response = site.post("/backups/restore", family("milo"), server="creative", backup=final)
     assert response.headers["location"] == "/s/creative/backups?m=backup_final"
     response = site.post(
-        "/backups/restore", family("maciej"), server="creative", backup="2026-12-13T100000Z-manual.tar.gz"
+        "/backups/restore", family("milo"), server="creative", backup="2026-12-13T100000Z-manual.tar.gz"
     )
     assert response.headers["location"] == "/s/creative/backups?m=restore_asked"
     assert site.post("/backups/restore", maintainer(), server="creative", backup=final).status == 303
-    assert site.get("/s/main/backups", family("maciej")).status == 403
-    assert "managers and the maintainers" in text(site.get("/s/main/backups", family("maciej")))
+    assert site.get("/s/main/backups", family("milo")).status == 403
+    assert "managers and the maintainers" in text(site.get("/s/main/backups", family("milo")))
 
 
 def test_a_grant_stops_when_its_holder_leaves_the_family_or_the_host_flags_it(site: Portal) -> None:
-    people(site.root, PEOPLE | {"maciej": {"groups": []}})
-    assert site.post("/server/stop", family("maciej"), server="creative").status == 403
+    people(site.root, PEOPLE | {"milo": {"groups": []}})
+    assert site.post("/server/stop", family("milo"), server="creative").status == 403
     people(site.root)
-    servers_status(site.root, creative={"stale_grants": ["maciej"]})
-    assert site.post("/server/stop", family("maciej"), server="creative").status == 403
+    servers_status(site.root, creative={"stale_grants": ["milo"]})
+    assert site.post("/server/stop", family("milo"), server="creative").status == 403
     servers_status(site.root)
-    assert site.post("/server/stop", family("maciej"), server="creative").status == 303
+    assert site.post("/server/stop", family("milo"), server="creative").status == 303
     # The proxy's groups count first: no family, no grant.
-    headers = family("maciej") | {"remote-groups": "guests"}
+    headers = family("milo") | {"remote-groups": "guests"}
     assert site.post("/server/stop", headers, server="creative").status == 403
 
 
 def test_without_people_json_the_proxys_groups_decide(site: Portal) -> None:
     (site.root / "people" / "people.json").unlink()
-    assert site.post("/server/stop", family("maciej"), server="creative").status == 303
-    assert "<dt>Owner</dt><dd>dawid</dd>" in page(site, "/s/main/", family())
+    assert site.post("/server/stop", family("milo"), server="creative").status == 303
+    assert "<dt>Owner</dt><dd>oscar</dd>" in page(site, "/s/main/", family())
 
 
 def test_an_owner_no_longer_a_maintainer_is_no_owner(site: Portal) -> None:
-    people(site.root, PEOPLE | {"dawid": {"groups": ["family"]}})
+    people(site.root, PEOPLE | {"oscar": {"groups": ["family"]}})
     assert "<dt>Owner</dt><dd>none: any maintainer</dd>" in page(site, "/s/main/", family())
     assert "you are a maintainer" in page(site, "/s/main/", maintainer())
 
 
-# Owner decision 4: who may start a server.
+# Who may start a server.
 
 
 def test_only_a_servers_whitelisted_players_its_managers_and_the_maintainers_start_it(site: Portal) -> None:
     control_status(site)
-    # anna's Minecraft name is the inventory's (main's alone): main yes, creative not yet.
+    # alice's Minecraft name is always admitted (RESERVED, main's alone): main yes, creative not yet.
     assert 'action="/server/start"' in page(site, "/s/main/", family())
     shown = page(site, "/s/creative/", family())
     assert 'action="/server/start"' not in shown and 'ask on its <a href="/s/creative/join">Join</a> page' in shown
@@ -306,11 +304,11 @@ def test_only_a_servers_whitelisted_players_its_managers_and_the_maintainers_sta
     assert response.headers["location"] == "/s/creative/?m=start_whitelist"
     assert not control_requests(site)
     # Her own sign-up approved there: she starts it.
-    approve_self(site, "creative", "anna", "Anna_C")
+    approve_self(site, "creative", "alice", "Alice_C")
     assert site.post("/server/start", family(), server="creative").headers["location"] == "/s/creative/?m=start_asked"
     # Its manager and a maintainer, without a sign-up.
     control_status(site)
-    for headers, server in ((family("maciej"), "creative"), (maintainer(), "main")):
+    for headers, server in ((family("milo"), "creative"), (maintainer(), "main")):
         assert 'action="/server/start"' in page(site, f"/s/{server}/", headers)
 
 
@@ -329,13 +327,13 @@ def test_a_friends_sign_up_or_a_removed_one_lets_nobody_start(site: Portal) -> N
 def test_a_minecraft_name_of_people_json_approved_on_a_server_lets_its_person_start_it(site: Portal) -> None:
     control_status(site)
     people(site.root, PEOPLE | {"lena": {"groups": ["family"], "minecraft": ["Lena_1"]}})
-    site.post("/join", family("anna"), server="creative", name="Lena_1", kind="friend")
+    site.post("/join", family("alice"), server="creative", name="Lena_1", kind="friend")
     [state] = site.states("creative")
     site.post("/join/decide", maintainer(), server="creative", id=state["id"], name="Lena_1", action="approve")
     assert site.post("/server/start", family("lena"), server="creative").headers["location"].endswith("start_asked")
 
 
-def test_the_inventorys_names_are_mains_alone(site: Portal) -> None:
+def test_the_reserved_names_are_mains_alone(site: Portal) -> None:
     assert site.post("/join", family(), server="main", name="Steve", kind="self").headers["location"].endswith("taken")
     assert (
         site.post("/join", family(), server="creative", name="Steve", kind="self")
@@ -512,11 +510,11 @@ def test_every_field_of_the_servers_status_is_checked(tmp_path: pathlib.Path) ->
 
 
 def test_the_roles_by_their_sources() -> None:
-    server = servers.Server("main", owner="dawid", managers=("anna",), stale_grants=())
+    server = servers.Server("main", owner="oscar", managers=("alice",), stale_grants=())
     groups = ("family", "maintainers")
-    role = servers.role_of(server, "dawid", family=True, maintainer=True, people=None, groups=groups)
+    role = servers.role_of(server, "oscar", family=True, maintainer=True, people=None, groups=groups)
     assert (role.name, role.manages, role.owner) == ("owner", True, True)
-    role = servers.role_of(server, "anna", family=True, maintainer=False, people=None, groups=groups)
+    role = servers.role_of(server, "alice", family=True, maintainer=False, people=None, groups=groups)
     assert (role.name, role.manages) == ("manager", True)
     role = servers.role_of(server, "eve", family=False, maintainer=False, people=None, groups=groups)
     assert (role.name, role.member) == ("", False)
@@ -537,8 +535,8 @@ def test_a_servers_folder_not_made_yet_or_a_broken_sign_up_file_is_a_503_not_a_s
 
 def test_people_json_entries_not_as_they_should_be_are_left_out(tmp_path: pathlib.Path) -> None:
     path = tmp_path / "people.json"
-    path.write_text(json.dumps({"v": 1, "people": {"a b": {}, "anna": [], "maciej": {"groups": ["family", 1]}}}))
-    assert servers.read_people(path) == {"maciej": servers.Person(frozenset({"family"}))}
+    path.write_text(json.dumps({"v": 1, "people": {"a b": {}, "alice": [], "milo": {"groups": ["family", 1]}}}))
+    assert servers.read_people(path) == {"milo": servers.Person(frozenset({"family"}))}
     assert servers.read_people(tmp_path / "missing.json") is None
 
 
@@ -547,7 +545,7 @@ def test_people_json_entries_not_as_they_should_be_are_left_out(tmp_path: pathli
 
 def test_a_broken_control_status_never_sends_a_request_to_another_server(site: Portal) -> None:
     (site.root / "control-status" / "status.json").write_text("not json")
-    assert site.post("/server/stop", family("maciej"), server="creative").status == 303
+    assert site.post("/server/stop", family("milo"), server="creative").status == 303
     assert [(r["server"], r["instance"]) for r in control_requests(site)] == [("creative", INSTANCES["creative"])]
 
 
@@ -557,7 +555,7 @@ def test_finished_requests_of_one_server_do_not_block_another(site: Portal) -> N
         request_id = f"20261214T0900{number:02d}Z-0123abcd"
         request = {"id": request_id, "server": "main", "instance": INSTANCES["main"], "action": "stop"}
         (site.root / "control" / f"{request_id}.json").write_text(
-            json.dumps(request | {"by": "dawid", "created": "2026-12-14T09:00:00Z"})
+            json.dumps(request | {"by": "oscar", "created": "2026-12-14T09:00:00Z"})
         )
         finished[request_id] = {"action": "stop", "state": "done", "message": "done"}
     control_status(site, main={"server": {"state": "online", "updated": STAMP}, "requests": finished})
@@ -567,7 +565,7 @@ def test_finished_requests_of_one_server_do_not_block_another(site: Portal) -> N
 
 def test_sign_ups_of_an_older_instance_let_nobody_start(site: Portal) -> None:
     control_status(site)
-    approve_self(site, "creative", "anna", "Anna_C")
+    approve_self(site, "creative", "alice", "Alice_C")
     servers_status(site.root, creative={"instance": "c" * 32})
     response = site.post("/server/start", family(), server="creative", instance="c" * 32)
     assert response.headers["location"] == "/s/creative/?m=start_whitelist"

@@ -1,4 +1,4 @@
-# The release bot (release-bot on git.ciepiela.org) tags the releases due from the
+# The release bot (on the Forgejo instance) tags the releases due from the
 # Conventional Commits since the last tag and CHANGELOG.md's "## Unreleased" section; cz works
 # locally too. It writes the version into project.version (pyproject.toml) and the package's
 # __version__ before it tags; the tag then runs CI, which pushes the image as :X.Y.Z and :latest

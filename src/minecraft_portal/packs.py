@@ -1,6 +1,6 @@
-"""The modpacks folder (PACKS_DIR), shared with the host's minecraft-pack: the .mrpack files
-the maintainers upload, and CURRENT.txt, which minecraft-pack writes ("The server runs <name>").
-minecraft-pack puts the server on the newest valid upload (by modification time), so an upload
+"""The modpacks folder (PACKS_DIR), shared with the host's pack job: the .mrpack files
+the maintainers upload, and CURRENT.txt, which the pack job writes ("The server runs <name>").
+The pack job puts the server on the newest valid upload (by modification time), so an upload
 is written beside its place under a hidden name and linked into place whole, and a deletion
 never takes the pack the server runs. Only .mrpack files and CURRENT.txt belong in the folder.
 """
@@ -26,14 +26,14 @@ from .security import Unreadable, read_capped
 SUFFIX = ".mrpack"
 INDEX = "modrinth.index.json"
 CURRENT = "CURRENT.txt"
-# minecraft-pack's marker, in its applied folder, of a modpack the server did not become
+# the pack job's marker, in its applied folder, of a modpack the server did not become
 # healthy with (the server's copy's name).
 FAILED = ".failed"
 # An upload's name: letters, digits, space, ".", "_", "+", "-" (as the Modrinth App names its
 # exports), starting with a letter or digit, no "..", ending in .mrpack.
 UPLOAD_NAME = re.compile(r"^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9 ._+-]{0,95}\.mrpack$")
-# The files an upload is written to until it is whole: hidden (minecraft-pack passes over hidden
-# names) and ending in .mrpack (minecraft-pack removes everything else from the folder).
+# The files an upload is written to until it is whole: hidden (the pack job passes over hidden
+# names) and ending in .mrpack (the pack job removes everything else from the folder).
 INCOMING = re.compile(r"^\.incoming-[0-9a-f]{16}\.mrpack$")
 INCOMING_STALE = 86400
 INDEX_MAX = 16_000_000
@@ -55,7 +55,7 @@ class Pack:
 
 
 def list_packs(packs_dir: Path) -> list[Pack]:
-    """The .mrpack files at the top of the folder, newest first (as minecraft-pack orders
+    """The .mrpack files at the top of the folder, newest first (as the pack job orders
     them: modification time, then name); hidden files, links and folders are left out."""
     packs: list[Pack] = []
     try:
@@ -78,7 +78,7 @@ def find_pack(packs_dir: Path, name: str) -> Pack | None:
 
 
 def current_pack(packs_dir: Path) -> str | None:
-    """The upload the server runs, from minecraft-pack's CURRENT.txt: its name, "" when the
+    """The upload the server runs, from the pack job's CURRENT.txt: its name, "" when the
     server has no modpack yet, None while that is not known (no file, or not understood)."""
     try:
         data = read_capped(packs_dir / CURRENT, 4096)
@@ -94,14 +94,14 @@ def current_pack(packs_dir: Path) -> str | None:
 
 
 def safe_name(name: str) -> str:
-    """The name minecraft-pack gives the server's copy of an upload (its safe_name)."""
+    """The name the pack job gives the server's copy of an upload (its safe_name)."""
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", PurePosixPath(name).stem).strip("._") or "modpack"
     return f"{stem}.mrpack"
 
 
 def failed_pack(applied_dir: Path | None) -> str:
     """The server's copy's name of the modpack the server did not become healthy with
-    (minecraft-pack's marker), or ""."""
+    (the pack job's marker), or ""."""
     if applied_dir is None:
         return ""
     try:
@@ -161,7 +161,7 @@ def safe_path(name: str) -> bool:
 @contextlib.contextmanager
 def locked(packs_dir: Path) -> Generator[int]:
     """The folder, open and locked (flock on the folder itself: no lock file, which
-    minecraft-pack would remove), for a change by this mode (also the control folder's);
+    the pack job would remove), for a change by this mode (also the control folder's);
     Unreadable when it cannot be opened."""
     try:
         handle = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
@@ -223,7 +223,7 @@ class Incoming:
         with locked(self.packs_dir) as folder:
             if any(pack.name.casefold() == name.casefold() for pack in list_packs(self.packs_dir)):
                 raise PackRefused("exists")
-            # Its time is the upload's end: minecraft-pack takes the newest.
+            # Its time is the upload's end: the pack job takes the newest.
             os.utime(self.path)
             try:
                 os.link(self.path.name, name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)

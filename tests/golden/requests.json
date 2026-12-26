@@ -4,8 +4,8 @@
   "name": "Bob_1",
   "kind": "self",
   "note": "",
-  "requested_by": "anna",
-  "requested_by_email": "anna@example.org",
+  "requested_by": "alice",
+  "requested_by_email": "alice@example.org",
   "created": "2026-12-14T10:00:00Z",
   "instance": "0123456789abcdef0123456789abcdef"
  },
@@ -14,8 +14,8 @@
   "name": "Carl",
   "kind": "friend",
   "note": "my cousin",
-  "requested_by": "anna",
-  "requested_by_email": "anna@example.org",
+  "requested_by": "alice",
+  "requested_by_email": "alice@example.org",
   "created": "2026-12-14T10:01:00Z",
   "instance": "0123456789abcdef0123456789abcdef"
  },
@@ -24,8 +24,8 @@
   "name": "Dora",
   "kind": "self",
   "note": "",
-  "requested_by": "maciej",
-  "requested_by_email": "maciej@example.org",
+  "requested_by": "milo",
+  "requested_by_email": "milo@example.org",
   "created": "2026-12-14T10:02:00Z",
   "instance": "0123456789abcdef0123456789abcdef"
  }

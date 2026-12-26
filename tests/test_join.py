@@ -20,12 +20,12 @@ from minecraft_portal.security import make_token, token_valid
 
 
 def ask(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a request's parts
-    site: Portal, name: str, user: str = "anna", kind: str = "self", note: str = "", now: float = NOW
+    site: Portal, name: str, user: str = "alice", kind: str = "self", note: str = "", now: float = NOW
 ) -> Any:
     return site.post("/join", family(user), now=now, kind=kind, name=name, note=note)
 
 
-def decide(site: Portal, action: str, request_id: str, name: str | None = None, user: str = "dawid") -> Any:
+def decide(site: Portal, action: str, request_id: str, name: str | None = None, user: str = "oscar") -> Any:
     shown = name if name is not None else str(next(s["name"] for s in site.states() if s["id"] == request_id))
     return site.post("/join/decide", maintainer(user), id=request_id, name=shown, action=action)
 
@@ -53,11 +53,11 @@ def test_a_family_member_asks_for_their_own_name(site: Portal) -> None:
     assert {k: state[k] for k in ("name", "kind", "requested_by", "status", "note")} == {
         "name": "Bob_1",
         "kind": "self",
-        "requested_by": "anna",
+        "requested_by": "alice",
         "status": "pending",
         "note": "",
     }
-    assert state["requested_by_email"] == "anna@example.org"
+    assert state["requested_by_email"] == "alice@example.org"
 
 
 def test_a_family_member_vouches_for_a_friend_with_a_note(site: Portal) -> None:
@@ -110,19 +110,19 @@ def test_a_post_without_a_valid_token_changes_nothing(site: Portal) -> None:
         response = site.post("/join", family(), token=token, name="Bob_1", kind="self")
         assert response.headers["location"] == "/s/main/join?m=token"
     # A token for another form does not do either.
-    response = site.post("/join", family(), token=make_token(SECRET, "decide", "anna", NOW), name="Bob_1")
+    response = site.post("/join", family(), token=make_token(SECRET, "decide", "alice", NOW), name="Bob_1")
     assert response.headers["location"] == "/s/main/join?m=token"
     assert not site.states()
 
 
 def test_a_token_runs_out_after_its_hours() -> None:
-    token = make_token(SECRET, "request", "anna", NOW)
-    assert token_valid(SECRET, "request", "anna", token, NOW + 11 * 3600)
-    assert not token_valid(SECRET, "request", "anna", token, NOW + 12 * 3600)
-    assert not token_valid(SECRET, "request", "anna", token, NOW - 3600)
-    assert not token_valid(SECRET, "request", "anna", token.replace(".", ".x"), NOW)
-    assert not token_valid(SECRET, "request", "anna", "1" * 40 + ".ab", NOW)
-    assert not token_valid(SECRET, "request", "anna", token[:-1] + "é", NOW)
+    token = make_token(SECRET, "request", "alice", NOW)
+    assert token_valid(SECRET, "request", "alice", token, NOW + 11 * 3600)
+    assert not token_valid(SECRET, "request", "alice", token, NOW + 12 * 3600)
+    assert not token_valid(SECRET, "request", "alice", token, NOW - 3600)
+    assert not token_valid(SECRET, "request", "alice", token.replace(".", ".x"), NOW)
+    assert not token_valid(SECRET, "request", "alice", "1" * 40 + ".ab", NOW)
+    assert not token_valid(SECRET, "request", "alice", token[:-1] + "é", NOW)
 
 
 @pytest.mark.parametrize(
@@ -175,9 +175,9 @@ def test_at_most_five_requests_a_day(site: Portal) -> None:
 
 
 @pytest.mark.parametrize("name", ["Bob_1", "bob_1", "steve", "STEVE"])
-def test_no_name_twice_nor_the_inventorys(site: Portal, name: str) -> None:
+def test_no_name_twice_nor_a_reserved_one(site: Portal, name: str) -> None:
     if name.casefold() == "bob_1":
-        ask(site, "Bob_1", user="maciej")
+        ask(site, "Bob_1", user="milo")
     assert ask(site, name).headers["location"] == "/s/main/join?m=taken"
 
 
@@ -188,7 +188,7 @@ def test_a_denied_or_removed_name_may_be_asked_for_again(site: Portal) -> None:
 
 
 def test_a_name_people_cannot_have_in_the_files_is_refused(site: Portal) -> None:
-    response = site.post("/join", family("anna maria"), name="Bob_1", kind="self")
+    response = site.post("/join", family("alice maria"), name="Bob_1", kind="self")
     assert response.status == 403 and "Your account name cannot be used here" in text(response)
     assert not site.states()
 
@@ -198,13 +198,13 @@ def test_a_maintainer_approves_denies_and_removes_logged_with_their_name(site: P
     request_id = only(site)["id"]
     assert decide(site, "approve", request_id).headers["location"] == "/s/main/join?m=decided"
     assert only(site)["status"] == "approved"
-    decide(site, "remove", request_id, user="maciej")
+    decide(site, "remove", request_id, user="milo")
     state = only(site)
     assert state["status"] == "removed"
     assert [(h["action"], h["by"]) for h in state["history"]] == [
-        ("requested", "anna"),
-        ("approve", "dawid"),
-        ("remove", "maciej"),
+        ("requested", "alice"),
+        ("approve", "oscar"),
+        ("remove", "milo"),
     ]
 
 
@@ -241,7 +241,7 @@ def test_approving_a_name_twice_is_refused(site: Portal) -> None:
     ask(site, "Bob_1")
     first = only(site)["id"]
     decide(site, "deny", first)
-    ask(site, "bob_1", user="maciej")
+    ask(site, "bob_1", user="milo")
     decide(site, "approve", site.states()[1]["id"])
     assert decide(site, "approve", first).headers["location"] == "/s/main/join?m=taken"
 
@@ -268,7 +268,7 @@ def test_what_people_typed_is_escaped(site: Portal) -> None:
 
 def test_the_requester_sees_their_own_requests_only(site: Portal) -> None:
     ask(site, "Bob_1")
-    ask(site, "Carl", user="maciej")
+    ask(site, "Carl", user="milo")
     page = text(site.get("/s/main/join", family()))
     assert "Bob_1" in page and "Carl" not in page
     assert 'action="/join/decide"' not in page
@@ -277,7 +277,7 @@ def test_the_requester_sees_their_own_requests_only(site: Portal) -> None:
 def test_the_maintainers_see_every_request_with_who_vouched_and_the_account(site: Portal) -> None:
     ask(site, "Alex_1", kind="friend", note="a classmate")
     page = text(site.get("/s/main/join", maintainer()))
-    assert "Alex_1" in page and "asked by anna for a friend" in page and "a classmate" in page
+    assert "Alex_1" in page and "asked by alice for a friend" in page and "a classmate" in page
     assert "account " + "0" * 32 in page
     assert page.count('action="/join/decide"') == 2  # approve and deny
     assert 'value="approve"' in page and 'value="deny"' in page and 'value="remove"' not in page
@@ -286,7 +286,7 @@ def test_the_maintainers_see_every_request_with_who_vouched_and_the_account(site
 def test_the_maintainers_see_let_in_names_and_recent_denials_only(site: Portal) -> None:
     ask(site, "Bob_1")
     decide(site, "approve", only(site)["id"])
-    ask(site, "Carl", user="maciej", now=NOW)
+    ask(site, "Carl", user="milo", now=NOW)
     carl = site.states()[1]["id"]
     decide(site, "deny", carl)
     page = text(site.get("/s/main/join", maintainer()))
@@ -316,11 +316,11 @@ def test_an_unreadable_file_of_the_other_mode_is_a_503(site: Portal) -> None:
 @pytest.mark.parametrize(
     "entry",
     [
-        {"id": "../../etc", "name": "Bob_1", "action": "approve", "by": "dawid", "at": "2026-12-14T11:00:00Z"},
-        {"id": "a" * 16, "name": "Bob 1", "action": "approve", "by": "dawid", "at": "2026-12-14T11:00:00Z"},
-        {"id": "a" * 16, "name": "Bob_1", "action": "op", "by": "dawid", "at": "2026-12-14T11:00:00Z"},
+        {"id": "../../etc", "name": "Bob_1", "action": "approve", "by": "oscar", "at": "2026-12-14T11:00:00Z"},
+        {"id": "a" * 16, "name": "Bob 1", "action": "approve", "by": "oscar", "at": "2026-12-14T11:00:00Z"},
+        {"id": "a" * 16, "name": "Bob_1", "action": "op", "by": "oscar", "at": "2026-12-14T11:00:00Z"},
         {"id": "a" * 16, "name": "Bob_1", "action": "approve", "by": "da wid", "at": "2026-12-14T11:00:00Z"},
-        {"id": "a" * 16, "name": "Bob_1", "action": "approve", "by": "dawid", "at": "now"},
+        {"id": "a" * 16, "name": "Bob_1", "action": "approve", "by": "oscar", "at": "now"},
     ],
 )
 def test_a_decision_the_decide_mode_does_not_write_makes_the_page_unreadable(
@@ -354,8 +354,8 @@ def test_a_request_of_an_unknown_kind_is_refused(site: Portal) -> None:
 @pytest.mark.parametrize(
     "content",
     [
-        '[{"id": "aaaaaaaaaaaaaaaa", "name": "Bob_1", "action": [], "by": "dawid", "at": "2026-12-14T11:00:00Z"}]',
-        '[{"id": 1234567890123456, "name": "Bob_1", "action": "deny", "by": "dawid", "at": "2026-12-14T11:00:00Z"}]',
+        '[{"id": "aaaaaaaaaaaaaaaa", "name": "Bob_1", "action": [], "by": "oscar", "at": "2026-12-14T11:00:00Z"}]',
+        '[{"id": 1234567890123456, "name": "Bob_1", "action": "deny", "by": "oscar", "at": "2026-12-14T11:00:00Z"}]',
         "[" * 100_000 + "]" * 100_000,
     ],
 )

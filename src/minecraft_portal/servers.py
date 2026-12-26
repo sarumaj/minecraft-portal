@@ -1,5 +1,5 @@
 """The servers the portal shows and who may do what on each: the host's servers-status
-(SERVERS_STATUS_FILE, minecraft-servers', read only) and the role's people.json (PEOPLE_FILE,
+(SERVERS_STATUS_FILE, the servers job's, read only) and the host's people.json (PEOPLE_FILE,
 read only), both read on every request.
 
 A server's pages and forms name it by its id (a folder of that name in every per-function
@@ -37,7 +37,7 @@ PEOPLE_MAX = 1_000_000
 # and one ahead of the portal's clock by more than FUTURE_SECONDS too (no time the host wrote).
 STALE_SECONDS = 300
 FUTURE_SECONDS = 60
-# The server whose sign-ups the inventory's names (RESERVED) belong to (owner decision 3).
+# The server whose sign-ups the always-admitted names (RESERVED) belong to.
 MAIN = "main"
 
 
@@ -82,8 +82,8 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
         return f"/s/{self.id}/{page}"
 
 
-# The limits while the host's status has none (a host before self-service, HomeLab step D): the
-# design's (at most 4 servers, the tiers small and medium, owner decision 7), no disk figures.
+# The limits while the host's status has none (a host without self-service): at most 4
+# servers, the tiers small and medium, no disk figures.
 MAX_EXISTING = 4
 GRACE_DAYS = 14
 TIERS_ENABLED = ("small", "medium")
@@ -354,7 +354,7 @@ class Person:
 
 
 def read_people(people_file: Path) -> dict[str, Person] | None:
-    """The role's people.json, every field checked; None while it is missing (then only the
+    """The host's people.json, every field checked; None while it is missing (then only the
     proxy's headers count). Unreadable or UpdatePending as read_servers."""
     raw = read_capped(people_file, PEOPLE_MAX)
     if raw is None:
@@ -436,9 +436,9 @@ def owner_shown(server: Server, people: dict[str, Person] | None, maintainer_gro
 def whitelisted(
     user: str, server: Server, states: list[dict[str, Any]], people: dict[str, Person] | None, reserved: frozenset[str]
 ) -> bool:
-    """Whether the person is on the server's whitelist (owner decision 4: they may start it): a
+    """Whether the person is on the server's whitelist (they may start it): a
     sign-up of their own approved there, or one of their Minecraft names (people.json) approved
-    there or among the inventory's names (reserved: main's alone). Only the sign-ups of the
+    there or among the always-admitted names (reserved: main's alone). Only the sign-ups of the
     server's instance count (one written before instances: main's of 0.4)."""
     approved = [
         state

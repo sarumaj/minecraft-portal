@@ -1,4 +1,4 @@
-"""The world imports folder (IMPORTS_DIR), shared with the host's minecraft-import: the archives
+"""The world imports folder (IMPORTS_DIR), shared with the host's import job: the archives
 the maintainers upload (a world folder or a server's backup as .zip or .tar.gz), each with a
 small request beside it, and the maintainers' cancellations; and the host's status file
 (IMPORT_STATUS_FILE, read only) with each import's state.
