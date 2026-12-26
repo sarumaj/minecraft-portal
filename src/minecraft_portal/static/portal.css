@@ -188,10 +188,10 @@ details.confirm[open]{display:block;flex-basis:100%}
 /* ---------- forms ---------- */
 label{display:block;margin:.8rem 0;font-weight:600}
 label small,.hint{display:block;font-weight:400;font-size:.9rem;color:var(--muted)}
-input[type=text],input[type=file],select{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
+input[type=text],input[type=password],input[type=email],input[type=file],select{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
   font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:3px solid var(--line);border-radius:0;
   box-shadow:inset 3px 3px 0 var(--drop)}
-input[type=text]:focus-visible,select:focus-visible{border-color:var(--focus);outline-offset:2px}
+input[type=text]:focus-visible,input[type=password]:focus-visible,input[type=email]:focus-visible,select:focus-visible{border-color:var(--focus);outline-offset:2px}
 input[type=file]{padding:.35rem}
 input[type=file]::file-selector-button{margin-right:.75rem;min-height:2.4rem;padding:0 .9rem;font:700 .95rem var(--body-font);color:var(--stone-ink);background:var(--stone);
   border:3px solid var(--edge);box-shadow:inset 3px 3px 0 var(--stone-hi),inset -3px -3px 0 var(--stone-lo);cursor:pointer}

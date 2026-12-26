@@ -1,0 +1,12 @@
+{#- A mailed link's page (app.Portal.link_page, no sign-in): the button that uses it (a POST of its
+    token; purpose: signin signs friend in, verify verifies the address). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("link_" + purpose + "_title") %}
+{% block cards %}
+<section class="card" aria-labelledby="h-link">
+<div class="card-head">{{ icon("key") }}<h1 id="h-link">{{ t("link_" + purpose + "_title") }}</h1></div>
+<form method="post" action="{{ '/signin/link' if purpose == 'signin' else '/email/verify' }}"><input type="hidden" name="t" value="{{ token }}">
+<div class="form-actions"><button class="go big">{{ icon("check") }} {{ t("link_" + purpose + "_button", name=friend) }}</button></div></form>
+</section>
+{% endblock %}

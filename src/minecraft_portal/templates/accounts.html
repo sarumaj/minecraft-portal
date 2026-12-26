@@ -25,6 +25,8 @@
 <form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="create">
 <label for="new-name">{{ t("accounts_new_label") }}<small>{{ t("accounts_new_hint") }}</small></label>
 <input type="text" id="new-name" name="name" required minlength="1" maxlength="64" autocomplete="off">
+<label for="new-email">{{ t("accounts_new_email") }}<small>{{ t("accounts_new_email_hint") }}</small></label>
+<input type="email" id="new-email" name="email" maxlength="254" autocomplete="off">
 {% if servers %}<fieldset><legend>{{ t("accounts_new_servers") }}</legend>
 {% for server in servers %}<label><input type="checkbox" name="server" value="{{ server.id }}"> {{ server.title }}</label>
 {% endfor %}</fieldset>{% endif %}
@@ -35,7 +37,8 @@
 <div class="card-head">{{ icon("person") }}<h2 id="h-list">{{ t("accounts_list_heading") }}</h2></div>
 {% if entries %}<ul class="items">
 {% for entry in entries %}
-<li><span class="what"><strong>{{ entry.name }}</strong><small><code>{{ entry.id }}</code></small>
+<li><span class="what"><strong>{{ entry.name }}</strong><small><code>{{ entry.login }}</code> · <code>{{ entry.id }}</code></small>
+<small>{{ t("accounts_methods") }}: {{ t("accounts_passkeys", count=entry.passkeys) }}{% if entry.password %} · {{ t("password_label") }}{% endif %}{% if entry.totp %} · {{ t("methods_totp") }}{% endif %}{% if entry.email %} · {{ entry.email }} ({{ t("methods_verified" if entry.email_verified else "methods_unverified") }}){% endif %}</small>
 <small>{{ t("accounts_made", by=entry.created_by, at=when(entry.created_at)) }}</small>
 <small>{% if entry.last_sign_in %}{{ t("accounts_last", at=when(entry.last_sign_in)) }}{% else %}{{ t("accounts_never") }}{% endif %}</small>
 <small>
@@ -47,7 +50,11 @@
 <form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
 <button name="action" value="invite" class="quiet small">{{ t("accounts_invite") }}</button>
 {%- if entry.invite_expires %}<button name="action" value="revoke_invite" class="quiet small">{{ t("accounts_revoke_invite") }}</button>{% endif -%}
-<button name="action" value="{{ 'enable' if entry.disabled else 'disable' }}" class="quiet small">{{ t("accounts_enable" if entry.disabled else "accounts_disable") }}</button></form>
+<button name="action" value="{{ 'enable' if entry.disabled else 'disable' }}" class="quiet small">{{ t("accounts_enable" if entry.disabled else "accounts_disable") }}</button>
+{%- if entry.password %}<button name="action" value="revoke_password" class="quiet small">{{ t("accounts_revoke_password") }}</button>{% endif -%}
+{%- if entry.totp %}<button name="action" value="revoke_totp" class="quiet small">{{ t("accounts_revoke_totp") }}</button>{% endif -%}
+{%- if entry.email %}<button name="action" value="remove_email" class="quiet small">{{ t("accounts_remove_email") }}</button>{% endif -%}
+</form>
 <details class="confirm"><summary><span class="when-closed">{{ t("accounts_rename") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
 <div class="confirm-body"><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
 <label for="rename-{{ loop.index }}">{{ t("accounts_new_name") }}</label>

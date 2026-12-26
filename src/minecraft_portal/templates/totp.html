@@ -1,0 +1,19 @@
+{#- Adding an authenticator app (app.Portal.totp_setup, a local account with a password): its key
+    (secret, in groups of four) and otpauth URI (uri), and the first code that confirms it
+    (/profile/totp; the secret in the setup's cookie). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("totp_setup_title") %}
+{% set current = "nav_profile" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-setup">
+<div class="card-head">{{ icon("lock") }}<h1 id="h-setup">{{ t("totp_setup_title") }}</h1></div>
+<p>{{ t("totp_setup_intro") }}</p>
+<dl class="facts"><dt>{{ t("totp_key") }}</dt><dd><code>{{ secret }}</code></dd>
+<dt>{{ t("totp_uri") }}</dt><dd><code>{{ uri }}</code></dd></dl>
+<form method="post" action="/profile/totp"><input type="hidden" name="token" value="{{ token }}">
+<label for="setup-code">{{ t("totp_code_label") }}</label>
+<input type="text" id="setup-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code">
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("totp_confirm") }}</button></div></form>
+</section>
+{% endblock %}

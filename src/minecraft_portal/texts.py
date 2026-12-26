@@ -1,5 +1,7 @@
 """The pages' words (the portal speaks English)."""
 
+# pylint: disable=too-many-lines  # one table of every text
+
 from __future__ import annotations
 
 # Each text by its key; {name}-style fields are filled in escaped (ui.Words). {group} is the word for
@@ -867,6 +869,95 @@ TEXTS: dict[str, str] = {
     "m_passkey_expired": "That took too long, or the page was old. Please try again.",
     "m_passkey_taken": "That passkey belongs to another account already.",
     "m_passkey_ready": "Your passkey is made and you are signed in. Add your Minecraft name below.",
+    # Passwords, authenticator apps and mailed links (local accounts).
+    "signin_password_heading": "Or with your password",
+    "signin_login_label": "Login name",
+    "password_label": "Password",
+    "signin_password_button": "Sign in with a password",
+    "signin_email_heading": "Or with a link by mail",
+    "email_label": "Mail address",
+    "signin_email_hint": "If an account has this address (verified), a sign-in link is mailed to it, valid 15 minutes.",
+    "signin_email_button": "Mail me a sign-in link",
+    "invite_password_heading": "No passkey? Set a password",
+    "invite_password_intro": (
+        "A passkey is safer and easier; if your device cannot make one, set a password instead. Your login name"
+        " is {login}."
+    ),
+    "invite_password_button": "Set my password",
+    "password_new_label": "New password",
+    "password_confirm_label": "The new password again",
+    "password_current_label": "Your password now",
+    "password_hint": (
+        "At least {most} characters; not a common password, nor your name or login. A few words of your own make a"
+        " good one."
+    ),
+    "password_set_heading": "Set a password",
+    "password_change_heading": "Change your password",
+    "password_save": "Save the password",
+    "totp_heading": "Your authenticator's code",
+    "totp_code_label": "The 6-digit code your authenticator app shows",
+    "totp_button": "Sign in",
+    "totp_setup_title": "Add an authenticator app",
+    "totp_setup_intro": (
+        "Add this key to an authenticator app (any that takes TOTP), then type the code it shows. From then on a"
+        " password sign-in asks for a code too."
+    ),
+    "totp_key": "Key",
+    "totp_uri": "Link for the app",
+    "totp_confirm": "Confirm",
+    "totp_add": "Add an authenticator app",
+    "totp_remove": "Remove the authenticator app",
+    "totp_recommended": "Recommended: an authenticator app makes your password alone not enough to sign in.",
+    "methods_heading": "How you sign in",
+    "methods_passkeys": "Passkeys",
+    "methods_totp": "Authenticator app",
+    "methods_yes": "yes",
+    "methods_no": "none",
+    "methods_verified": "verified",
+    "methods_unverified": "not verified yet",
+    "email_hint": "For sign-in links; a link to verify it is mailed first.",
+    "email_save": "Save the address",
+    "link_signin_title": "Sign in",
+    "link_signin_button": "Sign in as {name}",
+    "link_verify_title": "Verify your mail address",
+    "link_verify_button": "Verify it for {name}",
+    "link_invalid": "This link does not work: it was used, has expired or is not for this address any more.",
+    "mail_signin_subject": "Sign in to {site}",
+    "mail_signin_body": (
+        "Someone (hopefully you) asked to sign in with this address. The link works once, for 15 minutes:\n\n{link}\n\n"
+        "If it was not you, ignore this mail."
+    ),
+    "mail_verify_subject": "Verify your mail address for {site}",
+    "mail_verify_body": "Open this link to verify your mail address (it works once, for a day):\n\n{link}\n",
+    "m_password_failed": (
+        "That did not work. Check your login name, password or code, and try again later if it keeps failing."
+    ),
+    "m_password_ready": "Your password is set and you are signed in. Add your Minecraft name below.",
+    "m_password_changed": "Your password is changed; your other sessions are signed out.",
+    "m_password_short": "That password is too short.",
+    "m_password_long": "That password is too long or has characters that cannot be typed.",
+    "m_password_common": "That password is one of the most common ones: choose another.",
+    "m_password_name": "That password holds your name, login or the site's name: choose another.",
+    "m_password_simple": "That password repeats too little: choose another.",
+    "m_password_mismatch": "The two passwords were not the same.",
+    "m_password_wrong": "Your password now was not right.",
+    "m_totp_added": "The authenticator app is added: a password sign-in asks for its code from now on.",
+    "m_totp_removed": "The authenticator app is removed.",
+    "m_totp_wrong": "That code was not right; try the next one.",
+    "m_email_sent": "If an account has that address, a sign-in link is on its way.",
+    "m_email_check": "Saved: open the link mailed to the address to verify it.",
+    "m_email_verified": "The mail address is verified.",
+    "m_email_invalid": "That is no mail address.",
+    "m_email_taken": "Another account has that address verified already.",
+    "accounts_methods": "signs in with",
+    "accounts_new_email": "Their mail address (optional)",
+    "accounts_new_email_hint": "For sign-in links by mail; a link to verify it is mailed to them.",
+    "accounts_revoke_password": "Revoke the password",
+    "accounts_revoke_totp": "Revoke the authenticator",
+    "accounts_remove_email": "Remove the mail address",
+    "m_account_revoke_password": "The password (and its authenticator) is revoked; the friend is signed out.",
+    "m_account_revoke_totp": "The authenticator app is revoked; the friend is signed out.",
+    "m_account_remove_email": "The mail address is removed.",
     # The local accounts' page (the admins').
     "nav_accounts": "Accounts",
     "accounts_title": "Accounts",

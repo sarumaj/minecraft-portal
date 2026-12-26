@@ -1,7 +1,9 @@
 {#- The sign-in page with local accounts (app.Portal.signin, LOCAL_ACCOUNTS=1): the issuer's
     sign-in (issuer: its name; /signin/oidc) for the members, and a passkey's for the friends with a
     local account (passkey.js runs the ceremony with challenge and rp_id, then posts the assertion
-    to /signin/passkey; without WebAuthn or the script, a note says so). -#}
+    to /signin/passkey; without WebAuthn or the script, a note says so), then a password's
+    (/signin/password; a TOTP code next when the account has one) and, with mail set up (mail_on),
+    a mailed sign-in link's (/signin/email). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = t("signin_title") %}
@@ -21,5 +23,17 @@
 <p class="callout danger" data-passkey-error hidden>{{ icon("cross") }}<span>{{ t("passkey_not_done") }}</span></p>
 <noscript><p class="hint">{{ t("passkey_noscript") }}</p></noscript>
 </form>
+<h3>{{ t("signin_password_heading") }}</h3>
+<form method="post" action="/signin/password">
+<label for="signin-login">{{ t("signin_login_label") }}</label>
+<input type="text" id="signin-login" name="login" required maxlength="32" autocomplete="username" autocapitalize="off" spellcheck="false">
+<label for="signin-password">{{ t("password_label") }}</label>
+<input type="password" id="signin-password" name="password" required maxlength="128" autocomplete="current-password">
+<div class="form-actions"><button class="quiet">{{ icon("key") }} {{ t("signin_password_button") }}</button></div></form>
+{% if mail_on %}<h3>{{ t("signin_email_heading") }}</h3>
+<form method="post" action="/signin/email">
+<label for="signin-email">{{ t("email_label") }}<small>{{ t("signin_email_hint") }}</small></label>
+<input type="email" id="signin-email" name="address" required maxlength="254" autocomplete="email">
+<div class="form-actions"><button class="quiet">{{ t("signin_email_button") }}</button></div></form>{% endif %}
 </section>
 {% endblock %}

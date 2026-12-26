@@ -3138,7 +3138,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
             route("/invite/password", "invite_password", portal.post_invite_password, ("POST",))
             for path, purpose in (("/signin/link", "signin"), ("/email/verify", "verify")):
                 route(path, path, functools.partial(portal.link, purpose), ("GET", "POST"))
-            route("/profile/totp", "profile_totp", portal.totp_setup)
+            route("/profile/totp", "profile_totp_setup", portal.totp_setup)
             for action in ("password", "totp", "email"):
                 route(
                     f"/profile/{action}", f"profile_{action}", functools.partial(portal.post_methods, action), ("POST",)

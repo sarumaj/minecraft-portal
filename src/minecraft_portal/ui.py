@@ -45,6 +45,16 @@ DONE = frozenset(
         "account_enable",
         "account_remove",
         "account_revoke_passkeys",
+        "account_revoke_password",
+        "account_revoke_totp",
+        "account_remove_email",
+        "password_ready",
+        "password_changed",
+        "totp_added",
+        "totp_removed",
+        "email_sent",
+        "email_check",
+        "email_verified",
     }
 ) | frozenset(key for key in MESSAGES if key.endswith("_asked"))
 # Denials and removals shown to the maintainers for this many days.

@@ -1,0 +1,14 @@
+{#- The second step of a password sign-in (app.Portal.post_signin_password): the TOTP code of the
+    account's authenticator app (/signin/totp; the account in the ceremony's cookie). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("signin_title") %}
+{% block cards %}
+<section class="card" aria-labelledby="h-totp">
+<div class="card-head">{{ icon("lock") }}<h1 id="h-totp">{{ t("totp_heading") }}</h1></div>
+<form method="post" action="/signin/totp">
+<label for="totp-code">{{ t("totp_code_label") }}</label>
+<input type="text" id="totp-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code">
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("totp_button") }}</button></div></form>
+</section>
+{% endblock %}
