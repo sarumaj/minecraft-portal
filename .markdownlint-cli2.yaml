@@ -1,0 +1,14 @@
+# Markdown lint (markdownlint-cli2, CI's markdown job): markdownlint's rules, lines of at most
+# 100 characters as the README wraps them; tables are exempt (a row is one line).
+config:
+  default: true
+  MD013:
+    line_length: 100
+    tables: false
+  # Keep a changelog: every version has its own Added and Fixed.
+  MD024:
+    siblings_only: true
+globs:
+  - "**/*.md"
+ignores:
+  - ".venv/**"
