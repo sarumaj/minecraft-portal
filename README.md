@@ -363,6 +363,7 @@ needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every containe
 | `SERVERS`               | `main`                             | the servers shown (read-only) while `servers-status` is missing                                            |
 | `BRANDING_DIR`          | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                         |
 | `FAMILY_GROUP`          | `family`                           | the players' group: uses the portal and asks to be let in                                                  |
+| `GROUP_NOUN`            | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                             |
 | `MAINTAINER_GROUP`      | `maintainers`                      | the group that runs every server                                                                           |
 | `RESERVED`              | (none)                             | Minecraft names always let in on main (optional), comma-separated                                          |
 | `MAX_FRIENDS`           | `3`                                | pending requests for friends a person may have (per server)                                                |

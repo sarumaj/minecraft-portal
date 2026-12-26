@@ -271,10 +271,6 @@ def see_other(location: str) -> Response:
     return cast(Response, redirect(location, 303))
 
 
-# The texts, as the templates and ui's rows take them.
-WORDS = ui.Words()
-
-
 @dataclasses.dataclass(frozen=True)
 class Who:
     """The person the proxy names: user "" when it names none, None when its Remote-User cannot
@@ -339,12 +335,14 @@ def drain() -> None:
         pass
 
 
-class Portal:  # pylint: disable=too-many-public-methods  # a method per route and check
+class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attributes  # a method per route and check; its state
     """The portal's routes in one mode, on the configured folders."""
 
     def __init__(self, config: Config, clock: Callable[[], float] = time.time) -> None:
         self.config = config
         self.clock = clock
+        # The texts, as the templates and ui's rows take them.
+        self.words = ui.Words(config.group_noun)
         self.uploading = threading.Lock()
         # The front page as made last (until when it holds, its body), and its limit.
         self.front: tuple[float, bytes] = (0.0, b"")
@@ -452,7 +450,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         name = who().name
         html = render_template(
             template,
-            t=WORDS,
+            t=self.words,
             site=self.config.title,
             here=here,
             owner=servers.owner_shown(here.server, here.people, self.config.maintainer_group) if here else "",
@@ -511,7 +509,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         every FRONT_SECONDS; 429 beyond FRONT_PER_MINUTE a minute for a client."""
         now = self.clock()
         if not self.front_limit.allow(client(), now):
-            return plain(429, f"{WORDS('too_many')}\n", **{"Retry-After": "60"})
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
         with self.front_lock:
             until, body = self.front
             if now >= until or now < until - FRONT_SECONDS:
@@ -558,7 +556,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         if match is None:
             return plain(404, "not found\n")
         if not self.pack_limit.allow(client(), self.clock()):
-            return plain(429, f"{WORDS('too_many')}\n", **{"Retry-After": "60"})
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
         every = self.servers()
         server = every.get(match.group(1)) if every.fresh else None
         pack = None if server is None else self.public_pack(server)
@@ -630,7 +628,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             return here
         files = self.paths(here)
         content = ui.pack_page(
-            WORDS,
+            self.words,
             here.server,
             packs.list_packs(files.packs),
             packs.current_pack(files.packs),
@@ -665,7 +663,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             request_token=self.token(here, PURPOSE_REQUEST, here.role.family),
             decide_token=self.token(here, PURPOSE_DECIDE, manages),
             mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == here.user],
-            cards=ui.decision_cards(WORDS, states, self.accounts(here), now) if manages else [],
+            cards=ui.decision_cards(self.words, states, self.accounts(here), now) if manages else [],
             note_max=signup.NOTE_MAX,
             when=ui.when,
             state_class=ui.state_class,

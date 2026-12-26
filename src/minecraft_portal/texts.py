@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-# Each text by its key; {name}-style fields are filled in escaped (ui.Words).
+# Each text by its key; {name}-style fields are filled in escaped (ui.Words). {group} is the word for
+# FAMILY_GROUP's people (GROUP_NOUN, plural or collective): it stands where no article or verb
+# form depends on it, and never at a sentence's start.
 TEXTS: dict[str, str] = {
     # The header, the footer and the pages' titles.
     "signed_in_as": "Signed in as {name}",
@@ -144,7 +146,7 @@ TEXTS: dict[str, str] = {
     "in_gamerules_partial": "Some of our game rules could not be set on the imported world.",
     # The join page.
     "join_intro": (
-        "Ask for a Minecraft (Java Edition) name to be let in on the family's server. A maintainer decides;"
+        "Ask for a Minecraft (Java Edition) name to be let in on this server. A maintainer decides;"
         " once approved, the name can join at once."
     ),
     "for_me": "For me",
@@ -187,7 +189,7 @@ TEXTS: dict[str, str] = {
     "remove_what": "{name} can no longer join until someone asks again and a maintainer approves.",
     "remove_name": "Remove {name}",
     # Pages of errors.
-    "forbidden": "This page is for the family only.",
+    "forbidden": "This page is only for {group}.",
     "not_found": "There is no such page.",
     "unreadable": "Something this page needs cannot be read; tell a maintainer.",
     "maintainers_only": "This page is for the maintainers only.",
@@ -301,8 +303,8 @@ TEXTS: dict[str, str] = {
     "server_stop": "Stop",
     "server_stop_confirm": "Stop the server now",
     "server_stop_hint": (
-        "The players online are told in the game first and the world is saved; anyone of the family can"
-        " start a stopped server again."
+        "The players online are told in the game first and the world is saved; the players let in on it"
+        " can start a stopped server again."
     ),
     "requests_heading": "Recent actions",
     "no_requests": "Nothing yet.",
@@ -433,7 +435,7 @@ TEXTS: dict[str, str] = {
     "nav_servers": "Servers",
     "servers_title": "Minecraft servers",
     "servers_intro": (
-        "Every server of the family, with its address for the Minecraft client. Open one to see who plays,"
+        "Every server for {group}, with its address for the Minecraft client. Open one to see who plays,"
         " start it, ask to join or get its modpack."
     ),
     "no_servers": "There is no server yet.",
@@ -448,11 +450,10 @@ TEXTS: dict[str, str] = {
     # The public front page (no person: nothing about people).
     "sign_in": "Sign in",
     "front_intro": (
-        "Our own Minecraft servers for the family and friends. Ask to be let in once, then play together"
-        " whenever you like."
+        "Our own Minecraft servers for {group}. Ask to be let in once, then play together whenever you" " like."
     ),
     "front_sign_in_hint": (
-        "Signing in is for the family. Friends: ask someone of the family to put your name on the list."
+        "Signing in is for {group}. Everyone else: ask someone who can sign in to put your name on the" " list."
     ),
     "front_servers": "Servers",
     "nobody_playing": "Nobody is playing.",
@@ -587,13 +588,13 @@ TEXTS: dict[str, str] = {
         "Who owns and manages this server. Its managers start and stop it, change its settings and players,"
         " decide on sign-ups and restore backups; packs and imports stay with the maintainers."
     ),
-    "grant_stale": "no longer counts (not in the family any more)",
+    "grant_stale": "no longer counts (no longer in the {group} group)",
     "revoke_button": "Take back",
     "no_managers": "Nobody manages it besides the maintainers.",
     "grant_label": "Give its management to",
-    "grant_hint": "Someone of the family.",
+    "grant_hint": "Someone in the {group} group.",
     "grant_button": "Give",
-    "grant_nobody": "Everybody of the family manages it already, or the family is not known yet.",
+    "grant_nobody": "Everybody in the {group} group manages it already, or the group is not known yet.",
     "title_heading": "Title",
     "title_button": "Change the title",
     "tier_heading": "Memory",
