@@ -1,0 +1,11 @@
+{#- A change of the server's extra mods (here: app.Here; token: the mods form's): action add, pin
+    or remove; fields: an offer's fields with its signature (app.Portal.offer_fields), or for a
+    removal the project alone; button: its text; kind: the button's class. Imported with context
+    (t, icon, here). -#}
+{% from "icons.html" import icon %}
+{% macro mod_form(action, fields, token, button, kind="go", name="plus") %}
+<form method="post" action="/server/mods"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="{{ action }}">
+{% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<button class="{{ kind }} small">{{ icon(name) }} {{ button }}</button></form>
+{% endmacro %}

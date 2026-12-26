@@ -25,7 +25,18 @@ from .signup import DECISIONS, Json
 MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
 # The messages that say a form did what it asked (a check beside them; the others a cross).
 DONE = frozenset(
-    {"requested", "decided", "uploaded", "deleted", "import_uploaded", "import_cancelled", "profile_saved"}
+    {
+        "requested",
+        "decided",
+        "uploaded",
+        "deleted",
+        "import_uploaded",
+        "import_cancelled",
+        "profile_saved",
+        "mod_added",
+        "mod_removed",
+        "mod_pinned",
+    }
 ) | frozenset(key for key in MESSAGES if key.endswith("_asked"))
 # Denials and removals shown to the maintainers for this many days.
 RECENT_DAYS = 30

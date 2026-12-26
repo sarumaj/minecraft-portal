@@ -248,6 +248,11 @@ ul.items > li:first-child{border-top:0;padding-top:.3rem}
 .xp.x1>span{width:10%}.xp.x2>span{width:20%}.xp.x3>span{width:30%}.xp.x4>span{width:40%}.xp.x5>span{width:50%}
 .xp.x6>span{width:60%}.xp.x7>span{width:70%}.xp.x8>span{width:80%}.xp.x9>span{width:90%}.xp.x10>span{width:100%}
 
+/* ---------- the mods pages: a project's icon beside its row ---------- */
+.mod-icon{flex:none;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--surface-2);border:2px solid var(--edge);image-rendering:auto}
+.card-head img.mod-icon{width:32px;height:32px}
+
 /* ---------- an operation's progress (progress.html): a stage, a bar like the XP bar ---------- */
 .op{display:flex;flex-direction:column;gap:.25rem;margin:.6rem 0}
 .op[hidden]{display:none}

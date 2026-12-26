@@ -51,6 +51,21 @@ def title_ok(value: str) -> bool:
     return 1 <= len(value) <= 40 and all(char.isalnum() or char in TITLE_MARKS for char in value)
 
 
+# The mod loaders a server may report for its extra mods, and a Minecraft version as the host
+# writes it.
+LOADERS = ("fabric", "forge", "neoforge", "quilt")
+GAME_VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
+
+
+@dataclasses.dataclass(frozen=True)
+class ModTarget:
+    """What a server's extra mods must fit (servers-status "mods"): its loader and its Minecraft
+    version. The host reports it for a server whose mods it applies (mods.py)."""
+
+    loader: str
+    minecraft: str
+
+
 @dataclasses.dataclass(frozen=True)
 class Server:  # pylint: disable=too-many-instance-attributes  # the host's entry, field by field
     """A server as the host reports it. host_managed: one the host keeps by its own configuration
@@ -67,6 +82,7 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
     managers: tuple[str, ...] = ()
     stale_grants: tuple[str, ...] = ()
     host_managed: bool = False
+    mods: ModTarget | None = None
 
     @property
     def active(self) -> bool:
@@ -339,7 +355,18 @@ def entry(server_id: str, value: dict[str, Any]) -> Server | None:
         managers=people_names(value.get("managers")),
         stale_grants=people_names(value.get("stale_grants")),
         host_managed=kind == "role" or (kind is None and server_id == MAIN),
+        mods=mod_target(value.get("mods")),
     )
+
+
+def mod_target(value: Any) -> ModTarget | None:
+    """A server's mod target ({"loader", "minecraft"}), None without one or for one not as it
+    should be (then the server has no mod browser)."""
+    if not isinstance(value, dict):
+        return None
+    fields = cast(dict[str, Any], value)
+    loader, minecraft = fields.get("loader"), text(fields.get("minecraft"), GAME_VERSION)
+    return ModTarget(str(loader), minecraft) if loader in LOADERS and minecraft else None
 
 
 def people_names(value: Any) -> tuple[str, ...]:

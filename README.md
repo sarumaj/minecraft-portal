@@ -45,6 +45,10 @@ and the two talk only through files ([File contracts](#file-contracts)). The hos
   besides the map (the players' data, the Nether and the End, the mods' data, the settings); the
   imports with the state the host reports, and the cancellation of one that waits. As often as
   wanted: each import replaces the world.
+- **`/s/<id>/mods` the mods page** (when the server has one, [Mods](#mods)): the extra mods
+  from Modrinth the server loads besides its modpack, whether players need them too; its
+  managers and the maintainers search Modrinth (filtered to the server's loader and Minecraft
+  version), add, remove and pin a version (`/s/<id>/mods/<project>`).
 - **`/s/<id>/backups` the world backups page** (its managers and the maintainers): every world
   backup with its time, why it was made and its size, its download, its restore, and a backup
   now. The last backup before a deletion (`-final`): the maintainers alone.
@@ -60,12 +64,12 @@ groups are called.
 
 The roles (per server, from the host's `servers-status` and `people.json`):
 
-| Role       | Who                                                                                                                  | May                                                                                                  |
-|------------|----------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| maintainer | one of `ADMIN_GROUPS` (the proxy's `Remote-Groups`)                                                                  | everything on every server                                                                           |
-| owner      | the server's `owner`, while a maintainer (and in `people.json`'s maintainers)                                        | as a maintainer (shown on the pages; without one: "no owner, any maintainer")                        |
-| manager    | one of the server's `managers`, while a player (headers and `people.json`), the grant not in `stale_grants`          | start, stop, restart, settings, players, sign-up decisions, backups, restores (no packs, no imports) |
-| player     | one of `PLAYER_GROUPS`                                                                                               | see every server, download its packs, sign up; start it while on its whitelist                       |
+| Role       | Who                                                                                                         | May                                                                                                              |
+|------------|-------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
+| maintainer | one of `ADMIN_GROUPS` (the proxy's `Remote-Groups`)                                                         | everything on every server                                                                                       |
+| owner      | the server's `owner`, while a maintainer (and in `people.json`'s maintainers)                               | as a maintainer (shown on the pages; without one: "no owner, any maintainer")                                    |
+| manager    | one of the server's `managers`, while a player (headers and `people.json`), the grant not in `stale_grants` | start, stop, restart, settings, players, sign-up decisions, backups, restores, extra mods (no packs, no imports) |
+| player     | one of `PLAYER_GROUPS`                                                                                      | see every server, download its packs, sign up; start it while on its whitelist                                   |
 
 A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is
 approved there (one of the server's instance, or one without an instance: main's of 0.4), or a Minecraft name `people.json` gives them is approved there or (main alone)
@@ -98,14 +102,14 @@ One image, run as six containers, each with only the mounts it needs, so the one
 reaches with every page view can never approve a name, change a pack, import a world, act on a
 server or make or delete one:
 
-| `MODE`    | Answers                                         | Writes                           | Role checked                                       |
-|-----------|-------------------------------------------------|----------------------------------|----------------------------------------------------|
-| `view`    | the pages, the downloads, the family's requests | `<id>/requests.json`, profiles   | family (more for managers and maintainers)         |
-| `decide`  | the sign-up decisions                           | `<id>/decisions.json` only       | the server's managers, maintainers                 |
-| `packs`   | the maintainers' uploads and deletions          | the packs' `<id>` folders only   | maintainers                                        |
-| `imports` | the maintainers' world uploads and cancels      | the imports' `<id>` folders only | maintainers                                        |
-| `control` | the starts, the server controls                 | the control folder only          | whitelisted players' starts, managers, maintainers |
-| `servers` | the servers' lifecycle (create, delete, …)      | the server-requests folder only  | maintainers (a title: managers too)                |
+| `MODE`    | Answers                                         | Writes                               | Role checked                                       |
+|-----------|-------------------------------------------------|--------------------------------------|----------------------------------------------------|
+| `view`    | the pages, the downloads, the family's requests | `<id>/requests.json`, profiles       | family (more for managers and maintainers)         |
+| `decide`  | the sign-up decisions                           | `<id>/decisions.json` only           | the server's managers, maintainers                 |
+| `packs`   | the maintainers' uploads and deletions          | the packs' `<id>` folders only       | maintainers                                        |
+| `imports` | the maintainers' world uploads and cancels      | the imports' `<id>` folders only     | maintainers                                        |
+| `control` | the starts, the server controls, the extra mods | the control folder, `<id>/mods.json` | whitelisted players' starts, managers, maintainers |
+| `servers` | the servers' lifecycle (create, delete, …)      | the server-requests folder only      | maintainers (a title: managers too)                |
 
 The privileged forms on the pages post to paths no page is at; the proxy sends those paths to
 the writer containers, which answer with a redirect (303) back to the server's page. Every form
@@ -148,6 +152,8 @@ still answer).
 | GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                                         |
 | GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                                             |
 | GET    | `/static/portal.js`                                                                                        | `view`    | the pages' script ([Progress](#progress); family, maintainers)                                                                   |
+| GET    | `/s/<id>/mods`                                                                                             | `view`    | the mods page ([Mods](#mods); family, maintainers; the search: managers, maintainers)                                            |
+| GET    | `/s/<id>/mods/<project>`                                                                                   | `view`    | a mod's versions that fit the server (managers, maintainers)                                                                     |
 | GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                    |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
@@ -161,6 +167,7 @@ still answer).
 | POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (managers, maintainers), then 303 to `/s/<id>/`                                                                |
 | POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers), then 303 back                                                               |
 | POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/`                                                                     |
+| POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
 | POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                   |
 | POST   | `/servers/create`, `/servers/undelete`                                                                     | `servers` | a new server, an undeletion (maintainers), then 303 to `/servers`, `/deleted`                                                    |
 | POST   | `/servers/delete`                                                                                          | `servers` | a deletion, its name typed (maintainers), then 303 to `/servers`                                                                 |
@@ -188,7 +195,7 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 | `` Host(…) && Path(`/join/decide`) ``                                                       | `decide`  |
 | `` Host(…) && (Path(`/packs/upload`) \|\| Path(`/packs/delete`)) ``                         | `packs`   |
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
-| `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/backups/restore`)) `` (the 7 paths) | `control` |
+| `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/backups/restore`)) `` (the 8 paths) | `control` |
 | `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/title`)) `` (the 8 paths) | `servers` |
 | `` Host(…) ``                                                                               | `view`    |
 
@@ -327,6 +334,36 @@ nobody's name, `no-store`. The script also sends the pack and world
 upload forms itself to show the upload's percent, then follows the portal's answer as the form
 would; without it the form posts as before (the browser shows its own progress).
 
+## Mods
+
+A server may load extra mods from [Modrinth](https://modrinth.com) besides its modpack, or
+without one, chosen on its mods page (`/s/<id>/mods`) instead of a new modpack upload each time.
+The page is there when the deployment sets `MODS_DIR` **and** the host reports a mod target for
+the server (`servers-status`'s `"mods": {"loader", "minecraft"}`, [File contracts](#file-contracts)):
+the host applies the list, so the portal offers it only where the host says it does.
+
+- **Everyone signed in** sees the list: each mod with its page at Modrinth, whether players need
+  it too (Modrinth's `client_side`), its version (the newest that fits, or the one chosen), and
+  whether the server runs the list yet (it takes changes at its next start or restart). The join
+  page lists the mods players need too, beside the modpack.
+- **The server's managers and the maintainers** search Modrinth (the most downloaded without
+  words), only mods that fit the server's loader and Minecraft version and run on a server, with
+  their icon, summary and downloads; they add one (the newest version that fits), remove one, or
+  open its versions (`/s/<id>/mods/<project>`, those Modrinth lists for the loader and version)
+  to pin one or add it with that version. At most 100 mods.
+
+`view` asks Modrinth (`MODRINTH_API`, with a User-Agent naming the portal and its version, and
+`MODRINTH_CONTACT` when set; through `HTTPS_PROXY` when the environment names one): at most four
+seconds and 1 MB an answer, each answer kept ten minutes, at most 120 calls a minute (Modrinth
+allows 300 an address) and 20 searches a minute a person, none while Modrinth says its limit is
+reached (429 or `X-Ratelimit-Remaining: 0`, until its reset). Every field of an answer is
+checked; an icon is shown only from `https://cdn.modrinth.com/` (the mods pages alone allow that
+image source). `control` never calls out: each add or pin form carries the mod's fields signed
+by `view` (HMAC with the form secret over the server, its instance, its loader and Minecraft
+version, and the fields; twelve hours), so it writes only a mod `view` found fitting, with the
+title Modrinth gave. A server whose Minecraft version changed since shows a pin made for the
+old one as outdated (the host takes the newest that fits).
+
 ## Mounts
 
 The container paths are the defaults of the environment below; the host paths are examples
@@ -354,6 +391,7 @@ only from a server id the host lists.
 | `/branding`             | `<config>/branding`             | ro     | –        | –       | –         | –         | –         |
 | `/data/profiles`        | `<data>/profiles` (optional)    | **rw** | –        | –       | –         | ro        | –         |
 | `/data/server-requests` | `<data>/server-requests` (flat) | –      | –        | –       | –         | –         | **rw**    |
+| `/data/mods`            | `<data>/mods` (optional)        | ro     | –        | –       | –         | **rw**    | –         |
 
 **rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
 parent. Every mode reads `servers-status` (which servers there are, their instances, owners and
@@ -373,11 +411,14 @@ makes them readable by the portal's user). `people.json` is mounted as its folde
 host's atomic replace of the file is seen without a restart. The folders a mode writes must
 belong to the user it runs as (25565, the image's default). The optional profiles folder
 (`PROFILES_DIR`, flat, 25565, 0750) holds `profiles.json`, which `view` writes and `control` reads
-(the names that let a person start a server).
+(the names that let a person start a server). The optional mods folder (`MODS_DIR`, a folder per
+server the host makes, 25565, 0750) holds each server's `mods.json`, which `control` writes and
+`view` and the host read ([Mods](#mods)).
 The root file system can be read-only (`read_only: true`); nothing else is written, no `/tmp`
 needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a network with the proxy alone (but `view`'s
 lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJANG_CHECK=1`:
-[People and roles](#people-and-roles)).
+[People and roles](#people-and-roles); and `view`'s search at Modrinth's API with `MODS_DIR`:
+[Mods](#mods)).
 
 ## Environment
 
@@ -414,6 +455,9 @@ lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJ
 | `HEADER_EMAIL`            | `Remote-Email`                     | the proxy's header with their mail address                                                                       |
 | `HEADER_NAME`             | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                      |
 | `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                               |
+| `MODS_DIR`                | (none: no mods pages)              | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
+| `MODRINTH_API`            | `https://api.modrinth.com/v2`      | Modrinth's API, which `view` searches (an `https://` address)                                                    |
+| `MODRINTH_CONTACT`        | (none)                             | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
 | `MOJANG_CHECK`            | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
 | `RESERVED`                | (none)                             | Minecraft names always let in on main (optional), comma-separated                                                |
 | `MAX_FRIENDS`             | `3`                                | pending requests for friends a person may have (per server)                                                      |
@@ -745,7 +789,7 @@ read on every request. The portal reads these fields and ignores the others (`al
                       "address": "main.minecraft.example.org", "kind": "role|panel",
                       "state": "creating|active|deleting|failed",
                       "tier": "medium", "owner": "<person>", "managers": ["<person>"],
-                      "stale_grants": ["<person>"]}},
+                      "stale_grants": ["<person>"], "mods": {"loader": "fabric", "minecraft": "1.21.4"}}},
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
  "requests": {"<request id>": {"action": "create", "server": "creative", "by": "<person>",
                                "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}
@@ -775,6 +819,9 @@ the host itself, by its own configuration (it never deletes such a server and do
 tier on request: `not_allowed`), so the portal offers neither and refuses both before writing
 (`host_managed`); `panel` (or any other value) a self-service server. Without `kind` (a host
 before it reported it) `main` counts as the host's own and every other server as self-service.
+`mods` (optional) is the server's mod target: `loader` one of `fabric`, `forge`, `neoforge`,
+`quilt`, `minecraft` its Minecraft version (`[0-9A-Za-z._+-]{1,32}`); with it (and `MODS_DIR`) the
+server has a mods page ([Mods](#mods)), without it or for one not as it should be none.
 `running` names the server that runs (or
 is `null`). `main` is listed first, the others in the file's order. `updated` older than five
 minutes (the host's job may be stuck) makes the portal read-only; while the file is missing, the
@@ -827,6 +874,33 @@ it: it lets nobody in.
 Every other file is one of a server's, in its folder of each per-function folder (`<id>/`); the
 files are those of 0.4, and everything the portal
 writes for a server names its instance (an added field the host's readers of 0.4 pass over).
+
+**`mods/<id>/mods.json`** (optional, `MODS_DIR`; written by `control` alone under the folder's
+lock, `flock` on `<id>/`, renamed into place, 0640, at most 256 KB; read by `view` and by the
+host, which applies it at the server's next start):
+
+```json
+{"v": 1, "instance": "<32 hex>", "updated": "2026-12-26T10:00:00Z", "by": "<person>",
+ "mods": [{"project": "AANobbMI", "slug": "sodium", "title": "Sodium", "version": "",
+           "version_number": "", "loader": "fabric", "minecraft": "1.21.4",
+           "client": "required|optional|unsupported|unknown",
+           "added_by": "<person>", "added": "2026-12-26T10:00:00Z"}]}
+```
+
+At most 100 entries, each `project` once, in the order they were added. `project` is Modrinth's
+project id (`[A-Za-z0-9]{8}`), `version` a version id (`[A-Za-z0-9]{8}`) or `""` for the newest
+version that fits; `slug` (`[A-Za-z0-9._+-]{1,64}`), `title` and `version_number` (1 to 64
+printable characters) are for the pages alone; `loader` and `minecraft` the target the entry was
+chosen for (a pin made for another target no longer counts); `client` whether players need it.
+A file naming another `instance` (a server made again under the name) is passed over; one that is
+not as it should be is answered 503. **The host** builds itzg/minecraft-server's
+`MODRINTH_PROJECTS` from `project` and `version` alone (`<project>` or `<project>:<version>`,
+comma-separated; each marked optional, `<project>?`, so a project without a version that fits is
+skipped with a warning instead of stopping the start), checks both patterns again, drops a pin
+whose `loader`/`minecraft` differ from the server's, never uses `slug` or `title`, sets it even when the list is empty (so the image
+removes what it installed before), and adds `MODRINTH_DOWNLOAD_DEPENDENCIES=required`; nothing a
+person typed reaches the server's environment. It may report what it applied in
+`control-status`'s `server.mods` (below).
 
 **`<id>/requests.json`** (written by `view` alone, mode 0640, beside it `.requests.json.lock`): a
 JSON list, one object per request, appended:
@@ -1005,7 +1079,8 @@ future), and reports the outcome under `requests`.
 {"servers": {"main": {
  "server": {"state": "online|starting|sleeping|stopped|failed|busy", "players": ["<name>"],
             "max_players": 20, "version": "<Minecraft version>", "pack": "<the server's copy>.mrpack",
-            "sleep_minutes": 15, "updated": "<time>"},
+            "sleep_minutes": 15, "updated": "<time>",
+            "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"]},
  "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false},
  "requests": {"<id>": {"action": "<action>", "by": "<Remote-User>", "created": "<time>",
@@ -1016,7 +1091,9 @@ One entry per server id (each host job writes its own under the status file's lo
 may name its `instance` (32 hex): one naming another instance than `servers-status`'s is shown
 as not known. `/s/<id>/` shows the server's entry.
 
-`sleep_minutes` 0: the server never sleeps. `ops` are the portal's operators (a maintainer may
+`sleep_minutes` 0: the server never sleeps. `mods` (optional): `applied` the `updated` of the
+`mods.json` the server started with (the mods page says it waits for the next start while the
+list's differs), `failed` the projects it could not install. `ops` are the portal's operators (a maintainer may
 take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the settings
 as they apply (the deployment's over the portal's over an imported server's), `locked` those the
 deployment sets. Every field is checked (names, versions, the known values); a status older than
@@ -1102,7 +1179,8 @@ maintainers alone), else other.
 - **Pages**: everything shown is escaped (Jinja's autoescape); a strict CSP (`default-src
   'none'`, the style and its font the portal's own files (`style-src 'self'`, `font-src
   'self'`), images from the portal, forms to the portal, no frames, scripts only the portal's own
-  file (`script-src 'self'`, its requests to the portal alone, `connect-src 'self'`), nothing inline),
+  file (`script-src 'self'`, its requests to the portal alone, `connect-src 'self'`), nothing inline;
+  the mods pages alone also show images from `https://cdn.modrinth.com`),
   `nosniff`, `no-referrer`, `no-store` (but the public front page, the style, the font and the
   icon, which hold nobody's data); `Cross-Origin-Resource-Policy: same-origin` on every answer but
   the icon's (`/icon`, `/favicon.ico`: `cross-origin`, so another site, such as a start page, may
@@ -1284,7 +1362,7 @@ http:
       rule: >-
         Host(`portal.example.org`) && (Path(`/server/start`) || Path(`/server/stop`)
         || Path(`/server/restart`) || Path(`/server/players`) || Path(`/server/settings`)
-        || Path(`/backups/create`) || Path(`/backups/restore`))
+        || Path(`/backups/create`) || Path(`/backups/restore`) || Path(`/server/mods`))
       middlewares: [minecraft-auth]
       service: minecraft-portal-control
       tls: {certresolver: letsencrypt}

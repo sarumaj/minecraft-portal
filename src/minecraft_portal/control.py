@@ -140,6 +140,10 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     restart_pending: bool = False
     requests: tuple[Request, ...] = ()
     progress: Progress | None = None
+    # The extra mods (mods.py): the list's time the server started with ("" not reported), and
+    # the projects it could not install.
+    mods_applied: str = ""
+    mods_failed: tuple[str, ...] = ()
 
     @property
     def startable(self) -> bool:
@@ -180,6 +184,8 @@ def text(value: Any, pattern: re.Pattern[str]) -> str:
 
 
 TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+# A Modrinth project's id (mods.PROJECT).
+MOD_PROJECT = re.compile(r"^[A-Za-z0-9]{8}$")
 VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
 PACK = re.compile(r"^[A-Za-z0-9._-]{1,100}\.mrpack$")
 
@@ -221,6 +227,8 @@ def read_status(status_file: Path, now: float, server_id: str = MAIN, instance: 
     updated = text(server.get("updated"), TIME)
     values = section(settings, "values")
     locked: Any = settings.get("locked")
+    mods_part = section(server, "mods")
+    failed: Any = mods_part.get("failed")
     return Status(
         server_id=server_id,
         state=str(server.get("state")) if server.get("state") in STATES else "",
@@ -243,6 +251,12 @@ def read_status(status_file: Path, now: float, server_id: str = MAIN, instance: 
         restart_pending=settings.get("restart_pending") is True,
         requests=request_states(section(root, "requests")),
         progress=read_progress(server.get("progress")) if server.get("state") in ("starting", "busy") else None,
+        mods_applied=text(mods_part.get("applied"), TIME),
+        mods_failed=tuple(
+            item
+            for item in cast(list[Any], failed if isinstance(failed, list) else [])
+            if isinstance(item, str) and MOD_PROJECT.fullmatch(item)
+        )[:100],
     )
 
 

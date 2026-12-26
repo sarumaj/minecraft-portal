@@ -3,7 +3,8 @@
     names let in and the recent denials and removals (ui.decision_cards), with the buttons for
     what may follow (a removal behind a confirmation). The note is for a friend alone: shown
     unless "For me" is chosen (CSS :has; a browser without it shows it always), and
-    signup.add_request drops one sent with "for me". -#}
+    signup.add_request drops one sent with "for me". The server's extra mods players need too
+    (player_mods: mods.Mod, those whose client side is required or optional), with their pages. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = t("join_title") %}
@@ -38,6 +39,18 @@
 {% set initials, colour = face(s.name) %}
 <li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ s.name }}</strong><small>{{ t("mine_friend" if s.kind == "friend" else "mine_self", date=when(s.created)) }}</small></span></span>
 <span class="badge {{ state_class(s.status) }}">{{ icon(badge_icon(state_class(s.status))) }}<span>{{ t(state_text(s.status)) }}</span></span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
+{% if player_mods %}
+<section class="card" aria-labelledby="h-player-mods">
+<div class="card-head">{{ icon("gear") }}<h2 id="h-player-mods">{{ t("player_mods_heading") }}</h2></div>
+{% set pack %}<a href="{{ here.server.href('packs') }}">{{ t("play_pack_link") }}</a>{% endset %}
+<p>{{ t("player_mods_intro", pack=pack) }}</p>
+<ul class="items">
+{% for mod in player_mods %}
+<li><span class="what"><strong><a href="{{ mod.page }}" rel="noreferrer noopener" target="_blank">{{ mod.title }}</a></strong>
+<small>{{ t("mod_client_" + mod.client) }}{% if mod.version %} · {{ t("mod_pinned", version=mod.version_number) }}{% endif %}</small></span></li>
 {% endfor %}
 </ul></section>
 {% endif %}
