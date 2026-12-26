@@ -120,6 +120,9 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 STYLE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+# The icon holds nobody's data: other sites (a start page's card) may show it, unlike every other
+# answer (Cross-Origin-Resource-Policy same-origin, SECURITY_HEADERS).
+ICON_HEADERS = {"Cache-Control": "private, max-age=86400", "Cross-Origin-Resource-Policy": "cross-origin"}
 # The font never changes under its name (a new one would get another).
 FONT_PATH = "/static/fonts/PixelifySans.woff2"
 FONT_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
@@ -902,9 +905,9 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         return sorted(name for name, found in people.items() if group in found.groups and name not in unwanted)
 
     def icon(self) -> Response:
-        """The icon (the deployment's, else the neutral one)."""
+        """The icon (the deployment's, else the neutral one), for other sites to show too."""
         data, kind = branding.icon(self.config.branding_dir)
-        return Response(data, 200, {"Cache-Control": "private, max-age=86400"}, content_type=kind)
+        return Response(data, 200, ICON_HEADERS, content_type=kind)
 
     # Forms.
 
