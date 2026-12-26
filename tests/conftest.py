@@ -28,8 +28,8 @@ from minecraft_portal.security import make_token
 NOW = 1_797_242_400.0
 SECRET = b"0123456789abcdef0123456789abcdef-test"
 HOST = "mc.example.org"
-# The two servers the host reports: main (today's, owned by dawid) and creative (dawid's too,
-# managed by maciej), each with its instance.
+# The two servers the host reports: main (today's, owned by dawid, the host's own: "kind": "role")
+# and creative (dawid's too, managed by maciej, self-service: "kind": "panel"), each with its instance.
 INSTANCES = {"main": "0123456789abcdef0123456789abcdef", "creative": "fedcba9876543210fedcba9876543210"}
 # The per-function folders, each with a folder per server (the host makes those).
 PER_SERVER = ("requests", "decisions", "status", "packs", "applied", "imports", "import-status", "backups")
@@ -56,6 +56,7 @@ def servers_status(root: pathlib.Path, now: float | None = None, **servers: Any)
             "title": "Minecraft",
             "address": "main.minecraft.example.org",
             "aliases": ["minecraft.example.org"],
+            "kind": "role",
             "state": "active",
             "tier": "medium",
             "owner": "dawid",
@@ -66,6 +67,7 @@ def servers_status(root: pathlib.Path, now: float | None = None, **servers: Any)
             "instance": INSTANCES["creative"],
             "title": "Creative",
             "address": "creative.minecraft.example.org",
+            "kind": "panel",
             "state": "active",
             "tier": "small",
             "owner": "dawid",

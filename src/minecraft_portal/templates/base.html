@@ -6,7 +6,8 @@
     with the sign-out link (sign_out_url, when set), or Sign in on the public front page (public);
     the server strip (its title, address, the person's role and the server switcher, a GET form,
     with more than one server); the registry and read-only notices (read_only); a form's answer
-    (message, a key of ui.MESSAGES) above the page's own cards; the footer with the version and
+    (message, a key of ui.MESSAGES) and the host's answer to the lifecycle request it made
+    (outcome: ui.Outcome) above the page's own cards; the footer with the version and
     who is signed in. The tab's title is the page's and the server's (or the site's), once when
     they are the same. -#}
 {% from "icons.html" import icon, block %}
@@ -61,6 +62,7 @@
 {% endif %}
 {% if read_only %}<p class="callout">{{ icon("lock") }}<span>{{ t("read_only_notice") }}</span></p>{% endif %}
 {% if message %}<section class="card msg" role="status">{{ icon("check" if message in done else "cross") }}<p>{{ t("m_" + message) }}</p></section>{% endif %}
+{% if outcome %}<section class="card msg" role="status">{{ icon({"done": "check", "failed": "cross"}.get(outcome.state, "clock")) }}<p>{{ t("outcome_" + outcome.state, reason=t("srv_" + outcome.message) if outcome.message else t("is_unknown")) }}</p></section>{% endif %}
 {% block cards %}{% endblock %}
 </main>
 <footer class="footer"><div class="footer-in">

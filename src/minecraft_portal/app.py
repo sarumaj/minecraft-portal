@@ -471,6 +471,19 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         key = request.args.get("m", "")
         return key if key in ui.MESSAGES else ""
 
+    def outcome(self, every: servers.Servers, server_id: str = "") -> ui.Outcome | None:
+        """The host's answer to the lifecycle request a form's answer names (?r=, its id): its
+        state and message key, "unseen" while the host does not report it yet (also for one on
+        another server than server_id, when given: a page tells nothing of other servers'
+        requests); None without one."""
+        asked = request.args.get("r", "")
+        if not servers.REQUEST_ID.fullmatch(asked):
+            return None
+        found = next((item for item in every.requests if item.id == asked), None)
+        if found is None or (server_id and found.server != server_id):
+            return ui.Outcome("unseen")
+        return ui.Outcome(found.state, found.message)
+
     def token(self, here: Here, purpose: str, allowed: bool = True) -> str:
         """A form's token for the person, "" when the form is not to be shown (not allowed, or
         no request may be made for the server now)."""
@@ -595,6 +608,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             maintainer=maintainer,
             deleted=len(every.deleted),
             changes=every.requests[: control.SHOWN_MAX] if maintainer else (),
+            outcome=self.outcome(every) if maintainer else None,
             state_class=ui.server_state_class,
             request_class=ui.import_state_class,
             when=ui.when,
@@ -838,6 +852,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             taken=taken,
             token=self.lifecycle_token("undelete", writable),
             grace_days=every.limits.grace_days,
+            outcome=self.outcome(every),
             when=ui.when,
             message=self.message(),
         )
@@ -851,7 +866,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         if isinstance(here, Response):
             return here
         server, maintainer = here.server, self.steward(here)
-        deletable = maintainer and here.writable and server.state in DELETABLE
+        deletable = maintainer and here.writable and server.state in DELETABLE and server.allows("delete")
         return self.page(
             "access.html",
             here=here,
@@ -863,12 +878,13 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
             grant_token=self.token(here, "servers-grant", maintainer),
             revoke_token=self.token(here, "servers-revoke", maintainer),
             transfer_token=self.token(here, "servers-transfer", maintainer),
-            tier_token=self.token(here, "servers-tier", maintainer),
+            tier_token=self.token(here, "servers-tier", maintainer and server.allows("tier")),
             title_token=self.token(here, "servers-title", here.role.manager or maintainer),
             delete_token=self.lifecycle_token("delete", deletable),
             grace_days=here.all.limits.grace_days,
             grace_full=len(here.all.deleted) >= 2,
             changes=[item for item in here.all.requests if item.server == server.id][: control.SHOWN_MAX],
+            outcome=self.outcome(here.all, server.id),
             when=ui.when,
             request_class=ui.import_state_class,
             message=self.message(),
@@ -1217,7 +1233,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         done: str,
         check: Callable[[servers.Servers, set[str]], None] | None = None,
     ) -> Response:
-        """Leaves a lifecycle request for the host, then 303 to done; check (on the servers and
+        """Leaves a lifecycle request for the host, then 303 to done (a ?m= answer) with the
+        request's id (&r=, its outcome shown there: outcome); check (on the servers and
         the names asked for by requests not finished, read again under the folder's lock, so two
         at once cannot both pass it) and the write may refuse it: 303 to back_to with the key."""
         folder = self.config.server_requests_dir
@@ -1227,10 +1244,10 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
                 states = every.request_states()
                 if check is not None:
                     check(every, lifecycle.names_asked(lifecycle.list_requests(folder), states))
-                lifecycle.write_request(folder, fields, states, self.clock())
+                request_id = lifecycle.write_request(folder, fields, states, self.clock())
         except lifecycle.LifecycleRefused as refusal_key:
             return see_other(f"{back_to}?m={refusal_key}")
-        return see_other(done)
+        return see_other(f"{done}&r={request_id}")
 
     def post_create(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
         """A maintainer's new server (servers): its name (lifecycle.name_problem), title, tier (one
@@ -1280,6 +1297,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         if not self.steward(here):
             return self.page_error(403, "forbidden", here)
         server = here.server
+        if not server.allows("delete"):
+            return back(here, "access", "host_managed")
         if form.get("confirm", "").strip() != server.id:
             return back(here, "access", "confirm_mismatch")
         fields = {"action": "delete", "by": here.user, "server": server.id, "instance": server.instance}
@@ -1336,6 +1355,8 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         if not self.steward(here):
             return self.page_error(403, "forbidden", here)
         tier, server = form.get("tier", ""), here.server
+        if not server.allows("tier"):
+            return back(here, "access", "host_managed")
         if tier not in here.all.limits.tiers:
             return back(here, "access", "tier_invalid")
         if tier == server.tier:

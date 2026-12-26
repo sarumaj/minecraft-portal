@@ -548,7 +548,7 @@ TEXTS: dict[str, str] = {
     "srv_rolled_back": "It went wrong and was undone.",
     "srv_not_found": "There is no such server.",
     "srv_grace_over": "Its grace period is over.",
-    "srv_not_allowed": "The person who asked may not do this.",
+    "srv_not_allowed": "Not allowed: the host does not do this for this server, or not for the person who asked.",
     "srv_busy": "The server was busy; try again in a few minutes.",
     "srv_error": "Something went wrong; a maintainer has been told.",
     "new_title": "A new server",
@@ -613,13 +613,29 @@ TEXTS: dict[str, str] = {
     "delete_server": "Delete",
     "delete_confirm_label": "Type its name, {server}, to confirm",
     "delete_server_confirm": "Delete the server",
-    "m_create_asked": "The server is being made; it shows below as being made until it is ready.",
-    "m_delete_asked": "The server is being deleted; it can be brought back for a while from the deleted servers.",
-    "m_undelete_asked": "The server is being brought back.",
+    "m_create_asked": (
+        "New server requested; the host checks it, then makes the server within a few minutes (it shows below as"
+        " being made until it is ready)."
+    ),
+    "m_delete_asked": (
+        "Deletion requested; the host checks it and deletes the server within a minute (then it can be brought"
+        " back for a while from the deleted servers)."
+    ),
+    "m_undelete_asked": "Undeletion requested; the host checks it and brings the server back within a few minutes.",
     "m_grant_asked": "Sent; the list below shows when it is done.",
     "m_revoke_asked": "Sent; the list below shows when it is done.",
     "m_transfer_asked": "Sent; the list below shows when it is done.",
-    "m_tier_asked": "Sent; it applies at the server's next start.",
+    "m_tier_asked": "Sent; once the host has changed it, it applies at the server's next start.",
+    "m_host_managed": "The host manages this server itself: it is not deleted, nor its memory changed, from here.",
+    "host_managed_note": (
+        "The host manages this server itself (its own configuration): it cannot be deleted, nor its memory"
+        " changed, from here."
+    ),
+    "outcome_unseen": "The host has not taken the request yet; reload this page in a moment for its answer.",
+    "outcome_queued": "The request waits for the host; reload this page in a moment for its answer.",
+    "outcome_running": "The host is doing it now.",
+    "outcome_done": "The host has done it.",
+    "outcome_failed": "The host did not do it. {reason}",
     "m_title_asked": "Sent; the new title shows when it is done.",
     "m_replace_asked": "The other server stops, then this one starts; this page shows when it is online.",
     "m_name_invalid": (

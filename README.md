@@ -19,8 +19,8 @@ forward authentication (Traefik and Authelia). The host reports its servers (`se
   their purge date and their undeletion.
 - **`/s/<id>/access` a server's access page** (its managers and the maintainers): its owner and
   managers; the maintainers grant and revoke its management, hand its ownership to another
-  maintainer, change its memory tier and delete it (its name typed); its managers change its
-  title too.
+  maintainer, change its memory tier and delete it (its name typed; neither for a server the
+  host manages itself, `"kind": "role"`: a note says so); its managers change its title too.
 - **`/s/<id>/` the server page**: the server's state (online, starting, sleeping, stopped,
   failed, being changed), who is online, its Minecraft version and modpack, its owner and
   managers, for everyone signed in; the players on its whitelist, its managers and the
@@ -151,7 +151,11 @@ still answer).
 
 Every other path is 404 in every mode (also `/s/<id>/…` of a server the host does not list), and
 each mode answers 404 for the others' routes. A form's answer names a fixed message (`?m=<key>`);
-nothing a person typed is ever reflected.
+nothing a person typed is ever reflected. A lifecycle request's answer also names the request's
+id (`&r=<id>`, the one the portal wrote): the page it leads to (`/servers`, `/deleted`, the
+access page) shows the host's answer from `servers-status`'s `requests`, waiting, under way, done,
+or not done with the reason's fixed text (`not_allowed`, …); its message says only that it was
+requested, never that it is done.
 
 The proxy's routes, all behind the same forward authentication (which must pass
 `Remote-User`, `Remote-Groups` and `Remote-Email`, optionally `Remote-Name`, and strip the
@@ -391,7 +395,8 @@ read on every request. The portal reads these fields and ignores the others (`al
             "free_bytes": 21000000000, "create_needs_bytes": 24000000000},
  "running": {"server": "main", "instance": "<32 hex>", "players": 2, "empty_since": "<time>|null"},
  "servers": {"main": {"instance": "<32 hex>", "title": "Minecraft",
-                      "address": "main.minecraft.example.org", "state": "creating|active|deleting|failed",
+                      "address": "main.minecraft.example.org", "kind": "role|panel",
+                      "state": "creating|active|deleting|failed",
                       "tier": "medium", "owner": "<person>", "managers": ["<person>"],
                       "stale_grants": ["<person>"]}},
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
@@ -418,7 +423,12 @@ A server's id matches `[a-z0-9][a-z0-9-]{0,31}` (the host's own rule is stricter
 `instance` 32 hex digits (one per creation: a new server under an old name has a new one); an
 entry without both, or with another `state`, is left out. `title` is 1 to 40 letters, digits,
 spaces and `.,!?'()+&:-` (else the id is shown); `address` a host name; `owner`, `managers` and
-`stale_grants` people's names (`[A-Za-z0-9._-]{1,64}`). `running` names the server that runs (or
+`stale_grants` people's names (`[A-Za-z0-9._-]{1,64}`). `kind` says who keeps the server: `role`
+the host itself, by its own configuration (it never deletes such a server and does not change its
+tier on request: `not_allowed`), so the portal offers neither and refuses both before writing
+(`host_managed`); `panel` (or any other value) a self-service server. Without `kind` (a host
+before it reported it) `main` counts as the host's own and every other server as self-service.
+`running` names the server that runs (or
 is `null`). `main` is listed first, the others in the file's order. `updated` older than five
 minutes (the host's job may be stuck) makes the portal read-only; while the file is missing, the
 portal shows the servers of `SERVERS` read-only (the window before the host's first status;
