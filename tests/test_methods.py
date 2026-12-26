@@ -153,20 +153,28 @@ def test_totp_codes_follow_rfc_6238() -> None:
     assert totp.uri("ABC", "Mine craft", "sam").startswith("otpauth://totp/Mine%20craft%3Asam?secret=ABC")
 
 
-def add_totp(site: Portal, account_id: str, cookie: str) -> str:
+def totp_setup(site: Portal, cookie: str) -> tuple[str, str]:
     page = handle(site.view, "GET", "/profile/totp", session(cookie))
     found = re.search(r"secret=([A-Z2-7]+)", text(page))
     assert found is not None
-    secret, setup = found.group(1), cookies_of(page)[oidc.PASSKEY_COOKIE]
+    return found.group(1), cookies_of(page)[oidc.PASSKEY_COOKIE]
+
+
+def add_totp(site: Portal, account_id: str, cookie: str) -> tuple[str, str]:
+    """An authenticator app added on the profile: its secret and the session made again."""
+    secret, setup = totp_setup(site, cookie)
     form = {"token": make_token(SECRET, "methods", account_id, NOW), "code": totp.code_at(secret, int(NOW // 30))}
-    reply = post(site.view, "/profile/totp", form, {oidc.SESSION_COOKIE: cookie, oidc.PASSKEY_COOKIE: setup})
+    jar = {oidc.SESSION_COOKIE: cookie, oidc.PASSKEY_COOKIE: setup}
+    assert post(site.view, "/profile/totp", form, jar).headers["location"] == "/profile?m=password_wrong"
+    reply = post(site.view, "/profile/totp", form | {"current": GOOD}, jar)
     assert reply.headers["location"] == "/profile?m=totp_added"
-    return secret
+    assert handle(site.view, "GET", "/servers", session(cookie)).headers["location"] == "/signin"
+    return secret, cookies_of(reply)[oidc.SESSION_COOKIE]
 
 
 def test_an_authenticator_app_adds_a_code_after_the_password(site: Portal, issuer: Issuer) -> None:
     account_id, login, cookie = friend_with_password(site, issuer)
-    secret = add_totp(site, account_id, cookie)
+    secret, cookie = add_totp(site, account_id, cookie)
     later = NOW + 60
     first = password_sign_in(site, login, now=later)
     assert first.status == 200 and 'action="/signin/totp"' in text(first)
@@ -217,6 +225,17 @@ def fixture_outbox(site: Portal, issuer: Issuer, monkeypatch: pytest.MonkeyPatch
     site.view = local_app(site.root, "view", smtp_host="smtp.example.org", smtp_from="portal@example.org")
     client_of(site).fetch = issuer.fetch
     found = Outbox()
+
+    class Inline:  # pylint: disable=too-few-public-methods  # a thread that runs at once
+        """A thread that runs its target when started (the mail is in the outbox at once)."""
+
+        def __init__(self, target: Any, **_: Any) -> None:
+            self.target = target
+
+        def start(self) -> None:
+            self.target()
+
+    monkeypatch.setattr(portal.threading, "Thread", Inline)
     routes = portal.cast(portal.Portal, site.view.extensions["portal"])
     assert routes.mailer is not None
     monkeypatch.setattr(routes, "mailer", found)
@@ -289,6 +308,10 @@ def test_sign_in_links_are_limited(site: Portal, issuer: Issuer, outbox: Outbox)
 def test_a_friend_sets_their_own_address(site: Portal, issuer: Issuer, outbox: Outbox) -> None:
     account_id, _, cookie = friend_with_password(site, issuer)
     form = {"token": make_token(SECRET, "methods", account_id, NOW), "address": "sam@example.org"}
+    assert post(site.view, "/profile/email", form, {oidc.SESSION_COOKIE: cookie}).headers["location"] == (
+        "/profile?m=password_wrong"
+    )
+    form["current"] = GOOD
     reply = post(site.view, "/profile/email", form, {oidc.SESSION_COOKIE: cookie})
     assert reply.headers["location"] == "/profile?m=email_check" and outbox.sent[-1][0] == "sam@example.org"
     assert (
@@ -328,3 +351,56 @@ def test_the_mailer_and_its_settings(tmp_path: Any) -> None:
     with pytest.raises(mailer.MailFailed):
         mailer.Mailer("127.0.0.1", 1, "portal@example.org").send("a@example.org", "s", "b")
     assert INSTANCES["creative"]
+
+
+# The third review's cases.
+
+
+def test_an_authenticator_is_bound_to_its_setup_and_never_replaced(site: Portal, issuer: Issuer) -> None:
+    account_id, _, cookie = friend_with_password(site, issuer, "Sam")
+    other_id, _, other = friend_with_password(site, issuer, "Kim")
+    secret, setup = totp_setup(site, other)
+    form = {"token": make_token(SECRET, "methods", account_id, NOW), "code": totp.code_at(secret, int(NOW // 30))}
+    jar = {oidc.SESSION_COOKIE: cookie, oidc.PASSKEY_COOKIE: setup}
+    assert post(site.view, "/profile/totp", form | {"current": GOOD}, jar).headers["location"] == (
+        "/profile?m=passkey_expired"
+    )
+    _, cookie = add_totp(site, account_id, cookie)
+    assert handle(site.view, "GET", "/profile/totp", session(cookie)).headers["location"] == "/profile"
+    del other_id
+
+
+def test_a_password_alone_never_signs_in_once_a_code_is_set(site: Portal, issuer: Issuer) -> None:
+    account_id, _, cookie = friend_with_password(site, issuer)
+    account = database_of(site).account(account_id)
+    assert account is not None
+    add_totp(site, account_id, cookie)
+    fresh = database_of(site).account(account_id)
+    assert fresh is not None
+    from minecraft_portal import store  # pylint: disable=import-outside-toplevel  # this test alone
+
+    with pytest.raises(store.StoreRefused):
+        database_of(site).password_signed_in(account_id, NOW, generation=fresh.generation)
+
+
+def test_removing_an_address_ends_its_sessions_and_links_wait(site: Portal, issuer: Issuer, outbox: Outbox) -> None:
+    cookie = admin(site, issuer)
+    manage(site, cookie, extra=[("server", "creative")], action="create", name="Kim", email="kim@example.org")
+    use(site, outbox.link())
+    ask_link(site, "kim@example.org", ip="192.0.2.1")
+    first = outbox.link()
+    ask_link(site, "kim@example.org", ip="192.0.2.2")
+    signed = use(site, first)
+    assert signed.headers["location"] == "/servers"
+    friend = cookies_of(signed)[oidc.SESSION_COOKIE]
+    account = database_of(site).accounts()[0]
+    manage(site, admin(site, issuer), action="remove_email", account=account.id)
+    assert handle(site.view, "GET", "/servers", session(friend)).headers["location"] == "/signin"
+
+
+def test_verification_mails_are_limited(site: Portal, issuer: Issuer, outbox: Outbox) -> None:
+    account_id, _, cookie = friend_with_password(site, issuer)
+    form = {"token": make_token(SECRET, "methods", account_id, NOW), "current": GOOD}
+    for count in range(portal.LINKS_PER_CLIENT_HOUR + 3):
+        post(site.view, "/profile/email", form | {"address": f"sam{count}@example.org"}, {oidc.SESSION_COOKIE: cookie})
+    assert len(outbox.sent) == portal.LINKS_PER_CLIENT_HOUR

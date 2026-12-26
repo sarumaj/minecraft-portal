@@ -814,13 +814,16 @@ then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OID
      failure; an unknown login name is checked against a dummy hash, so it takes as long).
      **An authenticator app** (TOTP, RFC 6238, standard library) may be added on the profile, and
      the profile recommends it: then a password sign-in asks for a code next (each code counts
-     once, its step is kept); removing it needs the password.
+     once, its step is kept); adding or removing it needs the password, and ends the account's
+     other sessions. The account lockout lets someone who knows a login name keep its password
+     sign-in locked (a deliberate trade-off against guessing; a passkey or link still works).
   3. **A sign-in link by mail**, last and only when the deployment sets `SMTP_HOST`: to an address
      the account has verified (the admin gives one when making the account, or the friend on the
-     profile; a link verifies it first). A link is random (256 bits), kept as its SHA-256, bound to
-     the account and its address, valid 15 minutes, used once (its page is a button: a mail
-     program's preview does not use it); at most five a client and three an address an hour; the
-     answer is the same whether an account has the address or not.
+     profile with their password; a link verifies it first). A link is random (256 bits), kept as
+     its SHA-256, bound to the account and its address, valid 15 minutes, used once (its page is a
+     button: a mail program's preview does not use it); at most five a client and three an address
+     an hour; the answer is the same whether an account has the address or not (mail is sent apart
+     from the answer, so it takes as long); a new link leaves the earlier ones valid.
 
   The accounts page shows each account's methods and revokes each one (its passkeys, its password
   with its authenticator, its authenticator, its address); a revocation ends its sessions.

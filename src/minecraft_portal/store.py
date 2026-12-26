@@ -546,10 +546,12 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
         StoreRefused("password_unknown") otherwise."""
 
         def work(db: sqlite3.Connection) -> Account:
+            # A sign-in without a code holds only while the account has no TOTP (read here, in the
+            # transaction: one added meanwhile counts).
             row = db.execute(
-                "SELECT totp_step FROM accounts"
-                " WHERE id = ? AND disabled = 0 AND generation = ? AND password IS NOT NULL",
-                (account_id, generation),
+                "SELECT totp_step FROM accounts WHERE id = ? AND disabled = 0 AND generation = ?"
+                " AND password IS NOT NULL AND (? > 0 OR totp IS NULL)",
+                (account_id, generation, totp_step),
             ).fetchone()
             if row is None or (totp_step and totp_step <= int(row[0])):
                 raise StoreRefused("password_unknown")
@@ -587,27 +589,47 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
 
         return cast(Account, self.change(work))
 
-    def set_totp(self, account_id: str, generation: int, secret: str, step: int) -> None:
-        """The account's TOTP secret (its first code's step taken already)."""
+    def set_totp(self, account_id: str, generation: int, secret: str, step: int) -> Account:
+        """The account's TOTP secret (its first code's step taken already), only while it has none
+        and of the session's generation, which counts up (its other sessions end); the account for
+        the new session. StoreRefused("account_unknown")."""
 
-        def work(db: sqlite3.Connection) -> None:
+        def work(db: sqlite3.Connection) -> Account:
             changed = db.execute(
-                "UPDATE accounts SET totp = ?, totp_step = ? WHERE id = ? AND generation = ? AND disabled = 0",
+                "UPDATE accounts SET totp = ?, totp_step = ?, generation = generation + 1"
+                " WHERE id = ? AND generation = ? AND disabled = 0 AND totp IS NULL AND password IS NOT NULL",
                 (secret, step, account_id, generation),
             ).rowcount
             if not changed:
                 raise StoreRefused("account_unknown")
+            return cast(Account, self.account_in(db, account_id))
 
-        self.change(work)
+        return cast(Account, self.change(work))
+
+    def remove_totp(self, account_id: str, generation: int) -> Account:
+        """The account's TOTP removed by itself (of the session's generation, which counts up); the
+        account for the new session. StoreRefused("account_unknown")."""
+
+        def work(db: sqlite3.Connection) -> Account:
+            changed = db.execute(
+                "UPDATE accounts SET totp = NULL, totp_step = 0, generation = generation + 1"
+                " WHERE id = ? AND generation = ? AND disabled = 0",
+                (account_id, generation),
+            ).rowcount
+            if not changed:
+                raise StoreRefused("account_unknown")
+            return cast(Account, self.account_in(db, account_id))
+
+        return cast(Account, self.change(work))
 
     def revoke_method(self, account_id: str, method: str) -> None:
         """One of the account's ways to sign in revoked (password, totp, email; the passkeys:
-        revoke_credentials), its sessions ended (a mail address: only its links and itself go)."""
+        revoke_credentials), its sessions ended (a mail address too: a session it signed in ends)."""
         statements = {
             "password": "UPDATE accounts SET password = NULL, totp = NULL, totp_step = 0,"
             " generation = generation + 1 WHERE id = ?",
             "totp": "UPDATE accounts SET totp = NULL, totp_step = 0, generation = generation + 1 WHERE id = ?",
-            "email": "UPDATE accounts SET email = NULL, email_verified = 0 WHERE id = ?",
+            "email": "UPDATE accounts SET email = NULL, email_verified = 0, generation = generation + 1 WHERE id = ?",
         }
 
         def work(db: sqlite3.Connection) -> None:
@@ -629,12 +651,15 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
 
     def new_link(self, account_id: str, purpose: str, address: str, now: float, seconds: float) -> str:
         """A mailed link's token for the account (purpose "verify": its address; "signin": a sign-in
-        to its verified address), kept as its hash, valid seconds; the account's links of that
-        purpose before no longer hold."""
+        to its verified address), kept as its hash, valid seconds. A new verification link replaces
+        the one before; sign-in links do not (a stranger asking for one ends none the friend has),
+        the expired ones go."""
         token = secrets.token_urlsafe(32)
 
         def work(db: sqlite3.Connection) -> None:
-            db.execute("DELETE FROM links WHERE account = ? AND purpose = ?", (account_id, purpose))
+            db.execute("DELETE FROM links WHERE expires_at <= ?", (now,))
+            if purpose == "verify":
+                db.execute("DELETE FROM links WHERE account = ? AND purpose = ?", (account_id, purpose))
             db.execute(
                 "INSERT INTO links VALUES (?, ?, ?, ?, ?)",
                 (token_hash(token), account_id, purpose, address, now + seconds),
