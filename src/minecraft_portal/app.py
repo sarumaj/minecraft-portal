@@ -21,6 +21,8 @@ one without its form's token, and answers only its own routes:
                                          (maintainers; managers: the title alone)
             GET  /new                    the form for a new server         (maintainers)
             GET  /deleted                the deleted servers in their grace period (maintainers)
+            GET  /profile                the person's profile: who they are, their Minecraft names
+            POST /profile                their own Minecraft names (PROFILES_DIR), then 303 back
             POST /join                   a request, then 303 to /s/<id>/join  (family)
             GET  /p/<id>.mrpack          a server's current modpack, for anybody (no person)
             GET  /icon, /favicon.ico     the icon
@@ -75,14 +77,14 @@ from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTo
 from werkzeug.http import parse_options_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
-from . import __version__, branding, control, imports, lifecycle, packs, servers, signup, ui
+from . import __version__, branding, control, imports, lifecycle, packs, profiles, servers, signup, ui
 from .config import Config
 from .security import (
     Limit,
     Unreadable,
     describe,
     display_name,
-    in_group,
+    groups_of,
     make_token,
     read_capped,
     remote_user,
@@ -156,6 +158,10 @@ PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
 # players, the backups.
 PURPOSE_START, PURPOSE_SERVER, PURPOSE_SETTINGS = "start", "server", "settings"
 PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
+# A person's own Minecraft names (their profile), and how many new ones a person may have looked
+# up at Mojang an hour.
+PURPOSE_PROFILE = "profile"
+LOOKUPS_PER_HOUR = 10
 # The deleted servers' and the access page's states a server is deleted from (a failed creation too).
 DELETABLE = ("active", "failed")
 # Deadlines: a request's form within REQUEST_SECONDS, an upload within Config.upload_seconds (a
@@ -273,42 +279,47 @@ def see_other(location: str) -> Response:
 
 @dataclasses.dataclass(frozen=True)
 class Who:
-    """The person the proxy names: user "" when it names none, None when its Remote-User cannot
-    be used; name, what the pages show (Remote-Name, else user)."""
+    """The person the proxy names: user "" when it names none, None when its user header cannot
+    be used; name, what the pages show (the name header, else user); their groups (none without a
+    user) and mail address (the proxy's, "" without one)."""
 
     user: str | None
     name: str
+    groups: frozenset[str] = frozenset()
+    email: str = ""
 
 
 def who() -> Who:
-    """The request's person (security.remote_user, with the configured USER_DOMAIN), read once a
-    request; a Remote-User that cannot be used is described on stderr, never shown. Nobody on
-    the open paths: what they answer never depends on the proxy's headers (or a visitor's, where
-    the proxy lets them through without its sign-in)."""
+    """The request's person (security.remote_user on the configured user header, HEADER_USER,
+    with USER_DOMAIN), read once a request; a user header that cannot be used is described on
+    stderr, never shown. Only the configured headers are read (a proxy that passes others, such as
+    a visitor's own Remote-Groups beside its X-Forwarded-Groups, changes nothing). Nobody on the
+    open paths: what they answer never depends on the proxy's headers (or a visitor's, where the
+    proxy lets them through without its sign-in)."""
     found = g.get("who")
     if isinstance(found, Who):
         return found
     if is_open(request.path):
         g.who = found = Who("", "")
         return found
-    values = request.headers.getlist("Remote-User")
-    user = remote_user(values, cast(Portal, current_app.extensions["portal"]).config.user_domain)
+    config = cast(Portal, current_app.extensions["portal"]).config
+    values = request.headers.getlist(config.header_user)
+    user = remote_user(values, config.user_domain)
     if user is None:
-        print(f"refused: a Remote-User the portal cannot use: {describe(values)}", file=sys.stderr, flush=True)
-    name = display_name(request.headers.getlist("Remote-Name"), user) if user else ""
-    g.who = found = Who(user, name)
+        print(f"refused: a {config.header_user} the portal cannot use: {describe(values)}", file=sys.stderr, flush=True)
+    if not user:
+        g.who = found = Who(user, "")
+        return found
+    name = display_name(request.headers.getlist(config.header_name), user)
+    groups = groups_of(",".join(request.headers.getlist(config.header_groups)))
+    g.who = found = Who(user, name, groups, request.headers.get(config.header_email, ""))
     return found
 
 
-def person() -> dict[str, str]:
-    """The request's headers, names in lower case (the proxy's Remote-* among them), with
-    remote-user the person's name (who()), or without it when there is none to use."""
-    headers = {key.lower(): value for key, value in request.headers.items()}
-    headers.pop("remote-user", None)
-    user = who().user
-    if user:
-        headers["remote-user"] = user
-    return headers
+def browser() -> dict[str, str]:
+    """The request's headers that say where a form comes from (security.same_site), names in
+    lower case."""
+    return {key: request.headers.get(key, "") for key in ("sec-fetch-site", "origin", "host")}
 
 
 def read(size: int) -> bytes:
@@ -349,16 +360,36 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.front_lock = threading.Lock()
         self.front_limit = Limit(FRONT_PER_MINUTE, 60.0)
         self.pack_limit = Limit(PACK_PER_MINUTE, 60.0)
+        # A new Minecraft name on a profile is looked up at Mojang (MOJANG_CHECK), its answer kept.
+        self.name_check = profiles.NameCheck()
+        self.lookup_limit = Limit(LOOKUPS_PER_HOUR, 3600.0)
 
     # Who may do what, on which server.
 
-    def member(self, headers: dict[str, str]) -> bool:
-        """Whether the person may use the portal at all (family or maintainers)."""
-        return in_group(headers, self.config.family_group) or self.maintainer(headers)
+    def player(self) -> bool:
+        """Whether the person is a player (one of PLAYER_GROUPS)."""
+        return bool(who().groups & self.config.player_groups)
 
-    def maintainer(self, headers: dict[str, str]) -> bool:
-        """Whether the person is a maintainer."""
-        return in_group(headers, self.config.maintainer_group)
+    def member(self) -> bool:
+        """Whether the person may use the portal at all (a player or an admin)."""
+        return self.player() or self.maintainer()
+
+    def maintainer(self) -> bool:
+        """Whether the person is an admin, a maintainer (one of ADMIN_GROUPS)."""
+        return bool(who().groups & self.config.admin_groups)
+
+    def names_of(self, user: str, people: dict[str, servers.Person] | None) -> tuple[tuple[str, ...], bool]:
+        """The person's Minecraft names and whether they are the host's (profiles.own_names:
+        people.json's, else their profile's); Unreadable for a profiles file that is not as it
+        should be."""
+        host = (people or {}).get(user, servers.Person()).minecraft
+        if host:
+            return host, True
+        # A profile's name the host gave another person, or reserved, since it was saved: not theirs.
+        others = {name.casefold() for found in (people or {}).values() for name in found.minecraft}
+        others |= {name.casefold() for name in self.config.reserved}
+        own = profiles.read_profiles(self.config.profiles_dir).get(user, ())
+        return profiles.own_names((), tuple(name for name in own if name.casefold() not in others))
 
     def servers(self) -> servers.Servers:
         """The host's servers (SERVERS while its status is missing); Unreadable, UpdatePending."""
@@ -370,16 +401,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         server = every.get(server_id)
         if server is None:
             return None
-        headers = person()
         people = servers.read_people(self.config.people_file)
-        user = headers.get("remote-user", "")
+        user = who().user or ""
         role = servers.role_of(
             server,
             user,
-            family=in_group(headers, self.config.family_group),
-            maintainer=self.maintainer(headers),
+            family=self.player(),
+            maintainer=self.maintainer(),
             people=people,
-            groups=(self.config.family_group, self.config.maintainer_group),
+            groups=(self.config.player_groups, self.config.admin_groups),
         )
         return Here(every, server, user, role, people, not self.config.read_only and every.fresh)
 
@@ -402,8 +432,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if here.role.manages:
             return True
         states = self.states(here)
+        names, host = self.names_of(here.user, here.people)
         return here.role.family and servers.whitelisted(
-            here.user, here.server, states, here.people, self.reserved(here)
+            here.user, here.server, states, names, self.reserved(here), host
         )
 
     def conflict(self, here: Here) -> ui.Conflict | None:
@@ -453,7 +484,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             t=self.words,
             site=self.config.title,
             here=here,
-            owner=servers.owner_shown(here.server, here.people, self.config.maintainer_group) if here else "",
+            owner=servers.owner_shown(here.server, here.people, self.config.admin_groups) if here else "",
             person_name=name,
             person_user=who().user or "",
             initial=name[:1].upper(),
@@ -493,8 +524,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def visit(self, server_id: str, allowed: Callable[[servers.Role], bool] | None = None) -> Here | Response:
         """A server's page's checks: a member, a listed server, and allowed (else 403
         managers_only, or maintainers_only when only maintainers are)."""
-        headers = person()
-        if not self.member(headers):
+        if not self.member():
             return self.page_error(403, "forbidden")
         here = self.here(server_id)
         if here is None:
@@ -574,14 +604,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def signin(self) -> Response:
         """Sign in: behind the proxy's sign-in, so a member arrives here signed in; 303 to the
         servers (refused like every page for anyone else)."""
-        if not self.member(person()):
+        if not self.member():
             return self.page_error(403, "forbidden")
         return see_other("/servers")
 
     def servers_page(self) -> Response:
         """The servers: each with its title, address, state, owner and the person's role."""
-        headers = person()
-        if not self.member(headers):
+        if not self.member():
             return self.page_error(403, "forbidden")
         every = self.servers()
         cards: list[ui.ServerCard] = []
@@ -593,7 +622,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     server,
                     status.state,
                     here.role.name,
-                    servers.owner_shown(server, here.people, self.config.maintainer_group),
+                    servers.owner_shown(server, here.people, self.config.admin_groups),
                     len(status.players),
                     status.max_players,
                     self.start_token(here, status),
@@ -601,7 +630,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 )
             )
         read_only = self.config.read_only or not every.fresh
-        maintainer = self.maintainer(headers)
+        maintainer = self.maintainer()
         return self.page(
             "servers.html",
             cards=cards,
@@ -663,6 +692,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             request_token=self.token(here, PURPOSE_REQUEST, here.role.family),
             decide_token=self.token(here, PURPOSE_DECIDE, manages),
             mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == here.user],
+            own_name=next(iter(self.names_of(here.user, here.people)[0]), ""),
             cards=ui.decision_cards(self.words, states, self.accounts(here), now) if manages else [],
             note_max=signup.NOTE_MAX,
             when=ui.when,
@@ -791,14 +821,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def maintainers_page(self) -> servers.Servers | Response:
         """A maintainers' page's checks (a member, a maintainer by the headers and, while it is
         there, people.json): the servers, else the answer."""
-        headers = person()
-        if not self.member(headers):
+        if not self.member():
             return self.page_error(403, "forbidden")
         people = servers.read_people(self.config.people_file)
-        if not (
-            self.maintainer(headers)
-            and servers.in_people(people, headers.get("remote-user", ""), self.config.maintainer_group)
-        ):
+        if not (self.maintainer() and servers.in_people(people, who().user or "", self.config.admin_groups)):
             return self.page_error(403, "maintainers_only")
         return self.servers()
 
@@ -806,7 +832,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """Whether the person may change a server's lifecycle: a maintainer by the proxy's
         headers and, while people.json is there, by it too (a former maintainer's session that
         still carries the group changes nothing)."""
-        return here.role.maintainer and servers.in_people(here.people, here.user, self.config.maintainer_group)
+        return here.role.maintainer and servers.in_people(here.people, here.user, self.config.admin_groups)
 
     def lifecycle_token(self, action: str, allowed: bool = True) -> str:
         """A lifecycle form's token for the person ("" when not allowed)."""
@@ -898,9 +924,83 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         server, people = here.server, here.people or {}
         if action == "revoke":
             return sorted({*server.managers, *server.stale_grants})
-        group = self.config.family_group if action == "grant" else self.config.maintainer_group
+        groups = self.config.player_groups if action == "grant" else self.config.admin_groups
         unwanted = set(server.managers) if action == "grant" else {server.owner}
-        return sorted(name for name, found in people.items() if group in found.groups and name not in unwanted)
+        return sorted(name for name, found in people.items() if groups & found.groups and name not in unwanted)
+
+    def profile_page(self) -> Response:
+        """The person's profile: who the sign-in says they are, and their Minecraft names (the
+        host's, shown; else their own, with the form to change them while PROFILES_DIR is set)."""
+        if not self.member():
+            return self.page_error(403, "forbidden")
+        person = who()
+        user = person.user or ""
+        names, host = self.names_of(user, servers.read_people(self.config.people_file))
+        kept = self.config.profiles_dir is not None
+        allowed = kept and not host and not self.config.read_only
+        return self.page(
+            "profile.html",
+            read_only=self.config.read_only,
+            email=person.email if len(person.email) <= 254 and person.email.isprintable() else "",
+            admin=self.maintainer(),
+            names=names,
+            host=host,
+            kept=kept,
+            names_max=profiles.NAMES_MAX,
+            checked=self.config.mojang_check,
+            token=make_token(self.config.secret, PURPOSE_PROFILE, user, self.clock()) if allowed else "",
+            message=self.message(),
+        )
+
+    def post_profile(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """The person's own Minecraft names (view, PROFILES_DIR): each a Minecraft name, at most
+        profiles.NAMES_MAX, none another person holds (their profile, people.json) nor a reserved
+        one, each new one known to Mojang (MOJANG_CHECK); not while people.json names any for
+        them (the host's file wins)."""
+        if not self.member():
+            return self.page_error(403, "forbidden")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        folder, user = self.config.profiles_dir, who().user or ""
+        if folder is None:
+            return see_other("/profile?m=profile_off")
+        if self.config.read_only:
+            return see_other("/profile?m=read_only")
+        if not token_valid(self.config.secret, PURPOSE_PROFILE, user, form.get("token", ""), self.clock()):
+            return see_other("/profile?m=token")
+        if self.names_of(user, servers.read_people(self.config.people_file))[1]:
+            return see_other("/profile?m=profile_host")
+
+        def taken() -> dict[str, tuple[str, ...]]:
+            people = servers.read_people(self.config.people_file) or {}
+            return {name: found.minecraft for name, found in people.items()} | {"": tuple(self.config.reserved)}
+
+        try:
+            names = profiles.parse_names(form.get("minecraft", ""))
+            held = {name.casefold() for name in profiles.read_profiles(folder).get(user, ())}
+            self.look_up(user, [name for name in names if name.casefold() not in held])
+            profiles.save(folder, user, names, taken=taken, now=self.clock())
+        except profiles.CheckFailed as error:
+            print(f"profile: a Minecraft name was not looked up: {error}", file=sys.stderr, flush=True)
+            return see_other("/profile?m=profile_check_failed")
+        except profiles.ProfileRefused as refusal_key:
+            return see_other(f"/profile?m={refusal_key}")
+        return see_other("/profile?m=profile_saved")
+
+    def look_up(self, user: str, new: list[str]) -> None:
+        """A profile's new names looked up at Mojang (MOJANG_CHECK): ProfileRefused for one it does
+        not know, or beyond LOOKUPS_PER_HOUR the person's lookups (each name counts: nobody keeps
+        the threads waiting on Mojang); CheckFailed without an answer."""
+        if not (self.config.mojang_check and new):
+            return
+        if not all(self.lookup_limit.allow(user, self.clock()) for _ in new):
+            raise profiles.ProfileRefused("profile_rate")
+        for name in new:
+            if not self.name_check.exists(name):
+                raise profiles.ProfileRefused("profile_unknown")
 
     def icon(self) -> Response:
         """The icon (the deployment's, else the neutral one), for other sites to show too."""
@@ -996,10 +1096,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """A writer's form and its server when the person may send it (a member, allowed on the
         server it names), it comes from the page, its token is theirs, and a request may be made
         for the server now (target's usable); else the answer."""
-        headers = person()
-        if not self.member(headers):
+        if not self.member():
             return self.page_error(403, "forbidden")
-        if not same_site(headers):
+        if not same_site(browser()):
             return plain(403, "refused\n")
         form = self.form()
         if isinstance(form, Response):
@@ -1024,7 +1123,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     own,
                     signup.request_states(own, signup.read_decisions(files.decisions)),
                     user=here.user,
-                    email=person().get("remote-email", ""),
+                    email=who().email,
                     kind=form.get("kind", "self"),
                     name=form.get("name", "").strip(),
                     note=form.get("note", ""),
@@ -1209,14 +1308,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """A lifecycle form that names no listed server (a creation, an undeletion) and the
         person, when a maintainer sends it from the page with their token while the portal may
         write; else the answer (403, or 303 to back_to with read_only or token)."""
-        headers = person()
-        if not self.member(headers):
+        if not self.member():
             return self.page_error(403, "forbidden")
-        user = headers.get("remote-user", "")
+        user = who().user or ""
         people = servers.read_people(self.config.people_file)
-        if not (self.maintainer(headers) and servers.in_people(people, user, self.config.maintainer_group)):
+        if not (self.maintainer() and servers.in_people(people, user, self.config.admin_groups)):
             return self.page_error(403, "maintainers_only")
-        if not same_site(headers):
+        if not same_site(browser()):
             return plain(403, "refused\n")
         form = self.form()
         if isinstance(form, Response):
@@ -1396,10 +1494,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """An upload's checks before its body is read (who, from where, the server its address
         names, a form with a boundary, its size), then work on its boundary, one upload at a
         time: read as it arrives, the token before the file."""
-        headers = person()
-        if not self.member(headers):
+        if not self.member():
             return self.page_error(403, "forbidden")
-        if not same_site(headers):
+        if not same_site(browser()):
             return plain(403, "refused\n")
         kind, options = parse_options_header(request.headers.get("Content-Type", ""))
         boundary = options.get("boundary", "")
@@ -1572,7 +1669,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 token = (token + event.data)[: TOKEN_MAX + 1]
                 if not event.more_data:
                     text = token.decode("utf-8", "replace")
-                    token_ok = token_valid(self.config.secret, form.purpose, person()["remote-user"], text, now)
+                    token_ok = token_valid(self.config.secret, form.purpose, who().user or "", text, now)
                     part = ""
             elif isinstance(event, Data) and part.startswith("field:"):
                 value = (value + event.data)[: FIELD_MAX + 1]
@@ -1703,6 +1800,12 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/s/<server_id>/access", "access_page", portal.access_page)
         route("/new", "new_page", portal.new_page)
         route("/deleted", "deleted_page", portal.deleted_page)
+        route(
+            "/profile",
+            "profile",
+            lambda: portal.post_profile() if request.method == "POST" else portal.profile_page(),
+            ("GET", "POST"),
+        )
         route("/icon", "icon", portal.icon)
         route("/p/<name>", "public_pack", portal.pack_download)
         route("/favicon.ico", "favicon", portal.icon)

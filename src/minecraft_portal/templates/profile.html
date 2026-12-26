@@ -1,0 +1,35 @@
+{#- The person's profile (app.Portal.profile_page): who the sign-in says they are (person_name,
+    person_user, email, admin: one of ADMIN_GROUPS), and their Minecraft names (names): the host's
+    (host: people.json names them, shown, not changed here), else their own, changed by the form
+    (token; "" while the portal is read-only, or kept is false: no PROFILES_DIR). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("profile_title") %}
+{% set current = "nav_profile" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-profile">
+<div class="card-head">{{ icon("person") }}<h1 id="h-profile">{{ t("profile_title") }}</h1></div>
+<p>{{ t("profile_intro") }}</p>
+<dl class="facts">
+<dt>{{ t("profile_name") }}</dt><dd>{{ person_name }}</dd>
+<dt>{{ t("profile_account") }}</dt><dd><code>{{ person_user }}</code></dd>
+{% if email %}<dt>{{ t("profile_email") }}</dt><dd>{{ email }}</dd>{% endif %}
+<dt>{{ t("profile_role") }}</dt><dd>{{ t("profile_role_admin" if admin else "profile_role_player") }}</dd>
+</dl>
+</section>
+<section class="card" aria-labelledby="h-names">
+<div class="card-head">{{ icon("book") }}<h2 id="h-names">{{ t("profile_names_heading") }}</h2></div>
+<p>{{ t("profile_names_intro") }}</p>
+{% if names %}<ul class="items">{% for name in names %}<li><span class="what"><strong>{{ name }}</strong></span></li>{% endfor %}</ul>
+{% else %}<p class="muted">{{ t("profile_names_none") }}</p>{% endif %}
+{% if host %}<p class="hint">{{ t("profile_names_host") }}</p>
+{% elif not kept %}<p class="hint">{{ t("profile_names_off") }}</p>
+{% elif token %}
+<form method="post" action="/profile"><input type="hidden" name="token" value="{{ token }}">
+<label for="profile-names">{{ t("profile_names_label") }}<small>{{ t("profile_names_hint", most=names_max) }}{% if checked %} {{ t("profile_names_checked") }}{% endif %}</small></label>
+<input type="text" id="profile-names" name="minecraft" value="{{ names | join(', ') }}" maxlength="120"
+ autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("profile_save") }}</button></div></form>
+{% endif %}
+</section>
+{% endblock %}

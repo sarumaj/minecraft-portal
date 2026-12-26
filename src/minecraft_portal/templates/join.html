@@ -21,7 +21,7 @@
 <label class="tile"><input type="radio" name="kind" value="friend" id="kind-friend"><span>{{ icon("friends") }} {{ t("for_friend") }}</span></label>
 </div></fieldset>
 <label for="join-name">{{ t("name_label") }}<small>{{ t("name_hint") }}</small></label>
-<input type="text" id="join-name" name="name" required minlength="3" maxlength="16"
+<input type="text" id="join-name" name="name" required minlength="3" maxlength="16"{% if own_name %} value="{{ own_name }}"{% endif %}
  pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false">
 <div class="friend-note">
 <label for="join-note">{{ t("note_label") }}<small>{{ t("note_hint", most=note_max) }}</small></label>

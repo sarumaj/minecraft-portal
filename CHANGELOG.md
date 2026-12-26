@@ -8,6 +8,12 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **people:** the proxy's identity headers are settings (`HEADER_USER`, `HEADER_GROUPS`, `HEADER_EMAIL`, `HEADER_NAME`; defaults `Remote-User`, `Remote-Groups`, `Remote-Email`, `Remote-Name`), so a forward authentication other than Authelia's (oauth2-proxy's `X-Auth-Request-*`, …) works; only the four configured headers are read.
+- **roles:** `ADMIN_GROUPS` and `PLAYER_GROUPS`, comma-separated lists: any one of them makes a maintainer, a player (in the headers and in `people.json`). Unset, they are `MAINTAINER_GROUP` and `FAMILY_GROUP` as before.
+- **profile:** a profile page (`/profile`, from the name in the top bar) with who the sign-in says one is, and the person's own Minecraft names when the deployment sets `PROFILES_DIR` (`profiles.json`, written by `view`, read by `control`): at most five, each checked, held by one person alone, and looked up at Mojang's public profile API first (`MOJANG_CHECK`, default on, three seconds at most, answers kept; `0` for an offline install). The host's `people.json` wins where it names any; a profile's name counts for a start only on a sign-up its person made themselves, and the Join page offers it.
+
 ## 0.7.1 - 2026-12-26
 
 ### Fixed

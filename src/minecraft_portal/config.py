@@ -23,6 +23,35 @@ DOMAIN = re.compile(
 URL_MAX = 2048
 # GROUP_NOUN's longest length: it stands in sentences.
 NOUN_MAX = 40
+# A request header's name as a setting may give it (HEADER_USER, ...): letters, digits and "-".
+HEADER = re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,63}$")
+# The headers no identity header may be: the browser's, the proxy's own and the request's framing.
+NOT_IDENTITY = frozenset(
+    {
+        "host",
+        "origin",
+        "referer",
+        "cookie",
+        "authorization",
+        "content-type",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "sec-fetch-site",
+        "x-real-ip",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+        "user-agent",
+    }
+)
+# The proxy's identity headers by default (Authelia's, and the forward authentication's of many others).
+HEADERS = {
+    "HEADER_USER": "Remote-User",
+    "HEADER_GROUPS": "Remote-Groups",
+    "HEADER_EMAIL": "Remote-Email",
+    "HEADER_NAME": "Remote-Name",
+}
 RESERVED_NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$|^[0-9a-fA-F-]{32,36}$")
 # The settings of the single-server layout (0.4), each a file in a folder that now holds a
 # folder per server: a container still given one stops at its start instead of writing beside
@@ -54,10 +83,21 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     branding_dir: Path
     imports_dir: Path = Path("/data/imports")
     import_status_dir: Path = Path("/data/import-status")
-    family_group: str = "family"
-    # The word the pages use for FAMILY_GROUP's people, plural or collective, without an article.
+    # The players' groups (PLAYER_GROUPS, else FAMILY_GROUP) and the admins' (ADMIN_GROUPS, else
+    # MAINTAINER_GROUP): a person in any one of them is a player, an admin (a maintainer).
+    player_groups: frozenset[str] = frozenset({"family"})
+    # The word the pages use for the players, plural or collective, without an article.
     group_noun: str = "friends"
-    maintainer_group: str = "maintainers"
+    admin_groups: frozenset[str] = frozenset({"maintainers"})
+    # The proxy's headers that name the person, their groups, their mail address and the name to show.
+    header_user: str = "Remote-User"
+    header_groups: str = "Remote-Groups"
+    header_email: str = "Remote-Email"
+    header_name: str = "Remote-Name"
+    # The people's own Minecraft names (their profile page; None: not kept), and whether a new one
+    # is looked up at Mojang first (profiles.NameCheck).
+    profiles_dir: Path | None = None
+    mojang_check: bool = True
     reserved: frozenset[str] = frozenset()
     max_friends: int = 3
     max_per_day: int = 5
@@ -112,6 +152,14 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         for key, value in groups.items():
             if not GROUP.fullmatch(value):
                 raise ConfigError(f"{key} is no group name: {value!r}")
+        # The lists, when set, in place of the single groups of before (which stay their fallbacks).
+        player_groups = listed(environ, "PLAYER_GROUPS", GROUP, "group name") or frozenset({groups["FAMILY_GROUP"]})
+        admin_groups = listed(environ, "ADMIN_GROUPS", GROUP, "group name") or frozenset({groups["MAINTAINER_GROUP"]})
+        headers = identity_headers(environ)
+        mojang = environ.get("MOJANG_CHECK", "1")
+        if mojang not in ("", "0", "1"):
+            raise ConfigError(f"MOJANG_CHECK is 0 or 1, not {mojang!r}")
+        profiles = environ.get("PROFILES_DIR", "")
         group_noun = " ".join(environ.get("GROUP_NOUN", "").split()) or "friends"
         if len(group_noun) > NOUN_MAX or not group_noun.isprintable():
             raise ConfigError(f"GROUP_NOUN is at most {NOUN_MAX} printable characters, not {group_noun!r}")
@@ -135,9 +183,15 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             branding_dir=Path(environ.get("BRANDING_DIR", "/branding")),
             imports_dir=Path(environ.get("IMPORTS_DIR", "/data/imports")),
             import_status_dir=Path(environ.get("IMPORT_STATUS_DIR", "/data/import-status")),
-            family_group=groups["FAMILY_GROUP"],
+            player_groups=player_groups,
             group_noun=group_noun,
-            maintainer_group=groups["MAINTAINER_GROUP"],
+            admin_groups=admin_groups,
+            header_user=headers["HEADER_USER"],
+            header_groups=headers["HEADER_GROUPS"],
+            header_email=headers["HEADER_EMAIL"],
+            header_name=headers["HEADER_NAME"],
+            profiles_dir=Path(profiles) if profiles else None,
+            mojang_check=mojang != "0",
             reserved=reserved,
             max_friends=number(environ, "MAX_FRIENDS", 3, 0),
             max_per_day=number(environ, "MAX_PER_DAY", 5, 1),
@@ -163,6 +217,18 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             sign_out_url=sign_out(environ.get("SIGN_OUT_URL", "")),
             user_domain=user_domain,
         )
+
+
+def identity_headers(environ: Mapping[str, str]) -> dict[str, str]:
+    """The proxy's identity headers (HEADER_USER, HEADER_GROUPS, HEADER_EMAIL, HEADER_NAME; HEADERS
+    by default): header names, four different ones, none of NOT_IDENTITY; ConfigError otherwise."""
+    found = {key: environ.get(key, "") or default for key, default in HEADERS.items()}
+    for key, value in found.items():
+        if not HEADER.fullmatch(value) or value.lower() in NOT_IDENTITY:
+            raise ConfigError(f"{key} is no header the proxy may set for the person: {value!r}")
+    if len({value.lower() for value in found.values()}) != len(found):
+        raise ConfigError("HEADER_USER, HEADER_GROUPS, HEADER_EMAIL and HEADER_NAME are four different headers")
+    return found
 
 
 def sign_out(url: str) -> str:

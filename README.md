@@ -48,24 +48,29 @@ and the two talk only through files ([File contracts](#file-contracts)). The hos
 - **`/s/<id>/backups` the world backups page** (its managers and the maintainers): every world
   backup with its time, why it was made and its size, its download, its restore, and a backup
   now. The last backup before a deletion (`-final`): the maintainers alone.
+- **`/profile` the person's profile** (everyone signed in, from the name in the top bar): who the
+  sign-in says they are, and their Minecraft names, which they keep themselves when the
+  deployment sets `PROFILES_DIR` ([People and roles](#people-and-roles)).
 
-Two groups of the proxy matter, both configurable: the players (`FAMILY_GROUP`, default
-`family`), who use the portal and ask to be let in, and the maintainers (`MAINTAINER_GROUP`,
-default `maintainers`), who run every server. Below, "the family" means the players' group,
-whatever it is called.
+Two kinds of groups of the proxy matter, both configurable ([People and roles](#people-and-roles)):
+the players (`PLAYER_GROUPS`, else `FAMILY_GROUP`, default `family`), who use the portal and ask
+to be let in, and the maintainers (`ADMIN_GROUPS`, else `MAINTAINER_GROUP`, default
+`maintainers`), who run every server. Below, "the family" means the players, whatever their
+groups are called.
 
 The roles (per server, from the host's `servers-status` and `people.json`):
 
 | Role       | Who                                                                                                                  | May                                                                                                  |
 |------------|----------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| maintainer | `MAINTAINER_GROUP` (the proxy's `Remote-Groups`)                                                                     | everything on every server                                                                           |
+| maintainer | one of `ADMIN_GROUPS` (the proxy's `Remote-Groups`)                                                                  | everything on every server                                                                           |
 | owner      | the server's `owner`, while a maintainer (and in `people.json`'s maintainers)                                        | as a maintainer (shown on the pages; without one: "no owner, any maintainer")                        |
-| manager    | one of the server's `managers`, while in `FAMILY_GROUP` (headers and `people.json`), the grant not in `stale_grants` | start, stop, restart, settings, players, sign-up decisions, backups, restores (no packs, no imports) |
-| player     | `FAMILY_GROUP`                                                                                                       | see every server, download its packs, sign up; start it while on its whitelist                       |
+| manager    | one of the server's `managers`, while a player (headers and `people.json`), the grant not in `stale_grants`          | start, stop, restart, settings, players, sign-up decisions, backups, restores (no packs, no imports) |
+| player     | one of `PLAYER_GROUPS`                                                                                               | see every server, download its packs, sign up; start it while on its whitelist                       |
 
 A family member is on a server's whitelist when a sign-up of their own (`kind: self`) is
 approved there (one of the server's instance, or one without an instance: main's of 0.4), or a Minecraft name `people.json` gives them is approved there or (main alone)
-is one of the names the host always lets in (`RESERVED`).
+is one of the names the host always lets in (`RESERVED`), or, without names in `people.json`, a
+name on their profile is approved there in a sign-up they made themselves.
 
 This repository holds the portal alone. The host's side (its jobs, below) is not part of it: a
 deployment brings its own, written to the [File contracts](#file-contracts) and the
@@ -93,7 +98,7 @@ server or make or delete one:
 
 | `MODE`    | Answers                                         | Writes                           | Role checked                                       |
 |-----------|-------------------------------------------------|----------------------------------|----------------------------------------------------|
-| `view`    | the pages, the downloads, the family's requests | `<id>/requests.json` only        | family (more for managers and maintainers)         |
+| `view`    | the pages, the downloads, the family's requests | `<id>/requests.json`, profiles   | family (more for managers and maintainers)         |
 | `decide`  | the sign-up decisions                           | `<id>/decisions.json` only       | the server's managers, maintainers                 |
 | `packs`   | the maintainers' uploads and deletions          | the packs' `<id>` folders only   | maintainers                                        |
 | `imports` | the maintainers' world uploads and cancels      | the imports' `<id>` folders only | maintainers                                        |
@@ -135,6 +140,8 @@ still answer).
 | GET    | `/s/<id>/access`                                                                                           | `view`    | the access page (managers, maintainers)                                                                                          |
 | GET    | `/new`                                                                                                     | `view`    | the form for a new server (maintainers)                                                                                          |
 | GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                          |
+| GET    | `/profile`                                                                                                 | `view`    | the person's profile: who they are, their Minecraft names (family, maintainers)                                                  |
+| POST   | `/profile`                                                                                                 | `view`    | their own Minecraft names (`PROFILES_DIR`), then 303 to `/profile`                                                               |
 | GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                  |
 | GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                                         |
 | GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                                             |
@@ -167,8 +174,9 @@ or not done with the reason's fixed text (`not_allowed`, …); its message says 
 requested, never that it is done.
 
 The proxy's routes, all behind the same forward authentication (which must pass
-`Remote-User`, `Remote-Groups` and `Remote-Email`, optionally `Remote-Name`, and strip the
-client's copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and, from
+`Remote-User`, `Remote-Groups` and `Remote-Email`, optionally `Remote-Name`, or the headers named
+by `HEADER_USER`, `HEADER_GROUPS`, `HEADER_EMAIL` and `HEADER_NAME`, and strip the client's
+copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and, from
 0.7.0, the servers mode's eight paths:
 
 | Rule                                                                                        | Container |
@@ -212,7 +220,7 @@ reach `view` without the forward authentication:
   (`/signin`, `/servers`, `/s/…`, `/join` and every writer's path stay behind the forward
   authentication). `/healthz` needs no route (the container's own health check).
 - The route must **strip every client-sent `Remote-*` header** (`Remote-User`, `Remote-Groups`,
-  `Remote-Email`, `Remote-Name`) before `view`: the portal does not read them on these paths,
+  `Remote-Email`, `Remote-Name`, or the headers configured in their place) before `view`: the portal does not read them on these paths,
   but the contract keeps a forged identity from ever reaching it without the sign-in.
 - GET and HEAD only (the portal answers 405 to anything else anyway), and a per-client rate limit
   at the proxy (the portal's own limit is a fallback). The portal's limit keys on `X-Real-Ip`,
@@ -315,6 +323,7 @@ only from a server id the host lists.
 | `/data/control-status`  | `<data>/control-status` (flat)  | ro     | –        | –       | –         | ro        | –         |
 | `/data/backups`         | `<data>/world-backups`          | ro     | –        | –       | –         | –         | –         |
 | `/branding`             | `<config>/branding`             | ro     | –        | –       | –         | –         | –         |
+| `/data/profiles`        | `<data>/profiles` (optional)    | **rw** | –        | –       | –         | ro        | –         |
 | `/data/server-requests` | `<data>/server-requests` (flat) | –      | –        | –       | –         | –         | **rw**    |
 
 **rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
@@ -333,9 +342,13 @@ statuses are the host's alone, in folders of their own that no container writes:
 an import done or a server online. `view` reads the world backups for their download (the host
 makes them readable by the portal's user). `people.json` is mounted as its folder, so the
 host's atomic replace of the file is seen without a restart. The folders a mode writes must
-belong to the user it runs as (25565, the image's default).
+belong to the user it runs as (25565, the image's default). The optional profiles folder
+(`PROFILES_DIR`, flat, 25565, 0750) holds `profiles.json`, which `view` writes and `control` reads
+(the names that let a person start a server).
 The root file system can be read-only (`read_only: true`); nothing else is written, no `/tmp`
-needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a network with the proxy alone.
+needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a network with the proxy alone (but `view`'s
+lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and `MOJANG_CHECK=1`:
+[People and roles](#people-and-roles)).
 
 ## Environment
 
@@ -362,9 +375,17 @@ needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every containe
 | `READ_ONLY`             | `0`                                | `1`: every page read-only, no form taken (maintenance, a migration)                                        |
 | `SERVERS`               | `main`                             | the servers shown (read-only) while `servers-status` is missing                                            |
 | `BRANDING_DIR`          | `/branding`                        | the icon: `icon.png`, `icon.svg` or `favicon.ico`, the first there                                         |
-| `FAMILY_GROUP`          | `family`                           | the players' group: uses the portal and asks to be let in                                                  |
+| `PLAYER_GROUPS`         | (`FAMILY_GROUP`)                   | the players' groups, comma-separated: each uses the portal and asks to be let in                           |
+| `ADMIN_GROUPS`          | (`MAINTAINER_GROUP`)               | the maintainers' groups, comma-separated: each runs every server                                           |
+| `FAMILY_GROUP`          | `family`                           | the players' group while `PLAYER_GROUPS` is not set                                                        |
 | `GROUP_NOUN`            | `friends`                          | what the pages call the players, read without an article (`family`, `members`)                             |
-| `MAINTAINER_GROUP`      | `maintainers`                      | the group that runs every server                                                                           |
+| `MAINTAINER_GROUP`      | `maintainers`                      | the maintainers' group while `ADMIN_GROUPS` is not set                                                     |
+| `HEADER_USER`           | `Remote-User`                      | the proxy's header with the person's name                                                                  |
+| `HEADER_GROUPS`         | `Remote-Groups`                    | the proxy's header with their groups (comma-separated)                                                     |
+| `HEADER_EMAIL`          | `Remote-Email`                     | the proxy's header with their mail address                                                                 |
+| `HEADER_NAME`           | `Remote-Name`                      | the proxy's header with the name to show (optional; else the person's name)                                |
+| `PROFILES_DIR`          | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                         |
+| `MOJANG_CHECK`          | `1`                                | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)          |
 | `RESERVED`              | (none)                             | Minecraft names always let in on main (optional), comma-separated                                          |
 | `MAX_FRIENDS`           | `3`                                | pending requests for friends a person may have (per server)                                                |
 | `MAX_PER_DAY`           | `5`                                | requests a person may make a day (per server)                                                              |
@@ -388,6 +409,65 @@ for Authelia, for example, its logout with the way back, URL-encoded:
 `https://auth.example.org/logout?rd=https%3A%2F%2Fportal.example.org%2F`. `USER_DOMAIN` is for a
 sign-in whose users are mail addresses: the name the portal keeps (tokens, `by`,
 `requested_by`) is the part before `@<USER_DOMAIN>`; any other address is refused.
+
+## People and roles
+
+Who a person is comes from the proxy's forward authentication, in four headers whose names are
+settings: the person's name (`HEADER_USER`, default `Remote-User`), their groups, comma-separated
+(`HEADER_GROUPS`, `Remote-Groups`), their mail address (`HEADER_EMAIL`, `Remote-Email`, kept with a
+sign-up) and the name to show (`HEADER_NAME`, `Remote-Name`, optional). The portal reads those four
+alone: a client's copy of any other header changes nothing, and the proxy must replace the
+client's copies of these four (Traefik's `forwardAuth` does so for its `authResponseHeaders`). A
+header name is letters, digits and `-` (gunicorn drops headers with `_`), four different ones, none
+of the request's own (`Host`, `Cookie`, `Authorization`, `X-Real-Ip`, …).
+
+Roles come from groups, each setting a comma-separated list: a person in any of `ADMIN_GROUPS` is a
+maintainer, in any of `PLAYER_GROUPS` a player (both may hold). Unset, they are the single
+`MAINTAINER_GROUP` and `FAMILY_GROUP` of before (defaults `maintainers` and `family`), so a
+deployment that sets those keeps working unchanged. The same lists decide in `people.json`
+(whether an owner is still a maintainer, a manager still a player, whom a grant or a transfer may
+name).
+
+For Authelia (its defaults, nothing to set) or oauth2-proxy (its `X-Auth-Request-*` headers, with
+`--set-xauthrequest` and Traefik's `authResponseHeaders` listing them):
+
+```yaml
+environment:
+  # Authelia: the defaults; only the groups differ here.
+  ADMIN_GROUPS: admins,minecraft-admins
+  PLAYER_GROUPS: family,friends
+---
+environment:
+  # oauth2-proxy
+  HEADER_USER: X-Auth-Request-User
+  HEADER_GROUPS: X-Auth-Request-Groups
+  HEADER_EMAIL: X-Auth-Request-Email
+  HEADER_NAME: X-Auth-Request-Preferred-Username
+  ADMIN_GROUPS: minecraft-admins
+  PLAYER_GROUPS: minecraft
+```
+
+**Minecraft names.** A person's Minecraft names let them start a server on whose whitelist one of
+them is (the roles at the top). Two sources:
+
+- the host's `people.json` (`minecraft`, [File contracts](#file-contracts)): the deployment's own
+  list, from its user directory;
+- the person's own profile page (`/profile`), when the deployment sets `PROFILES_DIR` (a folder
+  `view` writes and `control` reads, [Mounts](#mounts)): up to five names, each checked
+  (`[A-Za-z0-9_]{3,16}`), held by one person alone, and with `MOJANG_CHECK=1` (the default) looked
+  up at Mojang's public profile API first (three seconds at most, kept a while; `view` then needs a
+  way out to `api.mojang.com`, directly or through the proxy `HTTPS_PROXY` names). An offline
+  install sets `MOJANG_CHECK=0`.
+
+**Merge rule: the host's file wins.** Where `people.json` names any Minecraft name for a person,
+those are their names: the profile page shows them (a maintainer changes them) and takes no
+change, and a profile saved before is passed over. Elsewhere the profile's names count, more
+narrowly than the host's (a person names them themselves, and nothing proves the account is
+theirs): only for a sign-up the person made themselves (for themselves or as a friend's, such as
+a second account), never for another person's sign-up nor a `RESERVED` name, and not once the
+host gives the name to another person. A profile's names never put anyone on a whitelist; that
+stays a sign-up's approval. The Join page offers the person's first name. Without `PROFILES_DIR`
+the profile page shows the host's names alone, as before.
 
 ## File contracts
 
@@ -451,10 +531,24 @@ proxy's groups alone decide):
 {"v": 1, "people": {"<person>": {"groups": ["family", "maintainers"], "minecraft": ["<Minecraft name>"]}}}
 ```
 
-`groups` decide, with the proxy's headers, whether a server's `owner` still owns it (in
-`MAINTAINER_GROUP`) and a manager still manages it (in `FAMILY_GROUP`); a person missing from the
-file holds no grant. `minecraft` (optional, at most 20) are the person's Minecraft names: one
-approved on a server's whitelist (or, on main, one of `RESERVED`) lets them start it.
+`groups` decide, with the proxy's headers, whether a server's `owner` still owns it (in one of
+`ADMIN_GROUPS`) and a manager still manages it (in one of `PLAYER_GROUPS`); a person missing from
+the file holds no grant. `minecraft` (optional, at most 20) are the person's Minecraft names: one
+approved on a server's whitelist (or, on main, one of `RESERVED`) lets them start it. Where it
+names any for a person, their profile's names do not count (the host's file wins).
+
+**`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside
+it `.profiles.json.lock`, renamed into place, 0640, at most 1.5 MB; read by `view` and `control`): a
+JSON list, one entry per person who saved names:
+
+```json
+[{"user": "<person>", "minecraft": ["<Minecraft name>"], "updated": "2026-12-26T10:00:00Z"}]
+```
+
+`user` a person's name (`[A-Za-z0-9._-]{1,64}`, once), `minecraft` at most five names of
+`[A-Za-z0-9_]{3,16}`, none held by another entry or by another person in `people.json` (in any case),
+`updated` a UTC time. Another entry makes the file unreadable (503). The host's jobs need not read
+it: it lets nobody in.
 
 Every other file is one of a server's, in its folder of each per-function folder (`<id>/`); the
 files are those of 0.4, and everything the portal
@@ -669,7 +763,8 @@ maintainers alone), else other.
 ## Security
 
 - **Who**: every request's groups and role on the server are checked by the mode itself
-  (`Remote-User` and `Remote-Groups`, which only the proxy can set: each container is on a
+  (`Remote-User` and `Remote-Groups`, or the headers configured in their place, and no other
+  header: which only the proxy can set: each container is on a
   network with the proxy alone; the server's owner and managers from `servers-status`, their
   groups from `people.json` too). Pages and downloads: family or maintainers. A request:
   family. Uploads, deletions, the import page, world uploads and cancellations: maintainers.
@@ -698,6 +793,15 @@ maintainers alone), else other.
   `/healthz`, the style, its font and the icon, which never read it), and described on stderr without the value (`refused: a Remote-User the portal cannot use:
   copies=… parts=… length=… classes=… comma=… space=… at=…`). `Remote-Name` (optional) is only shown:
   valid UTF-8, printable, at most 64 characters, else the name is shown.
+- **Profiles** (`PROFILES_DIR`): a person changes only their own names (their token, their
+  name from the headers), each `[A-Za-z0-9_]{3,16}`, at most five, none another person holds
+  (their profile, `people.json`) nor one of `RESERVED`, under the file's lock; with `MOJANG_CHECK`
+  each new one is looked up at Mojang's public profile API (`api.mojang.com`, no redirect followed,
+  three seconds at most, two at once, ten new names a person an hour, the answer kept a day, a
+  name not found ten minutes; no answer: nothing saved, the reason on stderr). The names are the
+  person's own word: they never put a name on a whitelist, they count only where `people.json`
+  names none for the person, and only for a sign-up the person made themselves (never another
+  person's, never a `RESERVED` name or one `people.json` gives another person).
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for
   the hour it was made and the 11 after); a POST with `Sec-Fetch-Site` other than
   `same-origin`/`none`, or an `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded` (uploads
@@ -732,7 +836,7 @@ maintainers alone), else other.
   control request 4 KB, the icon 1 MB) and never
   followed through a link.
 - **Process**: non-root (25565), read-only root, no capabilities needed, no access log (the
-  people's names), no network egress.
+  people's names), no network egress (but the optional Mojang lookup).
 
 ## Deployment
 
