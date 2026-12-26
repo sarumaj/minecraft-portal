@@ -1,5 +1,5 @@
 """The server's controls: the control folder (CONTROL_DIR), shared with the host's
-minecraft-control, where the control mode leaves one small request per action (start, stop,
+control job, where the control mode leaves one small request per action (start, stop,
 restart, a backup, a restore, a player's operator rights, kick, ban, pardon, the settings); the
 host's status file (CONTROL_STATUS_FILE, read only): the server's state, who is online, its
 version and modpack, the operators, the bans, the settings and each request's state; and the
@@ -41,7 +41,7 @@ PLAYER = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 # A person's name as the proxy passes it (Remote-User).
 USER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 # A world backup's name: letters, digits, space, ".", "_", "+", "-", "(", ")", starting with a
-# letter or digit, no "..", ending in .tar.gz (minecraft-pack names its own
+# letter or digit, no "..", ending in .tar.gz (the pack job names its own
 # <UTC time>-before-<modpack>.tar.gz, the host's control <UTC time>-manual.tar.gz).
 BACKUP = re.compile(r"^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz$")
 BACKUP_TIME = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})Z-(.+)\.tar\.gz$")
@@ -379,7 +379,7 @@ def write_request(
 
 def settings_request(form: dict[str, str], status: Status) -> dict[str, str]:
     """The settings of the form a maintainer changed (each field's value other than the one the
-    page showed, shown_<key>), but those the inventory sets, each one of its values; so a page
+    page showed, shown_<key>), but those the deployment sets, each one of its values; so a page
     shown before another maintainer's change does not undo it. ControlRefused("settings_invalid")
     for a value that is none of its values, ("settings_none") for nothing to change."""
     chosen: dict[str, str] = {}

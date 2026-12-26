@@ -100,7 +100,7 @@ def exchange(port: int, raw: bytes) -> bytes:
     return data
 
 
-def head(user: str = "dawid", groups: str = "family,maintainers") -> str:
+def head(user: str = "oscar", groups: str = "family,maintainers") -> str:
     return f"Host: mc.example.org\r\nRemote-User: {user}\r\nRemote-Groups: {groups}\r\n"
 
 
@@ -117,7 +117,7 @@ def test_a_get_is_answered_whole_and_the_connection_closed(running: tuple[int, s
 
 
 def test_a_form_is_posted_over_the_socket(running: tuple[int, subprocess.Popen[str]], site: Portal) -> None:
-    token = make_token(SECRET, "request", "dawid", time.time())
+    token = make_token(SECRET, "request", "oscar", time.time())
     fields = {"token": token, "name": "Bob_1", "kind": "self", "server": "main", "instance": INSTANCES["main"]}
     body = urllib.parse.urlencode(fields).encode()
     raw = (
@@ -162,14 +162,14 @@ def test_a_download_is_streamed(running: tuple[int, subprocess.Popen[str]], site
 
 def test_no_access_log_names_anyone(running: tuple[int, subprocess.Popen[str]]) -> None:
     port, process = running
-    exchange(port, f"GET / HTTP/1.1\r\n{head('anna')}\r\n".encode())
+    exchange(port, f"GET / HTTP/1.1\r\n{head('alice')}\r\n".encode())
     process.terminate()
     output, _ = process.communicate(timeout=10)
-    assert "view on port" in output and "anna" not in output
+    assert "view on port" in output and "alice" not in output
 
 
 def test_an_upload_is_streamed_into_place(site: Portal) -> None:
-    token = make_token(SECRET, "packs", "dawid", time.time())
+    token = make_token(SECRET, "packs", "oscar", time.time())
     content = modpack()
     body, kind = multipart([("token", None, token.encode())], [("file", "Family.mrpack", content)])
     raw = (
@@ -184,7 +184,7 @@ def test_an_upload_is_streamed_into_place(site: Portal) -> None:
 
 
 def test_a_worlds_archive_is_streamed_into_place(site: Portal) -> None:
-    token = make_token(SECRET, "import", "dawid", time.time())
+    token = make_token(SECRET, "import", "oscar", time.time())
     content = world_zip({"world/region/r.0.0.mca": os.urandom(300_000)})
     body, kind = multipart([("token", None, token.encode()), ("part", None, b"players")], [("file", "w.zip", content)])
     raw = (

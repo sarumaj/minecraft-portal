@@ -152,7 +152,7 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     words: Words, server: Server, packs: list[Pack], current: str | None, failed: str, maintainer: bool
 ) -> PackPage:
     """The pack page for a person: the server's pack, every uploaded pack (the newest marked
-    next, or failed when the server's copy of it did not start: failed is minecraft-pack's
+    next, or failed when the server's copy of it did not start: failed is the pack job's
     marker), and for a maintainer the deletion of every pack but the server's (and none while
     which one that is is not known)."""
 

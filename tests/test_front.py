@@ -1,4 +1,4 @@
-"""The public front page (owner decision of 2026-12-24): `/` answers anybody, without reading the
+"""The public front page: `/` answers anybody, without reading the
 proxy's headers, with the servers' titles, addresses, states and player counts and nothing about
 people; made at most once every FRONT_SECONDS and limited per client. Sign in (/signin) and every
 other route still need a person, as before; the open paths are the front page, the style, its
@@ -22,7 +22,7 @@ from minecraft_portal.security import Limit
 STAMP = "2026-12-14T10:00:00Z"
 # Every name the site's data holds: the players online, the owner, a manager, the people, a
 # sign-up's name and its asker.
-NAMES = ("Alex_1", "Bob_2", "Griefer", "Steve", "Friend_9", "dawid", "maciej", "anna")
+NAMES = ("Alex_1", "Bob_2", "Griefer", "Steve", "Friend_9", "oscar", "milo", "alice")
 
 
 def busy_site(site: Portal) -> None:
@@ -42,7 +42,7 @@ def busy_site(site: Portal) -> None:
         }
     }
     (site.root / "control-status" / "status.json").write_text(json.dumps(content))
-    assert site.post("/join", family(), kind="friend", name="Friend_9", note="anna's friend").status == 303
+    assert site.post("/join", family(), kind="friend", name="Friend_9", note="alice's friend").status == 303
 
 
 def anonymous(site: Portal, target: str = "/", headers: dict[str, str] | None = None, now: float = NOW) -> Any:
@@ -75,10 +75,10 @@ def test_the_front_page_shows_the_servers_without_a_person(site: Portal) -> None
     [
         {},
         maintainer(),
-        maintainer() | {"remote-name": "Dawid Ciepiela", "remote-email": "dawid@example.org"},
-        family("maciej"),
+        maintainer() | {"remote-name": "Oscar Owens", "remote-email": "oscar@example.org"},
+        family("milo"),
         {"remote-user": "a b c", "remote-groups": "maintainers"},
-        {"remote-user": "dawid, eve"},
+        {"remote-user": "oscar, eve"},
     ],
 )
 def test_no_name_owner_or_manager_reaches_the_front_page_whatever_the_headers(
@@ -88,7 +88,7 @@ def test_no_name_owner_or_manager_reaches_the_front_page_whatever_the_headers(
     response = anonymous(site, headers=headers)
     page = text(response)
     assert response.status == 200
-    for name in (*NAMES, *PEOPLE, "Dawid Ciepiela", "dawid@example.org", "Owner", "Managers"):
+    for name in (*NAMES, *PEOPLE, "Oscar Owens", "oscar@example.org", "Owner", "Managers"):
         assert name not in page, name
     assert "you own it" not in page and "you are a maintainer" not in page
     # The same page for everyone.
@@ -148,7 +148,7 @@ def test_an_unreadable_status_is_a_503_without_a_person(site: Portal) -> None:
     response = anonymous(site, headers=maintainer())
     page = text(response)
     assert response.status == 503 and "tell a maintainer" in page
-    assert 'class="avatar"' not in page and "dawid" not in page and '<a href="/">Back</a>' in page
+    assert 'class="avatar"' not in page and "oscar" not in page and '<a href="/">Back</a>' in page
 
 
 def test_sign_in_needs_a_person_and_leads_to_the_servers(site: Portal) -> None:
@@ -215,11 +215,11 @@ def test_the_font_is_served_and_allowed_by_the_csp(site: Portal) -> None:
     assert handle(site.packs, "GET", portal.FONT_PATH).status == 404
 
 
-# The current modpack for anybody (owner decision of 2026-12-25): /p/<id>.mrpack.
+# The current modpack for anybody: /p/<id>.mrpack.
 
 
 def packs_of(site: Portal, server: str, current: str | None, *names: str) -> None:
-    """A server's uploaded packs (each holding its name) and minecraft-pack's CURRENT.txt."""
+    """A server's uploaded packs (each holding its name) and the pack job's CURRENT.txt."""
     folder = site.folder("packs", server)
     for name in names:
         (folder / name).write_bytes(f"pack {name}".encode())
@@ -243,16 +243,16 @@ def test_the_current_modpack_is_downloaded_without_a_person(site: Portal) -> Non
 @pytest.mark.parametrize(
     "headers",
     [
-        {"remote-user": "dawid", "remote-groups": "family,maintainers"},
+        {"remote-user": "oscar", "remote-groups": "family,maintainers"},
         {"remote-user": "a b,c", "remote-groups": "x"},
-        {"remote-user": "eve", "remote-name": "Dawid Ciepiela", "remote-email": "dawid@example.org"},
+        {"remote-user": "eve", "remote-name": "Oscar Owens", "remote-email": "oscar@example.org"},
     ],
 )
 def test_forged_proxy_headers_change_nothing_on_the_public_pack(site: Portal, headers: dict[str, str]) -> None:
     packs_of(site, "creative", "Build.mrpack", "Build.mrpack")
     response = anonymous(site, "/p/creative.mrpack", headers)
     assert response.status == 200 and response.body == b"pack Build.mrpack"
-    for name in (*NAMES, "Dawid Ciepiela", "dawid@example.org"):
+    for name in (*NAMES, "Oscar Owens", "oscar@example.org"):
         assert name.encode() not in response.body and name not in str(response.headers)
 
 

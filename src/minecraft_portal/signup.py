@@ -1,5 +1,5 @@
 """The sign-up's data: requests (written by the view mode alone) and decisions (written by the
-decide mode alone), as the host's minecraft-whitelist reads them (README.md, File contracts).
+decide mode alone), as the host's whitelist job reads them (README.md, File contracts).
 
 A request's state is its decisions applied in order (request_states): pending, then each
 decision its state allows and that names the request's name (the one the maintainer saw).
@@ -22,12 +22,12 @@ from typing import Any, cast
 from .security import Unreadable, read_capped
 
 Json = dict[str, Any]
-# As minecraft-whitelist checks the entries: a file with one entry that does not match is
+# As the whitelist job checks the entries: a file with one entry that does not match is
 # refused whole there, so nothing is written that would not match.
 NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 USER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 NOTE_MAX = 200
-# What is read of a file at most (minecraft-whitelist reads 2 MB), and the size a file written
+# What is read of a file at most (the whitelist job reads 2 MB), and the size a file written
 # here may grow to.
 FILE_MAX = 2_000_000
 OWN_MAX = 1_500_000
@@ -65,7 +65,7 @@ def valid_name(name: str) -> str:
 
 
 def valid_user(user: str) -> str:
-    """The person's name as the files may hold it; Refused otherwise (minecraft-whitelist would
+    """The person's name as the files may hold it; Refused otherwise (the whitelist job would
     refuse the whole file)."""
     if not USER.fullmatch(user):
         raise Refused("user")
@@ -120,7 +120,7 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
 ) -> Json:
     """A new request appended to requests (states: every request with its state); Refused when
     a limit says no: one pending request of one's own, max_friends pending for friends,
-    max_per_day a day, and no name another request holds or the inventory lets in. It names the
+    max_per_day a day, and no name another request holds or RESERVED lets in. It names the
     server's instance (the requests are its folder's)."""
     user = valid_user(user)
     name = valid_name(name)
@@ -221,8 +221,8 @@ def matches(pattern: re.Pattern[str], value: Any) -> bool:
 
 
 def read_requests(path: Path) -> list[Json]:
-    """The requests, each as minecraft-whitelist accepts it (no id twice); Unreadable when one
-    is not, as minecraft-whitelist refuses such a file whole."""
+    """The requests, each as the whitelist job accepts it (no id twice); Unreadable when one
+    is not, as the whitelist job refuses such a file whole."""
     entries = read_list(path)
     for entry in entries:
         if not (
@@ -241,7 +241,7 @@ def read_requests(path: Path) -> list[Json]:
 
 
 def read_decisions(path: Path) -> list[Json]:
-    """The decisions, each as minecraft-whitelist accepts it; Unreadable when one is not."""
+    """The decisions, each as the whitelist job accepts it; Unreadable when one is not."""
     entries = read_list(path)
     for entry in entries:
         if not (

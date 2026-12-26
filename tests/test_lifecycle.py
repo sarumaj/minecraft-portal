@@ -98,7 +98,7 @@ def test_a_maintainer_asks_for_a_new_server_and_the_request_is_the_contracts(sit
         "v": 1,
         "id": request["id"],
         "action": "create",
-        "by": "dawid",
+        "by": "oscar",
         "server": "skyblock",
         "title": "Sky Island",
         "tier": "small",
@@ -176,7 +176,7 @@ def test_a_pack_is_copied_only_from_an_active_server(site: Portal) -> None:
     assert location(create(site, pack_from="creative")) == "/new?m=pack_from_invalid"
 
 
-@pytest.mark.parametrize("headers", [family(), family("maciej"), stranger()])
+@pytest.mark.parametrize("headers", [family(), family("milo"), stranger()])
 def test_only_maintainers_create_servers(site: Portal, headers: dict[str, str]) -> None:
     assert create(site, headers).status == 403
     assert not written(site)
@@ -202,7 +202,7 @@ def test_a_finished_creation_no_longer_counts_but_its_server_does(site: Portal) 
     status_with(site, limits=LIMITS)
     create(site, server="one")
     [request] = written(site)
-    entry = {"action": "create", "server": "one", "by": "dawid", "state": "failed", "message": "panel_failed"}
+    entry = {"action": "create", "server": "one", "by": "oscar", "state": "failed", "message": "panel_failed"}
     status_with(site, limits=LIMITS, requests={request["id"]: entry})
     assert location(create(site, server="one")) == "/servers?m=create_asked"
 
@@ -217,9 +217,9 @@ def test_the_host_saying_the_disk_is_full_refuses_a_creation(site: Portal) -> No
 
 def test_at_most_five_requests_wait_and_one_is_never_asked_twice(site: Portal) -> None:
     people(site.root, PEOPLE | {"ola": {"groups": ["family", "maintainers"]}})
-    for name in ("anna", "maciej"):
+    for name in ("alice", "milo"):
         assert location(site.post("/servers/grant", maintainer(), server="main", person=name)).endswith("grant_asked")
-    again = site.post("/servers/grant", maintainer(), server="main", person="anna")
+    again = site.post("/servers/grant", maintainer(), server="main", person="alice")
     assert location(again) == "/s/main/access?m=request_waiting"
     site.post("/servers/transfer", maintainer(), server="main", person="ola")
     site.post("/servers/title", maintainer(), server="main", title="Main world")
@@ -248,7 +248,7 @@ def test_a_maintainer_deletes_a_server_by_typing_its_name(site: Portal) -> None:
     assert {k: v for k, v in request.items() if k not in ("id", "created")} == {
         "v": 1,
         "action": "delete",
-        "by": "dawid",
+        "by": "oscar",
         "server": "creative",
         "instance": INSTANCES["creative"],
         "confirm": "creative",
@@ -276,7 +276,7 @@ def test_a_deletion_names_the_instance_the_page_showed(site: Portal) -> None:
     assert not written(site)
 
 
-@pytest.mark.parametrize("headers", [family("maciej"), family()])
+@pytest.mark.parametrize("headers", [family("milo"), family()])
 def test_managers_and_players_delete_nothing(site: Portal, headers: dict[str, str]) -> None:
     assert site.post("/servers/delete", headers, server="creative", confirm="creative").status == 403
     assert not written(site)
@@ -350,7 +350,7 @@ def test_the_servers_page_shows_the_hosts_answer_to_the_request(
     site: Portal, state: str, message: str, shown: str
 ) -> None:
     asked = "20261214T095000Z-0123abcd"
-    entry = {"action": "delete", "server": "creative", "by": "dawid", "state": state, "updated": STAMP}
+    entry = {"action": "delete", "server": "creative", "by": "oscar", "state": state, "updated": STAMP}
     status_with(site, requests={asked: entry | ({"message": message} if message else {})})
     assert shown in page(site, f"/servers?m=delete_asked&r={asked}", maintainer())
     assert "The host" not in page(site, f"/servers?m=delete_asked&r={asked}", family())
@@ -359,12 +359,12 @@ def test_the_servers_page_shows_the_hosts_answer_to_the_request(
 
 def test_the_access_and_deleted_pages_show_the_answer_to_their_own_requests(site: Portal) -> None:
     asked = "20261214T095000Z-0123abcd"
-    entry = {"action": "tier", "server": "creative", "by": "dawid", "state": "failed", "message": "not_allowed"}
+    entry = {"action": "tier", "server": "creative", "by": "oscar", "state": "failed", "message": "not_allowed"}
     status_with(site, requests={asked: entry})
     assert "The host did not do it." in page(site, f"/s/creative/access?m=tier_asked&r={asked}", maintainer())
     other = page(site, f"/s/main/access?m=tier_asked&r={asked}", maintainer())
     assert "The host did not do it." not in other and "The host has not taken the request yet" in other
-    undelete = {"action": "undelete", "server": "old", "by": "dawid", "state": "done"}
+    undelete = {"action": "undelete", "server": "old", "by": "oscar", "state": "done"}
     status_with(site, requests={asked: undelete})
     assert "The host has done it." in page(site, f"/deleted?m=undelete_asked&r={asked}", maintainer())
 
@@ -385,7 +385,7 @@ def test_a_deleted_server_is_listed_and_brought_back_while_its_name_is_free(site
     assert {k: v for k, v in written(site)[0].items() if k not in ("id", "created")} == {
         "v": 1,
         "action": "undelete",
-        "by": "dawid",
+        "by": "oscar",
         "server": "old",
         "instance": GONE,
     }
@@ -411,24 +411,24 @@ def test_an_undeletion_after_the_grace_period_or_by_a_family_member_is_refused(s
 
 
 def test_a_maintainer_grants_and_revokes_a_servers_management(site: Portal) -> None:
-    response = site.post("/servers/grant", maintainer(), server="creative", person="anna")
+    response = site.post("/servers/grant", maintainer(), server="creative", person="alice")
     assert location(response) == "/s/creative/access?m=grant_asked"
-    response = site.post("/servers/revoke", maintainer(), server="creative", person="maciej")
+    response = site.post("/servers/revoke", maintainer(), server="creative", person="milo")
     assert location(response) == "/s/creative/access?m=revoke_asked"
     grant, revoke = sorted(written(site), key=lambda r: str(r["action"]))
-    assert (grant["action"], grant["person"], grant["instance"]) == ("grant", "anna", INSTANCES["creative"])
-    assert (revoke["action"], revoke["person"], revoke["server"]) == ("revoke", "maciej", "creative")
+    assert (grant["action"], grant["person"], grant["instance"]) == ("grant", "alice", INSTANCES["creative"])
+    assert (revoke["action"], revoke["person"], revoke["server"]) == ("revoke", "milo", "creative")
 
 
 @pytest.mark.parametrize(
     ("path", "name"),
     [
-        ("/servers/grant", "maciej"),
+        ("/servers/grant", "milo"),
         ("/servers/grant", "eve"),
-        ("/servers/grant", "../anna"),
-        ("/servers/revoke", "anna"),
-        ("/servers/transfer", "anna"),
-        ("/servers/transfer", "dawid"),
+        ("/servers/grant", "../alice"),
+        ("/servers/revoke", "alice"),
+        ("/servers/transfer", "alice"),
+        ("/servers/transfer", "oscar"),
     ],
 )
 def test_only_the_people_the_page_offers_may_be_named(site: Portal, path: str, name: str) -> None:
@@ -447,16 +447,16 @@ def test_the_ownership_goes_to_another_maintainer(site: Portal) -> None:
 
 def test_without_people_json_nobody_is_granted_but_a_grant_is_revoked(site: Portal) -> None:
     (site.root / "people" / "people.json").unlink()
-    response = site.post("/servers/grant", maintainer(), server="creative", person="anna")
+    response = site.post("/servers/grant", maintainer(), server="creative", person="alice")
     assert location(response) == "/s/creative/access?m=person_unknown"
-    response = site.post("/servers/revoke", maintainer(), server="creative", person="maciej")
+    response = site.post("/servers/revoke", maintainer(), server="creative", person="milo")
     assert location(response) == "/s/creative/access?m=revoke_asked"
 
 
 def test_a_stale_grant_is_shown_and_revoked(site: Portal) -> None:
-    servers_status(site.root, creative={"managers": ["maciej"], "stale_grants": ["maciej"]})
+    servers_status(site.root, creative={"managers": ["milo"], "stale_grants": ["milo"]})
     assert "no longer counts" in page(site, "/s/creative/access", maintainer())
-    assert location(site.post("/servers/revoke", maintainer(), server="creative", person="maciej")).endswith(
+    assert location(site.post("/servers/revoke", maintainer(), server="creative", person="milo")).endswith(
         "revoke_asked"
     )
 
@@ -470,23 +470,23 @@ def test_a_maintainer_changes_the_tier_to_one_the_host_offers(site: Portal) -> N
     response = site.post("/servers/tier", maintainer(), server="creative", tier="medium")
     assert location(response) == "/s/creative/access?m=tier_asked"
     assert written(site)[0]["tier"] == "medium"
-    assert site.post("/servers/tier", family("maciej"), server="creative", tier="medium").status == 403
+    assert site.post("/servers/tier", family("milo"), server="creative", tier="medium").status == 403
 
 
 def test_a_manager_renames_their_server_and_no_other(site: Portal) -> None:
-    response = site.post("/servers/title", family("maciej"), server="creative", title="  Builders' Club  ")
+    response = site.post("/servers/title", family("milo"), server="creative", title="  Builders' Club  ")
     assert location(response) == "/s/creative/access?m=title_asked"
     assert written(site)[0] | {"id": "", "created": ""} == {
         "v": 1,
         "id": "",
         "action": "title",
-        "by": "maciej",
+        "by": "milo",
         "server": "creative",
         "instance": INSTANCES["creative"],
         "title": "Builders' Club",
         "created": "",
     }
-    assert site.post("/servers/title", family("maciej"), server="main", title="Mine").status == 403
+    assert site.post("/servers/title", family("milo"), server="main", title="Mine").status == 403
     assert site.post("/servers/title", family(), server="creative", title="Mine").status == 403
     response = site.post("/servers/title", maintainer(), server="creative", title="Creative")
     assert location(response) == "/s/creative/access?m=same_title"
@@ -553,14 +553,14 @@ def test_the_access_page_shows_each_role_its_own_forms(site: Portal) -> None:
     shown = page(site, "/s/creative/access", maintainer())
     for action in ("grant", "revoke", "transfer", "tier", "title", "delete"):
         assert f'action="/servers/{action}"' in shown, action
-    assert '<option value="anna">anna</option>' in shown and 'href="/s/creative/access" aria-current="page"' in shown
-    managed = page(site, "/s/creative/access", family("maciej"))
+    assert '<option value="alice">alice</option>' in shown and 'href="/s/creative/access" aria-current="page"' in shown
+    managed = page(site, "/s/creative/access", family("milo"))
     assert 'action="/servers/title"' in managed and 'value="Creative"' in managed
     for action in ("grant", "revoke", "transfer", "tier", "delete"):
         assert f'action="/servers/{action}"' not in managed, action
     assert site.get("/s/creative/access", family()).status == 403
-    assert site.get("/s/main/access", family("maciej")).status == 403
-    assert 'href="/s/main/access"' not in page(site, "/s/main/", family("maciej"))
+    assert site.get("/s/main/access", family("milo")).status == 403
+    assert 'href="/s/main/access"' not in page(site, "/s/main/", family("milo"))
 
 
 def test_the_lifecycle_requests_show_with_the_hosts_states_to_the_maintainers(site: Portal) -> None:
@@ -568,12 +568,12 @@ def test_the_lifecycle_requests_show_with_the_hosts_states_to_the_maintainers(si
         "20261214T095000Z-0123abcd": {
             "action": "create",
             "server": "skyblock",
-            "by": "dawid",
+            "by": "oscar",
             "state": "failed",
             "message": "no_space",
             "updated": STAMP,
         },
-        "20261214T095500Z-0123abce": {"action": "title", "server": "creative", "by": "maciej", "state": "done"},
+        "20261214T095500Z-0123abce": {"action": "title", "server": "creative", "by": "milo", "state": "done"},
         "20261214T095600Z-0123abcf": {"action": "purge", "server": "creative", "state": "done"},
         "bad": {"action": "create", "state": "done"},
     }
@@ -582,7 +582,7 @@ def test_the_lifecycle_requests_show_with_the_hosts_states_to_the_maintainers(si
     assert "Make skyblock" in shown and "There is not enough disk space." in shown and "Rename creative" in shown
     assert "purge" not in shown.lower()
     assert "Make skyblock" not in page(site, "/servers", family())
-    access = page(site, "/s/creative/access", family("maciej"))
+    access = page(site, "/s/creative/access", family("milo"))
     assert "Rename creative" in access and "Make skyblock" not in access
 
 
@@ -601,7 +601,7 @@ def test_the_forms_of_the_pages_are_taken_as_they_are(site: Portal) -> None:
 
 def test_only_requests_as_this_release_writes_them_are_counted(site: Portal) -> None:
     folder = site.root / "server-requests"
-    good = {"v": 1, "id": "20261214T090000Z-00000001", "action": "tier", "by": "dawid", "created": STAMP}
+    good = {"v": 1, "id": "20261214T090000Z-00000001", "action": "tier", "by": "oscar", "created": STAMP}
     good |= {"server": "main", "instance": INSTANCES["main"], "tier": "small"}
     (folder / f"{good['id']}.json").write_text(json.dumps(good))
     bad = [
@@ -620,7 +620,7 @@ def test_only_requests_as_this_release_writes_them_are_counted(site: Portal) -> 
 
 
 def test_the_contracts_fields_are_checked_one_by_one() -> None:
-    base = {"v": 1, "id": "20261214T090000Z-00000001", "by": "dawid", "created": STAMP}
+    base = {"v": 1, "id": "20261214T090000Z-00000001", "by": "oscar", "created": STAMP}
     assert lifecycle.valid(base | {"action": "create", "server": "sky", "title": "Sky", "tier": "small"})
     assert not lifecycle.valid(base | {"action": "create", "server": "sky", "title": "Sky"})
     assert not lifecycle.valid(
@@ -678,33 +678,31 @@ def test_a_maintainer_stops_the_running_server_for_another(site: Portal) -> None
 def test_a_family_member_stops_it_only_once_it_has_been_empty_a_while(site: Portal) -> None:
     replace: dict[str, Any] = {"replace_server": "main", "replace_instance": INSTANCES["main"]}
     running(site, 1, None)
-    shown = page(site, "/s/creative/", family("maciej"))
+    shown = page(site, "/s/creative/", family("milo"))
     assert "Stop Minecraft" not in shown and "It goes to sleep after 15 minutes without players;" in shown
-    assert location(site.post("/server/start", family("maciej"), server="creative", **replace)).endswith(
+    assert location(site.post("/server/start", family("milo"), server="creative", **replace)).endswith(
         "replace_refused"
     )
     running(site, 0, 1)
-    shown = page(site, "/s/creative/", family("maciej"))
+    shown = page(site, "/s/creative/", family("milo"))
     assert "Stop Minecraft" not in shown and "at about 2026-12-14 10:14 UTC" in shown
     running(site, 0, 3)
-    assert "Stop Minecraft and start this one" in page(site, "/s/creative/", family("maciej"))
-    assert location(site.post("/server/start", family("maciej"), server="creative", **replace)).endswith(
-        "replace_asked"
-    )
+    assert "Stop Minecraft and start this one" in page(site, "/s/creative/", family("milo"))
+    assert location(site.post("/server/start", family("milo"), server="creative", **replace)).endswith("replace_asked")
 
 
 def test_without_the_hosts_player_count_the_control_status_counts_and_empty_since_unknown_waits(
     site: Portal,
 ) -> None:
     running(site, None, None)
-    shown = page(site, "/s/creative/", family("maciej"))
+    shown = page(site, "/s/creative/", family("milo"))
     assert "Players on it now: 0." in shown and "Stop Minecraft" not in shown
 
 
 def test_a_replace_for_a_server_that_no_longer_runs_is_a_plain_start(site: Portal) -> None:
     status_with(site)
     response = site.post(
-        "/server/start", family("maciej"), server="creative", replace_server="main", replace_instance=INSTANCES["main"]
+        "/server/start", family("milo"), server="creative", replace_server="main", replace_instance=INSTANCES["main"]
     )
     assert location(response) == "/s/creative/?m=start_asked"
     assert "replace" not in control_requests(site)[0]
@@ -712,7 +710,7 @@ def test_a_replace_for_a_server_that_no_longer_runs_is_a_plain_start(site: Porta
 
 def test_the_servers_cards_offer_the_start_and_the_replace(site: Portal) -> None:
     running(site, 0, 10)
-    shown = page(site, "/servers", family("maciej"))
+    shown = page(site, "/servers", family("milo"))
     assert shown.count('action="/server/start"') == 1 and 'name="replace_server" value="main"' in shown
     status_with(site)
     shown = page(site, "/servers", maintainer())
@@ -732,7 +730,7 @@ def test_the_tab_names_the_site_once_on_the_front_page(site: Portal) -> None:
 
 
 def test_a_maintainers_session_after_leaving_the_group_changes_nothing(site: Portal) -> None:
-    people(site.root, PEOPLE | {"dawid": {"groups": ["family"]}})
+    people(site.root, PEOPLE | {"oscar": {"groups": ["family"]}})
     assert create(site).status == 403
     assert site.post("/servers/delete", maintainer(), server="creative", confirm="creative").status == 403
     assert site.post("/servers/tier", maintainer(), server="creative", tier="medium").status == 403
@@ -750,4 +748,4 @@ def test_only_the_hosts_word_that_nobody_plays_lets_anyone_replace(site: Portal,
         entry |= {"players": 0, "empty_since": empty_since}
     running(site, None, None)
     status_with(site, running=entry)
-    assert "Stop Minecraft" not in page(site, "/s/creative/", family("maciej"))
+    assert "Stop Minecraft" not in page(site, "/s/creative/", family("milo"))

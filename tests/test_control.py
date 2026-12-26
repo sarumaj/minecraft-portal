@@ -91,7 +91,7 @@ def test_a_sleeping_server_offers_the_family_its_start(site: Portal) -> None:
     shown = page(site, family())
     assert '<span class="state-word">Sleeping</span>' in shown and "Wake the server up</button>" in shown
     assert 'action="/server/start"' in shown
-    assert make_token(SECRET, "start", "anna", NOW) in shown
+    assert make_token(SECRET, "start", "alice", NOW) in shown
     assert "players online" not in shown
 
 
@@ -105,9 +105,9 @@ def test_the_maintainers_see_the_controls_the_players_and_the_settings(site: Por
             "restart_pending": True,
         },
         requests={
-            "20261214T095000Z-0123abcd": {"action": "restart", "by": "dawid", "created": STAMP, "state": "done",
+            "20261214T095000Z-0123abcd": {"action": "restart", "by": "oscar", "created": STAMP, "state": "done",
                                           "message": "done"},
-            "20261214T095500Z-0123abcd": {"action": "ban", "by": "maciej", "created": STAMP, "state": "failed",
+            "20261214T095500Z-0123abcd": {"action": "ban", "by": "milo", "created": STAMP, "state": "failed",
                                           "message": "not_running"},
         },
     )  # fmt: skip
@@ -121,15 +121,15 @@ def test_the_maintainers_see_the_controls_the_players_and_the_settings(site: Por
     assert 'name="player" value="Bob_2"><button name="action" value="deop"' in shown
     assert "<strong>Steve</strong><small>" in shown and "set by the administrator</small>" in shown
     assert 'name="player" value="Griefer"><button name="action" value="pardon"' in shown
-    # The settings as they apply, the inventory's not to be changed.
+    # The settings as they apply, the deployment's not to be changed.
     assert '<option value="hard" selected>hard</option>' in shown
     assert '<option value="12" selected>12</option>' in shown
     assert '<select id="set-max_players" name="max_players" disabled aria-describedby="set-max_players-why">' in shown
     assert "Set by the administrator." in shown
     assert "Changed settings apply at the next restart" in shown
     # The recent actions, the newest first, with the host's messages.
-    assert shown.index("by maciej") < shown.index("by dawid")
-    assert "The server does not run; start it first." in shown and "by maciej" in shown
+    assert shown.index("by milo") < shown.index("by oscar")
+    assert "The server does not run; start it first." in shown and "by milo" in shown
 
 
 def test_without_a_status_the_state_is_not_known_and_a_start_is_offered(site: Portal) -> None:
@@ -198,7 +198,7 @@ def test_the_family_starts_a_sleeping_server(site: Portal) -> None:
         "server": "main",
         "instance": INSTANCES["main"],
         "action": "start",
-        "by": "anna",
+        "by": "alice",
         "created": STAMP,
     }
     assert control.ID.fullmatch(request["id"]) and request["id"].startswith("20261214T100000Z-")
@@ -225,7 +225,7 @@ def test_a_server_that_does_not_run_can_be_started(site: Portal, state: str) -> 
 def test_a_start_waiting_is_not_asked_for_twice(site: Portal) -> None:
     sleeping(site)
     site.post("/server/start", family())
-    assert site.post("/server/start", family("maciej"), now=NOW + 1).headers["location"] == ("/s/main/?m=start_waiting")
+    assert site.post("/server/start", family("milo"), now=NOW + 1).headers["location"] == ("/s/main/?m=start_waiting")
     # Once the host has finished it, another may come (the server went to sleep again).
     [first] = requests(site)
     status(
@@ -233,7 +233,7 @@ def test_a_start_waiting_is_not_asked_for_twice(site: Portal) -> None:
         {"state": "sleeping", "players": []},
         requests={first["id"]: {"action": "start", "state": "done", "message": "done"}},
     )
-    assert site.post("/server/start", family("maciej"), now=NOW + 2).headers["location"] == "/s/main/?m=start_asked"
+    assert site.post("/server/start", family("milo"), now=NOW + 2).headers["location"] == "/s/main/?m=start_asked"
 
 
 def test_a_person_starts_at_most_a_few_times_an_hour(site: Portal) -> None:
@@ -244,9 +244,7 @@ def test_a_person_starts_at_most_a_few_times_an_hour(site: Portal) -> None:
         status(site, {"state": "sleeping", "players": []}, requests=finished)
     assert site.post("/server/start", family(), now=NOW + 1800).headers["location"] == "/s/main/?m=start_limit"
     # Someone else may; and the person again an hour after their first.
-    assert site.post("/server/start", family("maciej"), now=NOW + 1800).headers["location"] == (
-        "/s/main/?m=start_asked"
-    )
+    assert site.post("/server/start", family("milo"), now=NOW + 1800).headers["location"] == ("/s/main/?m=start_asked")
     finished = {r["id"]: {"action": "start", "state": "done", "message": "done"} for r in requests(site)}
     status(site, {"state": "sleeping", "players": []}, requests=finished)
     assert site.post("/server/start", family(), now=NOW + 3601).headers["location"] == "/s/main/?m=start_asked"
@@ -267,7 +265,7 @@ def test_strangers_start_nothing_and_a_wrong_token_or_another_site_is_refused(si
     assert site.post("/server/start", {}).status == 403
     assert site.post("/server/start", family(), token="1.x").headers["location"] == "/s/main/?m=token"
     # A token of another form is no start's.
-    other = make_token(SECRET, "server", "anna", NOW)
+    other = make_token(SECRET, "server", "alice", NOW)
     assert site.post("/server/start", family(), token=other).headers["location"] == "/s/main/?m=token"
     assert site.post("/server/start", family() | {"sec-fetch-site": "cross-site"}).status == 403
     assert not requests(site)
@@ -290,7 +288,7 @@ def test_a_maintainer_stops_or_restarts(site: Portal, action: str) -> None:
     response = site.post(f"/server/{action}", maintainer())
     assert response.headers["location"] == f"/s/main/?m={action}_asked"
     [request] = requests(site)
-    assert (request["action"], request["by"]) == (action, "dawid")
+    assert (request["action"], request["by"]) == (action, "oscar")
 
 
 @pytest.mark.parametrize("action", control.PLAYER_ACTIONS)
@@ -329,7 +327,7 @@ def test_only_the_settings_changed_on_the_page_are_sent(site: Portal) -> None:
     assert '<input type="hidden" name="shown_max_players" value="">' in shown
 
 
-def test_a_maintainer_changes_the_settings_but_those_the_inventory_sets(site: Portal) -> None:
+def test_a_maintainer_changes_the_settings_but_those_the_deployment_sets(site: Portal) -> None:
     status(site, settings={"values": {}, "locked": ["max_players"]})
     response = site.post(
         "/server/settings", maintainer(), difficulty="hard", gamemode="creative", pvp="false",
@@ -467,7 +465,7 @@ def test_a_maintainer_backs_up_now_and_restores(site: Portal) -> None:
     assert response.headers["location"] == "/s/main/backups?m=restore_asked"
     backup, restore = requests(site)
     assert (backup["action"], restore["action"]) == ("backup", "restore")
-    assert restore["backup"] == "2026-12-13T100000Z-manual.tar.gz" and restore["by"] == "dawid"
+    assert restore["backup"] == "2026-12-13T100000Z-manual.tar.gz" and restore["by"] == "oscar"
 
 
 @pytest.mark.parametrize("name", ["../etc/passwd.tar.gz", "/x.tar.gz", "a/../b.tar.gz", ".hidden.tar.gz", "x.zip"])
@@ -555,7 +553,7 @@ def test_an_unreadable_control_folder_refuses_the_start_with_a_503(site: Portal)
 
 def test_a_request_not_as_written_here_is_left_out(site: Portal) -> None:
     folder = site.root / "control"
-    good = {"id": "20261214T100000Z-0123abcd", "action": "start", "by": "anna", "created": STAMP}
+    good = {"id": "20261214T100000Z-0123abcd", "action": "start", "by": "alice", "created": STAMP}
     (folder / "20261214T100000Z-0123abcd.json").write_text(json.dumps(good))
     (folder / "20261214T100100Z-0123abcd.json").write_text(json.dumps(good))
     (folder / "20261214T100200Z-0123abcd.json").write_text("[]")
@@ -577,7 +575,7 @@ def test_two_starts_at_once_leave_one_request(site: Portal, monkeypatch: pytest.
             second.append("")
             # Another start meanwhile, from another thread: it must wait for the lock.
             thread = threading.Thread(
-                target=lambda: second.append(site.post("/server/start", family("maciej")).headers["location"])
+                target=lambda: second.append(site.post("/server/start", family("milo")).headers["location"])
             )
             thread.start()
             thread.join(0.5)
@@ -597,7 +595,7 @@ def test_two_starts_at_once_leave_one_request(site: Portal, monkeypatch: pytest.
     assert len(requests(site)) == 1
 
 
-@pytest.mark.parametrize("user", ["a" * 65, "anna smith", "ä"])
+@pytest.mark.parametrize("user", ["a" * 65, "alice smith", "ä"])
 def test_a_person_whose_name_cannot_be_written_asks_nothing(site: Portal, user: str) -> None:
     sleeping(site)
     response = site.post("/server/start", family(user))

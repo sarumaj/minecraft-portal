@@ -152,7 +152,7 @@ def test_a_maintainer_uploads_a_zip_with_its_request_beside_it(site: Portal) -> 
         "size": len(content),
         "parts": ["map", "players", "settings"],
         "player": "",
-        "by": "dawid",
+        "by": "oscar",
         "created": "2026-12-14T10:00:00Z",
     }
     archive = site.folder("imports") / f"{import_id}.zip"
@@ -197,11 +197,11 @@ def test_an_upload_needs_its_own_token_before_the_file(site: Portal) -> None:
     assert site.import_upload(maintainer(), "w.zip", world_zip(), token="bad").headers["location"] == (
         "/s/main/import?m=token"
     )
-    packs_token = make_token(SECRET, "packs", "dawid", NOW)
+    packs_token = make_token(SECRET, "packs", "oscar", NOW)
     assert site.import_upload(maintainer(), "w.zip", world_zip(), token=packs_token).headers["location"] == (
         "/s/main/import?m=token"
     )
-    body, kind = multipart([("token", None, make_token(SECRET, "import", "dawid", NOW).encode())])
+    body, kind = multipart([("token", None, make_token(SECRET, "import", "oscar", NOW).encode())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     assert handle(site.imports, "POST", upload_path("/import/upload", "main"), headers, body).headers["location"] == (
         "/s/main/import?m=import_nofile"
@@ -210,7 +210,7 @@ def test_an_upload_needs_its_own_token_before_the_file(site: Portal) -> None:
 
 
 def test_the_parts_are_taken_wherever_they_come_and_long_ones_are_dropped(site: Portal) -> None:
-    token = make_token(SECRET, "import", "dawid", NOW).encode()
+    token = make_token(SECRET, "import", "oscar", NOW).encode()
     body, kind = multipart(
         [("token", None, token), ("part", None, b"mods" + b"x" * 100), ("part", None, b"dimensions")],
         [("file", "w.zip", world_zip()), ("part", "", b"players")],
@@ -227,7 +227,7 @@ def test_an_upload_larger_than_its_cap_is_refused(site: Portal) -> None:
     config = dataclasses.replace(routes_of(site.imports).config, max_import=1000)
     app = portal.create_app(config)
     body, kind = multipart(
-        [("token", None, make_token(SECRET, "import", "dawid", NOW).encode())],
+        [("token", None, make_token(SECRET, "import", "oscar", NOW).encode())],
         [("file", "w.zip", world_zip({"region/r.0.0.mca": os.urandom(5000)}))],
     )
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
@@ -288,7 +288,7 @@ def test_an_upload_or_a_cancel_from_another_site_is_refused(site: Portal) -> Non
 
 def test_a_broken_body_leaves_nothing(site: Portal) -> None:
     body, kind = multipart(
-        [("token", None, make_token(SECRET, "import", "dawid", NOW).encode())], [("file", "w.zip", world_zip())]
+        [("token", None, make_token(SECRET, "import", "oscar", NOW).encode())], [("file", "w.zip", world_zip())]
     )
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     response = handle(
@@ -344,7 +344,7 @@ def test_a_status_with_notes_that_are_no_text_is_read(site: Portal) -> None:
 def test_an_upload_gets_the_imports_deadline(site: Portal, monkeypatch: pytest.MonkeyPatch) -> None:
     app = portal.create_app(dataclasses.replace(routes_of(site.imports).config, import_seconds=-1))
     body, kind = multipart(
-        [("token", None, make_token(SECRET, "import", "dawid", NOW).encode())], [("file", "w.zip", world_zip())]
+        [("token", None, make_token(SECRET, "import", "oscar", NOW).encode())], [("file", "w.zip", world_zip())]
     )
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     monkeypatch.setattr(portal, "REQUEST_SECONDS", 3600)
@@ -411,7 +411,7 @@ def test_the_request_reader_checks_every_field(tmp_path: pathlib.Path) -> None:
         "name": "w.zip",
         "size": 1,
         "parts": ["map"],
-        "by": "dawid",
+        "by": "oscar",
         "created": "2026-12-24T00:00:00Z",
     }
     path = tmp_path / f"{import_id}.json"
@@ -424,24 +424,24 @@ def test_the_request_reader_checks_every_field(tmp_path: pathlib.Path) -> None:
 
 
 def test_a_singleplayer_worlds_owner_is_named_on_the_form(site: Portal) -> None:
-    token = make_token(SECRET, "import", "dawid", NOW).encode()
+    token = make_token(SECRET, "import", "oscar", NOW).encode()
     fields: list[tuple[str, str | None, bytes]] = [
         ("token", None, token),
         ("part", None, b"players"),
-        ("player", None, b" Anna_1 "),
+        ("player", None, b" Alice_1 "),
     ]
     body, kind = multipart(fields, [("file", "Realm.zip", world_zip())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     assert handle(site.imports, "POST", upload_path("/import/upload", "main"), headers, body).headers["location"] == (
         "/s/main/import?m=import_uploaded"
     )
-    assert requests(site)[0]["player"] == "Anna_1"
+    assert requests(site)[0]["player"] == "Alice_1"
     assert 'name="player"' in text(site.get("/s/main/import", maintainer()))
 
 
 @pytest.mark.parametrize("player", [b"ab", b"a b", b"<script>", b"x" * 17])
 def test_a_name_that_is_no_minecraft_name_is_refused(site: Portal, player: bytes) -> None:
-    token = make_token(SECRET, "import", "dawid", NOW).encode()
+    token = make_token(SECRET, "import", "oscar", NOW).encode()
     body, kind = multipart([("token", None, token), ("player", None, player)], [("file", "w.zip", world_zip())])
     headers = maintainer() | {"content-type": kind, "sec-fetch-site": "same-origin"}
     assert handle(site.imports, "POST", upload_path("/import/upload", "main"), headers, body).headers["location"] == (

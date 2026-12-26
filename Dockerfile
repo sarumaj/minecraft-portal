@@ -1,6 +1,6 @@
 # The portal: the Python base, Flask and gunicorn (requirements.txt, pinned) and the package.
-# It runs as a user without a name (25565, the HomeLab role's minecraft_uid; Compose's user:
-# overrides it), with a read-only root: nothing is written but to the mounted folders.
+# It runs as a user without a name (25565 by default, the owner the host's folders must have;
+# Compose's user: overrides it), with a read-only root: nothing is written but to the mounted folders.
 FROM docker.io/library/python:3.14.11-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
 
 # The dependencies and the package into the interpreter's own site-packages (python -I ignores
@@ -24,5 +24,5 @@ HEALTHCHECK --interval=30s --timeout=10s --retries=3 CMD ["python3", "-I", "-m",
 ENTRYPOINT ["python3", "-I", "-m", "minecraft_portal"]
 
 LABEL org.opencontainers.image.title="minecraft-portal" \
-      org.opencontainers.image.description="The web portal of a family's Minecraft server: modpack page and sign-up" \
+      org.opencontainers.image.description="The web portal of a group's Minecraft servers: pages, modpacks, sign-ups, imports and controls" \
       org.opencontainers.image.licenses="MIT"

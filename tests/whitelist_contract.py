@@ -1,6 +1,6 @@
-"""The host side of the file contract: minecraft-whitelist's reading of requests.json and
-decisions.json, copied verbatim from the HomeLab role (roles/minecraft/files/minecraft_whitelist.py,
-MIT), so the files the portal writes are checked as the host reads them. When the host's script
+"""The host side of the file contract: the whitelist job's reading of requests.json and
+decisions.json, copied verbatim from the host's whitelist job
+(MIT), so the files the portal writes are checked as the host reads them. When the host's script
 changes, copy its functions here again."""
 
 # pylint: disable=missing-function-docstring,duplicate-code
@@ -128,7 +128,7 @@ def request_states(requests: list[Json], decisions: list[Json]) -> list[Json]:
 
 
 def whitelist(inventory: list[str], states: list[Json]) -> list[str]:
-    """The inventory's names, then the approved requests' in their order, each name once
+    """The always-admitted names, then the approved requests' in their order, each name once
     (Minecraft's names are case-insensitive), valid names only."""
     names: list[str] = []
     seen: set[str] = set()

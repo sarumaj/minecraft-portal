@@ -38,16 +38,16 @@ def gunicorn_headers(*lines: bytes) -> dict[str, str]:
 @pytest.mark.parametrize(
     ("lines", "wanted"),
     [
-        ((b"Remote-User: dawid",), "dawid"),
-        ((b"Remote-User:   dawid  \t",), "dawid"),
-        ((b"Remote-User: dawid", b"Remote-User: dawid"), "dawid"),
-        ((b"Remote-User: dawid", b"remote-user: dawid", b"REMOTE-USER:  dawid "), "dawid"),
-        ((b"Remote_User: eve", b"Remote-User: dawid"), "dawid"),
+        ((b"Remote-User: oscar",), "oscar"),
+        ((b"Remote-User:   oscar  \t",), "oscar"),
+        ((b"Remote-User: oscar", b"Remote-User: oscar"), "oscar"),
+        ((b"Remote-User: oscar", b"remote-user: oscar", b"REMOTE-USER:  oscar "), "oscar"),
+        ((b"Remote_User: eve", b"Remote-User: oscar"), "oscar"),
         ((b"Remote_User: eve",), ""),
-        ((b"Remote-User: dawid", b"Remote-User: eve"), None),
-        ((b"Remote-User: ", b"Remote-User: dawid"), None),
-        ((b"Remote-User: dawid@example.org",), None),
-        ((b"Remote-User: anna smith",), None),
+        ((b"Remote-User: oscar", b"Remote-User: eve"), None),
+        ((b"Remote-User: ", b"Remote-User: oscar"), None),
+        ((b"Remote-User: oscar@example.org",), None),
+        ((b"Remote-User: alice smith",), None),
     ],
 )
 def test_the_name_is_taken_as_gunicorn_hands_the_header_over(lines: tuple[bytes, ...], wanted: str | None) -> None:
@@ -59,17 +59,17 @@ def test_the_name_is_taken_as_gunicorn_hands_the_header_over(lines: tuple[bytes,
 @pytest.mark.parametrize(
     ("values", "domain", "wanted"),
     [
-        (["dawid@example.org"], "example.org", "dawid"),
-        (["Dawid@Example.ORG"], "example.org", "Dawid"),
-        (["dawid@example.org", "dawid@example.org"], "example.org", "dawid"),
-        (["dawid@example.org, dawid@example.org"], "example.org", "dawid"),
-        (["dawid@other.org"], "example.org", None),
-        (["dawid@sub.example.org"], "example.org", None),
+        (["oscar@example.org"], "example.org", "oscar"),
+        (["Oscar@Example.ORG"], "example.org", "Oscar"),
+        (["oscar@example.org", "oscar@example.org"], "example.org", "oscar"),
+        (["oscar@example.org, oscar@example.org"], "example.org", "oscar"),
+        (["oscar@other.org"], "example.org", None),
+        (["oscar@sub.example.org"], "example.org", None),
         (["@example.org"], "example.org", None),
         (["a@b@example.org"], "example.org", None),
-        (["dawid"], "example.org", "dawid"),
-        (["dawid", "eve"], "", None),
-        (["dawid", "dawid"], "", "dawid"),
+        (["oscar"], "example.org", "oscar"),
+        (["oscar", "eve"], "", None),
+        (["oscar", "oscar"], "", "oscar"),
         ([], "example.org", ""),
         ([""], "", None),
         ([" , "], "", None),
@@ -81,8 +81,8 @@ def test_a_login_with_the_configured_domain_is_its_name(values: list[str], domai
 
 
 def test_the_description_of_a_refused_name_never_holds_it() -> None:
-    said = describe(["Dawid.C@example.org", "x y,ä\x01"])
-    assert "Dawid" not in said and "example" not in said and "x y" not in said
+    said = describe(["Oscar.C@example.org", "x y,ä\x01"])
+    assert "Oscar" not in said and "example" not in said and "x y" not in said
     assert said.startswith("copies=2 parts=3 length=")
     for part in ("lower", "upper", "dot_dash_underscore", "other_ascii", "non_ascii", "control"):
         assert part in said
@@ -93,19 +93,19 @@ def test_the_description_of_a_refused_name_never_holds_it() -> None:
 @pytest.mark.parametrize(
     ("values", "wanted"),
     [
-        ([], "dawid"),
-        (["Dawid Ciepiela"], "Dawid Ciepiela"),
-        ([" Dawid ", "Dawid"], "Dawid"),
-        (["Ciepiela, Dawid"], "Ciepiela, Dawid"),
+        ([], "oscar"),
+        (["Oscar Owens"], "Oscar Owens"),
+        ([" Oscar ", "Oscar"], "Oscar"),
+        (["Owens, Oscar"], "Owens, Oscar"),
         (["Łukasz".encode().decode("latin-1")], "Łukasz"),
-        (["\xff\xfe"], "dawid"),
-        (["a\x01b"], "dawid"),
-        (["x" * 65], "dawid"),
-        (["  "], "dawid"),
+        (["\xff\xfe"], "oscar"),
+        (["a\x01b"], "oscar"),
+        (["x" * 65], "oscar"),
+        (["  "], "oscar"),
     ],
 )
 def test_the_display_name_is_remote_name_when_it_is_usable(values: list[str], wanted: str) -> None:
-    assert display_name(values, "dawid") == wanted
+    assert display_name(values, "oscar") == wanted
 
 
 def joined(app: Flask, method: str, path: str, remote: str, **extra: str) -> tuple[int, str, str]:
@@ -127,12 +127,12 @@ def test_every_mode_refuses_a_name_it_cannot_use_and_logs_only_its_shape(
         "imports": "/import/cancel",
         "servers": "/servers/create",
     }
-    status, _, body = joined(app, "POST" if mode != "view" else "GET", path.get(mode, "/server/start"), "dawid,eve")
+    status, _, body = joined(app, "POST" if mode != "view" else "GET", path.get(mode, "/server/start"), "oscar,eve")
     assert status == 403 and "Your account name cannot be used here" in body
-    assert "dawid" not in body and "eve" not in body
+    assert "oscar" not in body and "eve" not in body
     err = capsys.readouterr().err
     assert "refused: a Remote-User the portal cannot use: copies=1 parts=2 length=9" in err and "comma=True" in err
-    assert "dawid" not in err and "eve" not in err
+    assert "oscar" not in err and "eve" not in err
 
 
 def test_the_open_paths_answer_without_a_usable_name(site: Portal) -> None:
@@ -148,33 +148,33 @@ def sleeping(site: Portal) -> None:
 
 def test_a_header_sent_twice_alike_starts_the_server(site: Portal) -> None:
     sleeping(site)
-    token = make_token(SECRET, "start", "dawid", NOW)
-    response = site.post("/server/start", maintainer("dawid, dawid"), token=token)
+    token = make_token(SECRET, "start", "oscar", NOW)
+    response = site.post("/server/start", maintainer("oscar, oscar"), token=token)
     assert response.headers["location"] == "/s/main/?m=start_asked"
-    assert [r["by"] for r in control.list_requests(site.root / "control")] == ["dawid"]
+    assert [r["by"] for r in control.list_requests(site.root / "control")] == ["oscar"]
 
 
 def test_the_owners_login_starts_the_server_with_the_user_domain(site: Portal) -> None:
-    """Authelia's users are mail addresses (<name>@<domain>): with USER_DOMAIN the name is theirs."""
+    """The proxy's users are mail addresses (<name>@<domain>): with USER_DOMAIN the name is theirs."""
     sleeping(site)
-    login = maintainer("dawid@example.org") | {"remote-groups": "family,admins,two_factor,maintainers"}
-    token = make_token(SECRET, "start", "dawid", NOW)
+    login = maintainer("oscar@example.org") | {"remote-groups": "family,admins,two_factor,maintainers"}
+    token = make_token(SECRET, "start", "oscar", NOW)
     assert site.post("/server/start", login, token=token).status == 403
     site.control = portal.create_app(make_config(site.root, "control", user_domain="example.org"))
     site.view = portal.create_app(make_config(site.root, "view", user_domain="example.org"))
-    assert "Signed in as dawid" in text(site.get("/s/main/", login))
+    assert "Signed in as oscar" in text(site.get("/s/main/", login))
     assert site.post("/server/start", login, token=token).headers["location"] == "/s/main/?m=start_asked"
-    assert [r["by"] for r in control.list_requests(site.root / "control")] == ["dawid"]
+    assert [r["by"] for r in control.list_requests(site.root / "control")] == ["oscar"]
 
 
 def test_the_header_shows_who_is_signed_in_and_the_footer_the_version(site: Portal) -> None:
-    page = text(handle(site.view, "GET", "/servers", family() | {"remote-name": "<Anna & Co>"}))
-    assert '<span class="avatar" aria-hidden="true">&lt;</span><span class="name">&lt;Anna &amp; Co&gt;</span>' in page
-    assert "Signed in as &lt;Anna &amp; Co&gt;" in page and "<Anna" not in page
+    page = text(handle(site.view, "GET", "/servers", family() | {"remote-name": "<Alice & Co>"}))
+    assert '<span class="avatar" aria-hidden="true">&lt;</span><span class="name">&lt;Alice &amp; Co&gt;</span>' in page
+    assert "Signed in as &lt;Alice &amp; Co&gt;" in page and "<Alice" not in page
     assert f"<span>minecraft-portal {__version__}</span>" in page
     assert 'class="sign-out"' not in page and '<html lang="en">' in page
     plain = text(handle(site.view, "GET", "/s/main/join", family()))
-    assert '<span class="avatar" aria-hidden="true">A</span><span class="name">anna</span>' in plain
+    assert '<span class="avatar" aria-hidden="true">A</span><span class="name">alice</span>' in plain
 
 
 def test_the_sign_out_link_is_shown_when_set(tmp_path: pathlib.Path, site: Portal) -> None:
@@ -201,14 +201,14 @@ def test_the_friend_note_is_shown_only_for_a_friend(site: Portal) -> None:
 def test_the_files_still_refuse_a_name_outside_the_allowlist() -> None:
     """Behind who(): signup's own check, for a caller that skipped it."""
     with pytest.raises(signup.Refused, match="user"):
-        signup.valid_user("dawid@example.org")
+        signup.valid_user("oscar@example.org")
 
 
 def test_the_servers_page_and_the_switcher_have_the_same_frame(site: Portal) -> None:
     for target in ("/servers", "/s/creative/packs"):
-        shown = text(site.get(target, family() | {"remote-name": "Anna"}))
+        shown = text(site.get(target, family() | {"remote-name": "Alice"}))
         assert '<a class="skip" href="#main">Skip to content</a>' in shown and '<main id="main">' in shown
-        assert '<span class="name">Anna</span>' in shown and "<span>Signed in as Anna</span>" in shown
+        assert '<span class="name">Alice</span>' in shown and "<span>Signed in as Alice</span>" in shown
     shown = text(site.get("/s/creative/packs", family()))
     # The switcher is in the server strip, below the top bar.
     assert shown.index('<div class="user">') < shown.index("</header>") < shown.index('<div class="where">')

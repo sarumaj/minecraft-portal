@@ -395,11 +395,11 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         return signup.request_states(signup.read_requests(files.requests), signup.read_decisions(files.decisions))
 
     def reserved(self, here: Here) -> frozenset[str]:
-        """The inventory's names (RESERVED), main's alone (owner decision 3)."""
+        """The always-admitted names (RESERVED), main's alone."""
         return self.config.reserved if here.server.id == servers.MAIN else frozenset()
 
     def may_start(self, here: Here) -> bool:
-        """Whether the person may start the server (owner decision 4): a maintainer, its
+        """Whether the person may start the server: a maintainer, its
         manager, or a family member on its whitelist."""
         if here.role.manages:
             return True
@@ -537,7 +537,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         return cards
 
     def public_pack(self, server: servers.Server) -> packs.Pack | None:
-        """The modpack an active server runs (minecraft-pack's CURRENT.txt), the upload of exactly
+        """The modpack an active server runs (the pack job's CURRENT.txt), the upload of exactly
         that name its packs folder lists; None for a server not active, without a pack, or one
         not listed (never another upload). The callers want a fresh servers-status besides."""
         if not server.active:
@@ -767,7 +767,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
         return attachment(opened, name, "application/gzip")
 
     def accounts(self, here: Here) -> signup.Json:
-        """The names' Minecraft accounts, from minecraft-whitelist's status (a hint only)."""
+        """The names' Minecraft accounts, from the whitelist job's status (a hint only)."""
         try:
             data: Any = json.loads(read_capped(self.paths(here).accounts, STATUS_MAX) or b"{}")
         except Unreadable, ValueError:
@@ -1153,7 +1153,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
 
     def post_settings(self) -> Response:
         """The settings by the server's manager or a maintainer (control): the ones the form
-        gives that the inventory does not set, each one of its values."""
+        gives that the deployment does not set, each one of its values."""
         checked = self.checked_form(PURPOSE_SETTINGS, "", lambda role: role.manages)
         if isinstance(checked, Response):
             return checked
@@ -1587,7 +1587,7 @@ class Portal:  # pylint: disable=too-many-public-methods  # a method per route a
 
 
 def client() -> str:
-    """Who asks, for the front page's limit: the proxy's X-Real-Ip (Traefik's: the address it was
+    """Who asks, for the front page's limit: the proxy's X-Real-Ip (the address the proxy was
     reached from, a visitor's own copy replaced) when it is an IP address, else the peer's."""
     try:
         return str(ipaddress.ip_address(request.headers.get("X-Real-Ip", "").strip()))

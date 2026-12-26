@@ -69,11 +69,11 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # A family member may stop a server for another once it has been empty this long.
     replace_empty_minutes: int = 3
     server_requests_dir: Path = Path("/data/server-requests")
-    # Server names no server may take besides lifecycle.RESERVED (the role's minecraft_reserved_names).
+    # Server names no server may take besides lifecycle.RESERVED (the deployment's own).
     reserved_servers: frozenset[str] = frozenset()
     servers_status_file: Path = Path("/data/servers-status/status.json")
     people_file: Path = Path("/data/people/people.json")
-    # The servers while the host's servers-status is not there yet (read-only); goes in step F.
+    # The servers while the host's servers-status is not there yet (read-only).
     servers: tuple[str, ...] = ("main",)
     read_only: bool = False
     max_connections: int = 32

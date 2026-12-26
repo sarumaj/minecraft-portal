@@ -140,9 +140,9 @@ def every_destructive_page(site: Portal) -> dict[str, str]:
     """A maintainer's pages with every destructive action on them: the stop, restart and bans of
     a running server, a removal, a pack's deletion, a restore, an import's cancellation."""
     status(site, "online", ("Alex_1",))
-    assert site.post("/join", family(), kind="self", name="Anna_1").status == 303
+    assert site.post("/join", family(), kind="self", name="Alice_1").status == 303
     request_id = str(site.states()[0]["id"])
-    assert site.post("/join/decide", maintainer(), id=request_id, name="Anna_1", action="approve").status == 303
+    assert site.post("/join/decide", maintainer(), id=request_id, name="Alice_1", action="approve").status == 303
     (site.packs_dir / "old.mrpack").write_bytes(b"x")
     (site.packs_dir / "new.mrpack").write_bytes(b"x")
     (site.packs_dir / "CURRENT.txt").write_text("The server runs new.mrpack\n")
@@ -164,7 +164,7 @@ def test_every_destructive_action_waits_for_its_confirmation(site: Portal) -> No
     # Restart, stop, a player's ban and a typed name's ban; Remove; Delete; Restore; Cancel.
     assert counts == {"/s/main/": 4, "/s/main/join": 1, "/s/main/packs": 1, "/s/main/backups": 1, "/s/main/import": 1}
     join = pages["/s/main/join"]
-    assert 'value="remove" class="danger">Remove Anna_1</button>' in join
+    assert 'value="remove" class="danger">Remove Alice_1</button>' in join
     assert re.search(r'<button name="action" value="remove"(?![^>]*danger)', join) is None
     backups = pages["/s/main/backups"]
     assert "The world goes back to 2026-12-13 10:00 UTC." in backups
@@ -277,7 +277,7 @@ def test_a_refusal_shows_a_cross_and_a_success_a_check(site: Portal) -> None:
 
 
 def test_a_server_strip_names_the_server_and_the_role(site: Portal) -> None:
-    shown: Any = page(site, "/s/creative/packs", family("maciej"))
+    shown: Any = page(site, "/s/creative/packs", family("milo"))
     assert '<div class="where"><svg class="block"' in shown
     assert '<span class="badge role"><svg class="px i-person"' in shown and "you manage it" in shown
     assert '<label for="switch-id">Server<select id="switch-id" name="id">' in shown

@@ -1,6 +1,6 @@
 """Shared fixtures: the six modes on one set of folders, as the containers mount them (a folder
 per function, in each a folder per server: main and creative), the host's servers-status and the
-role's people.json, and requests made through Flask's test client at a fixed time."""
+host's people.json, and requests made through Flask's test client at a fixed time."""
 
 # The test names say what each test checks.
 # pylint: disable=missing-function-docstring
@@ -28,8 +28,8 @@ from minecraft_portal.security import make_token
 NOW = 1_797_242_400.0
 SECRET = b"0123456789abcdef0123456789abcdef-test"
 HOST = "mc.example.org"
-# The two servers the host reports: main (today's, owned by dawid, the host's own: "kind": "role")
-# and creative (dawid's too, managed by maciej, self-service: "kind": "panel"), each with its instance.
+# The two servers the host reports: main (today's, owned by oscar, the host's own: "kind": "role")
+# and creative (oscar's too, managed by milo, self-service: "kind": "panel"), each with its instance.
 INSTANCES = {"main": "0123456789abcdef0123456789abcdef", "creative": "fedcba9876543210fedcba9876543210"}
 # The per-function folders, each with a folder per server (the host makes those).
 PER_SERVER = ("requests", "decisions", "status", "packs", "applied", "imports", "import-status", "backups")
@@ -59,7 +59,7 @@ def servers_status(root: pathlib.Path, now: float | None = None, **servers: Any)
             "kind": "role",
             "state": "active",
             "tier": "medium",
-            "owner": "dawid",
+            "owner": "oscar",
             "managers": [],
             "stale_grants": [],
         },
@@ -70,8 +70,8 @@ def servers_status(root: pathlib.Path, now: float | None = None, **servers: Any)
             "kind": "panel",
             "state": "active",
             "tier": "small",
-            "owner": "dawid",
-            "managers": ["maciej"],
+            "owner": "oscar",
+            "managers": ["milo"],
             "stale_grants": [],
         },
     }
@@ -94,18 +94,18 @@ def servers_status(root: pathlib.Path, now: float | None = None, **servers: Any)
     return content
 
 
-# The people as the role renders them: anna's and maciej's Minecraft names are the inventory's
-# (so they are on main's whitelist, owner decision 4, and on no other server's); maciej is
+# The people as the host writes them: alice's and milo's Minecraft names are always admitted
+# (RESERVED: so they are on main's whitelist, and on no other server's); milo is
 # family alone (creative's manager).
 PEOPLE = {
-    "dawid": {"groups": ["family", "maintainers"]},
-    "anna": {"groups": ["family"], "minecraft": ["Steve"]},
-    "maciej": {"groups": ["family"], "minecraft": ["Alex"]},
+    "oscar": {"groups": ["family", "maintainers"]},
+    "alice": {"groups": ["family"], "minecraft": ["Steve"]},
+    "milo": {"groups": ["family"], "minecraft": ["Alex"]},
 }
 
 
 def people(root: pathlib.Path, found: dict[str, Any] | None = None) -> None:
-    """The role's people.json (written)."""
+    """The host's people.json (written)."""
     (root / "people" / "people.json").write_text(json.dumps({"v": 1, "people": PEOPLE if found is None else found}))
 
 
@@ -314,11 +314,11 @@ def modpack(index: Any = None, extra: dict[str, bytes] | None = None) -> bytes:
     return buffer.getvalue()
 
 
-def family(user: str = "anna") -> dict[str, str]:
+def family(user: str = "alice") -> dict[str, str]:
     return {"remote-user": user, "remote-groups": "family", "remote-email": f"{user}@example.org", "host": HOST}
 
 
-def maintainer(user: str = "dawid") -> dict[str, str]:
+def maintainer(user: str = "oscar") -> dict[str, str]:
     return {"remote-user": user, "remote-groups": "family,maintainers", "host": HOST}
 
 

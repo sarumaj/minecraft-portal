@@ -1,4 +1,4 @@
-"""The file contract with the host's minecraft-whitelist: requests.json and decisions.json as
+"""The file contract with the host's whitelist job: requests.json and decisions.json as
 the portal writes them, byte for byte (golden files), read by the host's own code
 (whitelist_contract.py) into the same states and the same whitelist; and the files the old
 sign-up page wrote are read by the portal as they are."""
@@ -34,14 +34,14 @@ def fixture_fixed_ids(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def scenario(site: Portal) -> None:
     """Requests and decisions covering every kind and action."""
-    site.post("/join", family("anna"), now=NOW, name="Bob_1", kind="self")
-    site.post("/join", family("anna"), now=NOW + 60, name="Carl", kind="friend", note="my cousin")
-    site.post("/join", family("maciej"), now=NOW + 120, name="Dora", kind="self")
+    site.post("/join", family("alice"), now=NOW, name="Bob_1", kind="self")
+    site.post("/join", family("alice"), now=NOW + 60, name="Carl", kind="friend", note="my cousin")
+    site.post("/join", family("milo"), now=NOW + 120, name="Dora", kind="self")
     states = {s["name"]: s["id"] for s in site.states()}
     site.post("/join/decide", maintainer(), now=NOW + 300, id=states["Bob_1"], name="Bob_1", action="approve")
     site.post("/join/decide", maintainer(), now=NOW + 360, id=states["Carl"], name="Carl", action="deny")
     site.post("/join/decide", maintainer(), now=NOW + 420, id=states["Dora"], name="Dora", action="approve")
-    site.post("/join/decide", maintainer("maciej"), now=NOW + 480, id=states["Dora"], name="Dora", action="remove")
+    site.post("/join/decide", maintainer("milo"), now=NOW + 480, id=states["Dora"], name="Dora", action="remove")
 
 
 @pytest.mark.usefixtures("fixed_ids")
@@ -81,19 +81,19 @@ def test_the_old_sign_up_pages_files_are_read_as_they_are(site: Portal) -> None:
             "name": "Old_1",
             "kind": "friend",
             "note": "from before",
-            "requested_by": "anna",
-            "requested_by_email": "anna@example.org",
+            "requested_by": "alice",
+            "requested_by_email": "alice@example.org",
             "created": "2026-12-01T10:00:00Z",
         }
     ]
     old_decisions = [
-        {"id": "0123456789abcdef", "name": "Old_1", "action": "approve", "by": "dawid", "at": "2026-12-01T11:00:00Z"}
+        {"id": "0123456789abcdef", "name": "Old_1", "action": "approve", "by": "oscar", "at": "2026-12-01T11:00:00Z"}
     ]
     (site.folder("requests") / "requests.json").write_text(json.dumps(old_requests, indent=1))
     (site.folder("decisions") / "decisions.json").write_text(json.dumps(old_decisions, indent=1))
     assert [(s["name"], s["status"]) for s in site.states()] == [("Old_1", "approved")]
     # A new request is appended; the old entry stays as it was.
-    site.post("/join", family("maciej"), name="New_1", kind="self")
+    site.post("/join", family("milo"), name="New_1", kind="self")
     entries = json.loads((site.folder("requests") / "requests.json").read_text())
     assert entries[0] == old_requests[0] and entries[1]["name"] == "New_1"
 

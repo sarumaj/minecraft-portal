@@ -18,8 +18,8 @@ from typing import Any, cast
 
 # A form's token holds this many hours.
 TOKEN_HOURS = 12
-# A person's name as the portal uses it (the tokens, the files the host reads: minecraft-whitelist
-# and minecraft-control refuse a whole file with another).
+# A person's name as the portal uses it (the tokens, the files the host reads: the whitelist job
+# and the control job refuse a whole file with another).
 USER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 # A header value's optional whitespace (RFC 9110, 5.6.3) and a display name's length at most.
 OWS = " \t"
@@ -55,7 +55,7 @@ class Unreadable(Exception):
 
 
 def groups_of(header: str) -> set[str]:
-    """Authelia's Remote-Groups (comma-separated) as a set."""
+    """The proxy's Remote-Groups (comma-separated) as a set."""
     return {group.strip() for group in header.split(",") if group.strip()}
 
 
@@ -77,7 +77,7 @@ def single(values: Sequence[str]) -> str | None:
 def remote_user(values: Sequence[str], domain: str = "") -> str | None:
     """The person's name from the proxy's Remote-User copies: "" when there is none, None when it
     cannot be used (copies that differ, an empty one, or a name outside USER). A login of the form
-    <name>@<domain> (Authelia's, when its users are mail addresses) is <name> for the configured
+    <name>@<domain> (when the proxy's users are mail addresses) is <name> for the configured
     domain alone; any other address is refused."""
     if not values:
         return ""

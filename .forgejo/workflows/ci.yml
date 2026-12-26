@@ -1,7 +1,7 @@
 ---
 # The portal: formatting, lint, strict types and the tests with their coverage; then the image,
-# built and started once for every change, and pushed to the registry for the HomeLab's
-# minecraft role (README.md, Deployment) from main, a version tag and the weekly run. A version
+# built and started once for every change, and pushed to this Forgejo's container registry
+# (README.md, Deployment) from main, a version tag and the weekly run. A version
 # tag (vX.Y.Z, the release bot's, .cz.toml) also gets its Forgejo release once its image is
 # pushed, with the version's section of CHANGELOG.md as the notes.
 name: CI
@@ -66,7 +66,7 @@ jobs:
           setpriv --reuid=tester --regid=tester --init-groups --reset-env \
             sh -c 'cd "$1" && .venv/bin/coverage run -m pytest --junitxml=junit.xml && .venv/bin/coverage xml' sh "$PWD"
 
-      # The results and the coverage as one comment on the pull request (dawid/ci-actions),
+      # The results and the coverage as one comment on the pull request (a shared action),
       # also when tests failed.
       - name: Test report
         if: always() && steps.tests.outcome != 'skipped'
@@ -75,8 +75,8 @@ jobs:
           junit: junit.xml
           coverage: coverage.xml
 
-  # Built in the rootless Docker of ubuntu-latest (dawid's runner; docker jobs have no Docker),
-  # from the newest base image and without cache, and started once (read-only, as the HomeLab
+  # Built in the rootless Docker of ubuntu-latest (a runner with Docker; docker jobs have none),
+  # from the newest base image and without cache, and started once (read-only, as a deployment
   # runs it) to answer its health check. Pushed only from main, a version tag, the weekly run
   # and a manual one; a pull request's image is built and checked only.
   image:
@@ -137,8 +137,8 @@ jobs:
                 python3 -I -m minecraft_portal.health && echo "$MODE healthy"'
           done
 
-      # The owner's token for the registry (secret PACKAGES_TOKEN, set by the homelab's
-      # forgejo role: forgejo_package_writers): the run's own token may not push there.
+      # A token that may write the registry's packages (secret PACKAGES_TOKEN): the run's own
+      # token may not push there.
       - name: Sign in to the registry
         if: steps.tags.outputs.push == 'true'
         env:

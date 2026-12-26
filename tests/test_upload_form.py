@@ -24,7 +24,7 @@ Fields = list[tuple[str, str | None, bytes]]
 
 
 def token() -> bytes:
-    return make_token(SECRET, "packs", "dawid", NOW).encode()
+    return make_token(SECRET, "packs", "oscar", NOW).encode()
 
 
 def send(site: Portal, body: bytes, kind: str = KIND) -> tuple[int, str]:
