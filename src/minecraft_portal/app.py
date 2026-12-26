@@ -101,9 +101,11 @@ from . import (
     mods,
     oidc,
     packs,
+    policy,
     profiles,
     servers,
     signup,
+    store,
     ui,
 )
 from .config import Config
@@ -202,6 +204,8 @@ MODS_CSP = CSP.replace("img-src 'self';", f"img-src 'self' {mods.ICON_PREFIX.rst
 PURPOSE_PROFILE = "profile"
 # The portal's own sign-out (AUTH_MODE=oidc).
 PURPOSE_SIGN_OUT = "sign-out"
+# A role granted or revoked in the portal (view, PORTAL_DB).
+PURPOSE_ROLES = "roles"
 LOOKUPS_PER_HOUR = 10
 # The deleted servers' and the access page's states a server is deleted from (a failed creation too).
 DELETABLE = ("active", "failed")
@@ -227,6 +231,19 @@ PACK_SECONDS = 300
 
 # The portal's own sign-in's paths (AUTH_MODE=oidc, view): never sent on to /signin.
 SIGN_IN_PATHS = frozenset({"/signin", "/auth/callback", "/signout"})
+
+
+# The permission an upload's page needs (its form's checks before the body is read).
+UPLOAD_PERMISSIONS = {"packs": "server.packs.upload", "import": "server.import"}
+# The permissions that make the server page's "For the maintainers" part.
+MANAGING = frozenset({"server.stop", "server.restart", "server.settings", "server.players", "server.ops"})
+
+
+def only_for(permission: str) -> str:
+    """The refusal's text key for a server permission: who holds it (by its least role)."""
+    least = policy.SERVER_PERMISSIONS.get(permission, policy.ADMIN)
+    keys = {policy.VIEWER: "forbidden", policy.PLAYER: "forbidden", policy.MANAGER: "managers_only"}
+    return (keys | {policy.OWNER: "owners_only"}).get(least, "maintainers_only")
 
 
 def is_open(path: str) -> bool:
@@ -297,14 +314,17 @@ def paths_of(config: Config, server_id: str) -> Paths:
 @dataclasses.dataclass(frozen=True)
 class Here:
     """A request's server: every server, the one asked for, the person (Remote-User) and their
-    role on it, people.json, and whether the portal may write (not READ_ONLY, a fresh status)."""
+    highest role on it (policy.ROLES, "" for none), people.json, whether the portal may write (not
+    READ_ONLY, a fresh status), and the person's permissions there."""
 
     all: servers.Servers
     server: servers.Server
     user: str
-    role: servers.Role
+    role: str
     people: dict[str, servers.Person] | None
     writable: bool
+    # The person's permissions on the server (policy.SERVER_PERMISSIONS they hold).
+    can: frozenset[str] = frozenset()
 
     @property
     def open(self) -> bool:
@@ -421,6 +441,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.lookup_limit = Limit(LOOKUPS_PER_HOUR, 3600.0)
         # The mods pages' search at Modrinth (view), its answers kept, and each person's searches.
         self.modrinth = mods.Modrinth(config.modrinth_api, config.modrinth_contact)
+        # Who may do what (policy.py: Casbin's enforcer, the grants of the policy snapshot), and
+        # the grants' database (PORTAL_DB, view alone: it writes the snapshot).
+        self.policy = policy.Policy(config.policy_file)
+        self.database: store.Store | None = None
+        if config.portal_db is not None and config.policy_file is not None and config.mode == "view":
+            self.database = store.Store(config.portal_db, config.policy_file)
         self.search_limit = Limit(SEARCHES_PER_MINUTE, 60.0)
         # The portal's own sign-in (AUTH_MODE=oidc): the sessions in every mode, the client in view.
         self.sessions: oidc.Sessions | None = None
@@ -444,17 +470,41 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     # Who may do what, on which server.
 
-    def player(self) -> bool:
-        """Whether the person is a player (one of PLAYER_GROUPS)."""
-        return bool(who().groups & self.config.player_groups)
+    def person(self) -> policy.Person:
+        """The request's person as the rules see them (read once a request): an admin by the
+        sign-in's groups (ADMIN_GROUPS) and, while it is there, people.json (a former admin's session
+        changes nothing); a player by the sign-in's (PLAYER_GROUPS), and by people.json too for the
+        host's manager grants."""
+        found = g.get("person")
+        if isinstance(found, policy.Person):
+            return found
+        user, groups = who().user or "", who().groups
+        people = self.people()
+        player = bool(groups & self.config.player_groups)
+        g.person = found = policy.Person(
+            user=user,
+            admin=bool(groups & self.config.admin_groups) and servers.in_people(people, user, self.config.admin_groups),
+            player=player,
+            host_player=player and servers.in_people(people, user, self.config.player_groups),
+        )
+        return found
+
+    def people(self) -> dict[str, servers.Person] | None:
+        """The host's people.json (None while it is missing)."""
+        return servers.read_people(self.config.people_file)
+
+    def allowed(self, permission: str, server: servers.Server | None = None) -> bool:
+        """Whether the request's person holds the permission (on the server): policy.Policy.allowed,
+        the one check every page and writer makes."""
+        return self.policy.allowed(self.person(), permission, server)
 
     def member(self) -> bool:
-        """Whether the person may use the portal at all (a player or an admin)."""
-        return self.player() or self.maintainer()
+        """Whether the person may use the portal at all (a role somewhere: policy.Policy.member)."""
+        return self.policy.member(self.person())
 
     def maintainer(self) -> bool:
-        """Whether the person is an admin, a maintainer (one of ADMIN_GROUPS)."""
-        return bool(who().groups & self.config.admin_groups)
+        """Whether the person is an admin (the global permissions: servers.create among them)."""
+        return self.allowed("servers.create")
 
     def names_of(self, user: str, people: dict[str, servers.Person] | None) -> tuple[tuple[str, ...], bool]:
         """The person's Minecraft names and whether they are the host's (profiles.own_names:
@@ -479,17 +529,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         server = every.get(server_id)
         if server is None:
             return None
-        people = servers.read_people(self.config.people_file)
-        user = who().user or ""
-        role = servers.role_of(
-            server,
-            user,
-            family=self.player(),
-            maintainer=self.maintainer(),
-            people=people,
-            groups=(self.config.player_groups, self.config.admin_groups),
-        )
-        return Here(every, server, user, role, people, not self.config.read_only and every.fresh)
+        people = self.people()
+        person = self.person()
+        can = frozenset(name for name in policy.SERVER_PERMISSIONS if self.policy.allowed(person, name, server))
+        role = self.policy.top_role(person, server)
+        # The host's owner (an admin while it counts) is shown as the owner, as before roles.
+        if role == policy.ADMIN and server.owner == person.user:
+            role = policy.OWNER
+        return Here(every, server, person.user, role, people, not self.config.read_only and every.fresh, can)
 
     def paths(self, here: Here) -> Paths:
         """The server's paths."""
@@ -505,15 +552,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.config.reserved if here.server.id == servers.MAIN else frozenset()
 
     def may_start(self, here: Here) -> bool:
-        """Whether the person may start the server: a maintainer, its
-        manager, or a family member on its whitelist."""
-        if here.role.manages:
+        """Whether the person may start the server: server.start, and server.stop too (its managers,
+        owners, the admins) or its whitelist."""
+        if "server.start" not in here.can:
+            return False
+        if "server.stop" in here.can:
             return True
         states = self.states(here)
         names, host = self.names_of(here.user, here.people)
-        return here.role.family and servers.whitelisted(
-            here.user, here.server, states, names, self.reserved(here), host
-        )
+        return servers.whitelisted(here.user, here.server, states, names, self.reserved(here), host)
 
     def conflict(self, here: Here) -> ui.Conflict | None:
         """The server that runs instead of this one (servers-status running), None when none
@@ -534,7 +581,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         empty = every.empty_since if every.running_players == 0 and control.parse_time(every.empty_since) > 0 else ""
         long_empty = bool(empty) and now - control.parse_time(empty) >= self.config.replace_empty_minutes * 60
         on_other = self.here(other.id, every)
-        manages_other = on_other is not None and on_other.role.manages
+        manages_other = on_other is not None and "server.stop" in on_other.can
         sleeps_at = (
             ui.when(control.parse_time(empty) + status.sleep_minutes * 60) if empty and status.sleep_minutes else ""
         )
@@ -605,17 +652,16 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         no request may be made for the server now)."""
         return make_token(self.config.secret, purpose, here.user, self.clock()) if allowed and here.open else ""
 
-    def visit(self, server_id: str, allowed: Callable[[servers.Role], bool] | None = None) -> Here | Response:
-        """A server's page's checks: a member, a listed server, and allowed (else 403
-        managers_only, or maintainers_only when only maintainers are)."""
+    def visit(self, server_id: str, permission: str = "server.view") -> Here | Response:
+        """A server's page's checks: a member, a listed server, and the permission there (else 403
+        with who holds it: only_for)."""
         if not self.member():
             return self.page_error(403, "forbidden")
         here = self.here(server_id)
         if here is None:
             return self.page_error(404, "not_found")
-        if allowed is not None and not allowed(here.role):
-            only = "managers_only" if allowed(servers.Role(member=True, manager=True)) else "maintainers_only"
-            return self.page_error(403, only, here)
+        if permission not in here.can:
+            return self.page_error(403, only_for(permission), here)
         return here
 
     def front_page(self) -> Response:
@@ -754,6 +800,109 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         response.delete_cookie(oidc.SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
+    # The roles granted in the portal (policy.py; view keeps them in PORTAL_DB).
+
+    def candidates(self) -> list[str]:
+        """Whom a role may be given: people.json's people (none without it)."""
+        return sorted(self.people() or {})
+
+    def roles_context(self, here: Here) -> dict[str, Any]:
+        """The access page's roles: the grants on the server (of its instance) with who gave them,
+        whether the person may take each back, the roles they may give there and to whom, and the
+        form's token ("" while nothing may be given or taken back); roles_on false without the
+        database."""
+        database, person, server = self.database, self.person(), here.server
+        if database is None:
+            return {"roles_on": False}
+        shown = [
+            (found, by, ui.when(at), self.policy.may_grant(person, found.role, server))
+            for found, by, at in database.grants()
+            if (found.server, found.instance) == (server.id, server.instance)
+        ]
+        offered = [role for role in policy.SERVER_ROLES if self.policy.may_grant(person, role, server)]
+        return {
+            "roles_on": True,
+            "role_grants": shown,
+            "role_offered": offered,
+            "role_people": self.candidates(),
+            "roles_token": self.token(here, PURPOSE_ROLES, bool(offered) or any(item[3] for item in shown)),
+        }
+
+    def roles_page(self) -> Response:
+        """The roles given in the portal (the admins': roles.manage): the global ones, with their
+        form, and every server's."""
+        every = self.maintainers_page("roles.manage")
+        if isinstance(every, Response):
+            return every
+        database, now = self.database, self.clock()
+        grants = database.grants() if database is not None else []
+        titles = {server.id: server.title for server in every.servers}
+        return self.page(
+            "roles.html",
+            roles_on=database is not None,
+            global_grants=[(found, by, ui.when(at)) for found, by, at in grants if not found.server],
+            server_grants=[
+                (found, by, ui.when(at), titles.get(found.server, found.server))
+                for found, by, at in grants
+                if found.server
+            ],
+            role_people=self.candidates(),
+            global_roles=policy.GLOBAL_ROLES,
+            token=(
+                make_token(self.config.secret, PURPOSE_ROLES, who().user or "", now)
+                if database is not None and not self.config.read_only
+                else ""
+            ),
+            message=self.message(),
+        )
+
+    # pylint: disable-next=too-many-return-statements,too-many-branches  # one per check
+    def post_role(self, action: str) -> Response:
+        """A role given or taken back (view, PORTAL_DB): on a listed server of the form's instance
+        (server, instance) or globally (server ""), a role the person may give there
+        (policy.Policy.may_grant), to one of the candidates; from the page, with the person's token,
+        while the portal may write."""
+        database, user = self.database, who().user or ""
+        if not self.member():
+            return self.page_error(403, "forbidden")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        server_id, role, person = form.get("server", ""), form.get("role", ""), form.get("person", "").strip()
+        here = self.here(server_id) if server_id else None
+        if server_id and here is None:
+            return see_other("/servers?m=server_unknown")
+        back_to = here.server.href("access") if here is not None else "/roles"
+        if database is None:
+            return see_other(f"{back_to}?m=roles_off")
+        if self.config.read_only or (here is not None and not here.writable):
+            return see_other(f"{back_to}?m=read_only")
+        if here is not None and form.get("instance", "") != here.server.instance:
+            return see_other(f"{back_to}?m=stale_instance")
+        if not token_valid(self.config.secret, PURPOSE_ROLES, user, form.get("token", ""), self.clock()):
+            return see_other(f"{back_to}?m=token")
+        server = here.server if here is not None else None
+        if not self.policy.may_grant(self.person(), role, server):
+            return see_other(f"{back_to}?m=role_refused")
+        found = policy.Grant(person, role, server.id if server else "", server.instance if server else "")
+        authority = None
+        if server is not None and policy.ADMIN not in self.policy.roles_on(self.person(), server):
+            # An owner's right, read again inside the change's transaction: a revocation meanwhile counts.
+            owner = policy.Grant(self.person().grantee, policy.OWNER, server.id, server.instance)
+            authority = functools.partial(store.Store.holds, found=owner)
+        try:
+            if action == "grant":
+                if person not in self.candidates():
+                    return see_other(f"{back_to}?m=person_unknown")
+                database.grant(found, user, self.clock(), authority)
+            else:
+                database.revoke(found, authority)
+        except store.StoreRefused as refusal_key:
+            return see_other(f"{back_to}?m={refusal_key}")
+        return see_other(f"{back_to}?m=" + ("role_granted" if action == "grant" else "role_revoked"))
+
     def servers_page(self) -> Response:
         """The servers: each with its title, address, state, owner and the person's role."""
         if not self.member():
@@ -762,12 +911,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         cards: list[ui.ServerCard] = []
         for server in every.servers:
             here = cast(Here, self.here(server.id, every))
+            if "server.view" not in here.can:
+                continue
             status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
             cards.append(
                 ui.ServerCard(
                     server,
                     status.state,
-                    here.role.name,
+                    ui.role_key(here.role),
                     servers.owner_shown(server, here.people, self.config.admin_groups),
                     len(status.players),
                     status.max_players,
@@ -794,6 +945,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             **self.polling(watch, [*ops.values(), *request_ops.values()]),
             read_only=read_only,
             maintainer=maintainer,
+            roles_link=self.allowed("roles.manage"),
             deleted=len(every.deleted),
             changes=changes,
             outcome=self.outcome(every) if maintainer else None,
@@ -810,7 +962,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def pack_page(self, server_id: str) -> Response:
         """A server's pack page for this person."""
-        here = self.visit(server_id)
+        here = self.visit(server_id, "server.packs")
         if isinstance(here, Response):
             return here
         files = self.paths(here)
@@ -820,10 +972,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             packs.list_packs(files.packs),
             packs.current_pack(files.packs),
             packs.failed_pack(files.applied),
-            here.role.maintainer and here.open,
+            "server.packs.upload" in here.can and here.open,
         )
         max_upload = ui.size(self.config.max_upload)
-        token = self.token(here, PURPOSE_PACKS, here.role.maintainer)
+        token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
         return self.page(
             "pack.html",
             here=here,
@@ -838,17 +990,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def join_page(self, server_id: str) -> Response:
         """A server's join page for this person: their requests, and the decisions for its
         managers and the maintainers."""
-        here = self.visit(server_id)
+        here = self.visit(server_id, "server.join")
         if isinstance(here, Response):
             return here
         now = self.clock()
         states = self.states(here)
-        manages = here.role.manages
+        manages = "server.signups" in here.can
         return self.page(
             "join.html",
             here=here,
-            family=here.role.family,
-            request_token=self.token(here, PURPOSE_REQUEST, here.role.family),
+            family=True,
+            request_token=self.token(here, PURPOSE_REQUEST),
             decide_token=self.token(here, PURPOSE_DECIDE, manages),
             mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == here.user],
             own_name=next(iter(self.names_of(here.user, here.people)[0]), ""),
@@ -864,7 +1016,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def import_page(self, server_id: str) -> Response:
         """A server's world import page, for the maintainers: the upload with what to bring, and
         every import with its state (the host's status file)."""
-        here = self.visit(server_id, lambda role: role.maintainer)
+        here = self.visit(server_id, "server.import")
         if isinstance(here, Response):
             return here
         files = self.paths(here)
@@ -903,7 +1055,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             may_start = self.may_start(here)
         except Unreadable:
             may_start = False
-        controls = here.role.manages and here.open
+        manages = bool(here.can & MANAGING)
+        controls = manages and here.open
         op = self.server_op(here.all, server, self.clock(), status)
         return self.page(
             "server.html",
@@ -911,14 +1064,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             server=status,
             op=op,
             **self.polling({f"server-{server.id}": f"{server.state}/{status.state}"}, [op]),
-            manages=here.role.manages,
+            manages=manages,
             controls=controls,
             may_start=may_start,
             conflict=self.conflict(here),
             start_token=self.token(here, PURPOSE_START, may_start and status.startable),
-            server_token=self.token(here, PURPOSE_SERVER, controls),
-            settings_token=self.token(here, PURPOSE_SETTINGS, controls),
-            players_token=self.token(here, PURPOSE_PLAYERS, controls),
+            server_token=self.token(here, PURPOSE_SERVER, "server.stop" in here.can),
+            settings_token=self.token(here, PURPOSE_SETTINGS, "server.settings" in here.can),
+            players_token=self.token(here, PURPOSE_PLAYERS, "server.players" in here.can),
             settings=control.SETTINGS,
             live_settings=control.LIVE_SETTINGS,
             shown=status.requests[: control.SHOWN_MAX],
@@ -991,6 +1144,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         found: list[ui.Op | None] = []
         states: dict[str, str] = {}
         for server in every.servers:
+            if not self.allowed("server.view", server):
+                continue
             status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
             found.append(self.server_op(every, server, now, status))
             states[f"server-{server.id}"] = f"{server.state}/{status.state}"
@@ -1043,7 +1198,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         now = self.clock()
         listed = mods.read_mods(self.config.mods_dir, here.server)
         status = control.read_status(self.config.control_status_file, now, here.server.id, here.server.instance)
-        may_change = here.role.manages and here.open
+        may_change = "server.mods" in here.can and here.open
         query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
         offset_text = request.args.get("offset", "0")
         offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
@@ -1082,7 +1237,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def mod_page(self, server_id: str, project: str) -> Response:
         """A mod's versions that fit the server (its managers and the maintainers): pin one, or
         the newest that fits, when it is on the list; else add it with one of them."""
-        here = self.visit(server_id, lambda role: role.manages)
+        here = self.visit(server_id, "server.mods")
         if isinstance(here, Response):
             return here
         target = self.mods_target(here)
@@ -1127,7 +1282,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """A change of a server's extra mods by its manager or a maintainer (control): add a mod
         view offered, remove one, or pin one to an offered version; the offer's signature
         checked (view saw it fit the server), the list changed under its lock."""
-        checked = self.checked_form(PURPOSE_MODS, "mods", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_MODS, "mods", "server.mods")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1157,12 +1312,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """The server's world backups the person may see: a final one (before a deletion) for
         the maintainers alone."""
         found = control.list_backups(self.paths(here).backups)
-        return [item for item in found if here.role.maintainer or item.reason != "final"]
+        return [item for item in found if "server.backups.final" in here.can or item.reason != "final"]
 
     def backups_page(self, server_id: str) -> Response:
         """A server's world backups page, for its managers and the maintainers: every backup
         with its time, why it was made and its size, its download and its restore; a backup now."""
-        here = self.visit(server_id, lambda role: role.manages)
+        here = self.visit(server_id, "server.backups")
         if isinstance(here, Response):
             return here
         return self.page(
@@ -1170,6 +1325,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             here=here,
             backups=self.backups(here),
             token=self.token(here, PURPOSE_BACKUPS),
+            restore=self.token(here, PURPOSE_BACKUPS, "server.backups.restore" in here.can),
             size=ui.size,
             when=ui.when,
             href=functools.partial(ui.backup_href, here.server),
@@ -1179,7 +1335,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def backup_download(self, server_id: str, name: str) -> Response:
         """A world backup, as a file to save (the server's managers and the maintainers; a final
         one the maintainers alone), streamed until DOWNLOAD_SECONDS are up."""
-        here = self.visit(server_id, lambda role: role.manages)
+        here = self.visit(server_id, "server.backups")
         if isinstance(here, Response):
             return here
         backup = next((item for item in self.backups(here) if item.name == name), None)
@@ -1212,21 +1368,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     # The servers' lifecycle pages (the forms post to the servers mode).
 
-    def maintainers_page(self) -> servers.Servers | Response:
-        """A maintainers' page's checks (a member, a maintainer by the headers and, while it is
-        there, people.json): the servers, else the answer."""
+    def maintainers_page(self, permission: str = "servers.create") -> servers.Servers | Response:
+        """A global page's checks (a member holding the global permission: an admin): the servers,
+        else the answer."""
         if not self.member():
             return self.page_error(403, "forbidden")
-        people = servers.read_people(self.config.people_file)
-        if not (self.maintainer() and servers.in_people(people, who().user or "", self.config.admin_groups)):
+        if not self.allowed(permission):
             return self.page_error(403, "maintainers_only")
         return self.servers()
-
-    def steward(self, here: Here) -> bool:
-        """Whether the person may change a server's lifecycle: a maintainer by the proxy's
-        headers and, while people.json is there, by it too (a former maintainer's session that
-        still carries the group changes nothing)."""
-        return here.role.maintainer and servers.in_people(here.people, here.user, self.config.admin_groups)
 
     def lifecycle_token(self, action: str, allowed: bool = True) -> str:
         """A lifecycle form's token for the person ("" when not allowed)."""
@@ -1261,7 +1410,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def deleted_page(self) -> Response:
         """The deleted servers in their grace period (maintainers): when each was deleted and is
         purged, and its undeletion while no server has its name."""
-        every = self.maintainers_page()
+        every = self.maintainers_page("servers.undelete")
         if isinstance(every, Response):
             return every
         writable = not self.config.read_only and every.fresh
@@ -1283,25 +1432,27 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         (granted, revoked and the ownership transferred by the maintainers), tier (maintainers),
         title (its managers too), its deletion (maintainers, the name typed), and its lifecycle
         requests with the host's states."""
-        here = self.visit(server_id, lambda role: role.manages)
+        here = self.visit(server_id, "server.access")
         if isinstance(here, Response):
             return here
-        server, maintainer = here.server, self.steward(here)
-        deletable = maintainer and here.writable and server.state in DELETABLE and server.allows("delete")
+        server, can = here.server, here.can
+        deletable = "server.delete" in can and here.writable and server.state in DELETABLE and server.allows("delete")
+        host_grants = self.policy.may_grant(self.person(), policy.MANAGER, server)
         return self.page(
             "access.html",
             here=here,
-            maintainer=maintainer,
+            maintainer="server.transfer" in can,
             grantable=self.people_for(here, "grant"),
             revocable=self.people_for(here, "revoke"),
             transferable=self.people_for(here, "transfer"),
             tiers=here.all.limits.tiers,
-            grant_token=self.token(here, "servers-grant", maintainer),
-            revoke_token=self.token(here, "servers-revoke", maintainer),
-            transfer_token=self.token(here, "servers-transfer", maintainer),
-            tier_token=self.token(here, "servers-tier", maintainer and server.allows("tier")),
-            title_token=self.token(here, "servers-title", here.role.manager or maintainer),
+            grant_token=self.token(here, "servers-grant", host_grants and self.database is None),
+            revoke_token=self.token(here, "servers-revoke", host_grants),
+            transfer_token=self.token(here, "servers-transfer", "server.transfer" in can),
+            tier_token=self.token(here, "servers-tier", "server.tier" in can and server.allows("tier")),
+            title_token=self.token(here, "servers-title", "server.title" in can),
             delete_token=self.lifecycle_token("delete", deletable),
+            **self.roles_context(here),
             grace_days=here.all.limits.grace_days,
             grace_full=len(here.all.deleted) >= 2,
             changes=[item for item in here.all.requests if item.server == server.id][: control.SHOWN_MAX],
@@ -1329,7 +1480,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return self.page_error(403, "forbidden")
         person = who()
         user = person.user or ""
-        names, host = self.names_of(user, servers.read_people(self.config.people_file))
+        names, host = self.names_of(user, self.people())
         kept = self.config.profiles_dir is not None
         allowed = kept and not host and not self.config.read_only
         return self.page(
@@ -1365,11 +1516,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return see_other("/profile?m=read_only")
         if not token_valid(self.config.secret, PURPOSE_PROFILE, user, form.get("token", ""), self.clock()):
             return see_other("/profile?m=token")
-        if self.names_of(user, servers.read_people(self.config.people_file))[1]:
+        if self.names_of(user, self.people())[1]:
             return see_other("/profile?m=profile_host")
 
         def taken() -> dict[str, tuple[str, ...]]:
-            people = servers.read_people(self.config.people_file) or {}
+            people = self.people() or {}
             return {name: found.minecraft for name, found in people.items()} | {"": tuple(self.config.reserved)}
 
         try:
@@ -1458,7 +1609,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self,
         fields: dict[str, str],
         page: str,
-        allowed: Callable[[servers.Role], bool],
+        permission: str,
         usable: tuple[str, ...] = ("active",),
     ) -> Here | Response:
         """The server a form names (server, instance) when the person may send it there, and a
@@ -1468,7 +1619,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         here = self.here(fields.get("server", ""))
         if here is None:
             return see_other("/servers?m=server_unknown")
-        if not allowed(here.role):
+        if permission not in here.can:
             return self.page_error(403, "forbidden", here)
         # here.user is a name of security.USER (who(): any other Remote-User is refused before),
         # so the files the host reads may hold it.
@@ -1485,7 +1636,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self,
         purpose: str,
         page: str,
-        allowed: Callable[[servers.Role], bool],
+        permission: str,
         usable: tuple[str, ...] = ("active",),
     ) -> tuple[dict[str, str], Here] | Response:
         """A writer's form and its server when the person may send it (a member, allowed on the
@@ -1498,7 +1649,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         form = self.form()
         if isinstance(form, Response):
             return form
-        here = self.target(form, page, allowed, usable)
+        here = self.target(form, page, permission, usable)
         if isinstance(here, Response):
             return here
         if not token_valid(self.config.secret, purpose, here.user, form.get("token", ""), self.clock()):
@@ -1507,7 +1658,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def post_request(self) -> Response:
         """A family member's sign-up request for a server (view)."""
-        checked = self.checked_form(PURPOSE_REQUEST, "join", lambda role: role.family)
+        checked = self.checked_form(PURPOSE_REQUEST, "join", "server.join")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1534,7 +1685,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def post_decision(self) -> Response:
         """A decision on a server's sign-up request by its manager or a maintainer (decide)."""
-        checked = self.checked_form(PURPOSE_DECIDE, "join", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_DECIDE, "join", "server.signups")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1558,7 +1709,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def post_delete(self) -> Response:
         """A maintainer's deletion of a server's pack (packs)."""
-        checked = self.checked_form(PURPOSE_PACKS, "packs", lambda role: role.maintainer)
+        checked = self.checked_form(PURPOSE_PACKS, "packs", "server.packs.upload")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1570,7 +1721,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def post_cancel(self) -> Response:
         """A maintainer's cancellation of a server's waiting import (imports)."""
-        checked = self.checked_form(PURPOSE_CANCEL, "import", lambda role: role.maintainer)
+        checked = self.checked_form(PURPOSE_CANCEL, "import", "server.import")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1612,7 +1763,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """A start of a sleeping or stopped server (control): its whitelisted players, its
         managers and the maintainers, while it neither runs nor is being changed, once at a time
         and at most STARTS_PER_HOUR times an hour each."""
-        checked = self.checked_form(PURPOSE_START, "", lambda role: role.member)
+        checked = self.checked_form(PURPOSE_START, "", "server.start")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1638,7 +1789,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_server(self, action: str) -> Response:
         """A stop or restart by the server's manager or a maintainer (control): announced in the
         game, saved first."""
-        checked = self.checked_form(PURPOSE_SERVER, "", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_SERVER, "", f"server.{action}")
         if isinstance(checked, Response):
             return checked
         return self.control_request(checked[1], "", {"action": action}, f"{action}_asked")
@@ -1646,7 +1797,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_settings(self) -> Response:
         """The settings by the server's manager or a maintainer (control): the ones the form
         gives that the deployment does not set, each one of its values."""
-        checked = self.checked_form(PURPOSE_SETTINGS, "", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_SETTINGS, "", "server.settings")
         if isinstance(checked, Response):
             return checked
         form, here = checked
@@ -1662,20 +1813,22 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_players(self) -> Response:
         """An op, deop, kick, ban or pardon of a Minecraft name by the server's manager or a
         maintainer (control)."""
-        checked = self.checked_form(PURPOSE_PLAYERS, "", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_PLAYERS, "", "server.players")
         if isinstance(checked, Response):
             return checked
         form, here = checked
         action, player = form.get("action", ""), form.get("player", "").strip()
         if action not in control.PLAYER_ACTIONS:
             return back(here, "", "player_action")
+        if action in ("op", "deop") and "server.ops" not in here.can:
+            return self.page_error(403, only_for("server.ops"), here)
         if not control.PLAYER.fullmatch(player):
             return back(here, "", "player_name")
         return self.control_request(here, "", {"action": action, "player": player}, "player_asked")
 
     def post_backup(self) -> Response:
         """A backup of the server's world now, by its manager or a maintainer (control)."""
-        checked = self.checked_form(PURPOSE_BACKUPS, "backups", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_BACKUPS, "backups", "server.backups")
         if isinstance(checked, Response):
             return checked
         return self.control_request(checked[1], "backups", {"action": "backup"}, "backup_asked")
@@ -1684,14 +1837,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """A restore of a world backup by the server's manager or a maintainer (control), by its
         name: the host checks it is one of its backups. A final one (before a deletion): the
         maintainers alone."""
-        checked = self.checked_form(PURPOSE_BACKUPS, "backups", lambda role: role.manages)
+        checked = self.checked_form(PURPOSE_BACKUPS, "backups", "server.backups.restore")
         if isinstance(checked, Response):
             return checked
         form, here = checked
         name = form.get("backup", "")
         if not control.BACKUP.fullmatch(name):
             return back(here, "backups", "backup_missing")
-        if control.reason_of(name) == "final" and not here.role.maintainer:
+        if control.reason_of(name) == "final" and "server.backups.final" not in here.can:
             return back(here, "backups", "backup_final")
         return self.control_request(here, "backups", {"action": "restore", "backup": name}, "restore_asked")
 
@@ -1706,8 +1859,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if not self.member():
             return self.page_error(403, "forbidden")
         user = who().user or ""
-        people = servers.read_people(self.config.people_file)
-        if not (self.maintainer() and servers.in_people(people, user, self.config.admin_groups)):
+        if not self.allowed(f"servers.{action}"):
             return self.page_error(403, "maintainers_only")
         if not same_site(browser()):
             return plain(403, "refused\n")
@@ -1784,12 +1936,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_server_delete(self) -> Response:
         """A maintainer's deletion of a server (servers), its name typed as the confirmation: the
         host makes a final backup and keeps it all for the grace period (no purge here)."""
-        checked = self.checked_form("servers-delete", "access", lambda role: role.maintainer, DELETABLE)
+        checked = self.checked_form("servers-delete", "access", "server.delete", DELETABLE)
         if isinstance(checked, Response):
             return checked
         form, here = checked
-        if not self.steward(here):
-            return self.page_error(403, "forbidden", here)
         server = here.server
         if not server.allows("delete"):
             return back(here, "access", "host_managed")
@@ -1825,11 +1975,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_person(self, action: str) -> Response:
         """A maintainer's grant of a server's management to a family member, its revocation, or
         the transfer of its ownership to another maintainer (servers): a person people_for offers."""
-        checked = self.checked_form(f"servers-{action}", "access", lambda role: role.maintainer)
+        permission = "server.transfer" if action == "transfer" else "server.access"
+        checked = self.checked_form(f"servers-{action}", "access", permission)
         if isinstance(checked, Response):
             return checked
         form, here = checked
-        if not self.steward(here):
+        if action != "transfer" and not self.policy.may_grant(self.person(), policy.MANAGER, here.server):
             return self.page_error(403, "forbidden", here)
         name = form.get("person", "").strip()
         if name not in self.people_for(here, action):
@@ -1842,12 +1993,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_tier(self) -> Response:
         """A maintainer's change of a server's memory tier (servers): one the host offers, another
         than its own; it applies at the server's next start."""
-        checked = self.checked_form("servers-tier", "access", lambda role: role.maintainer)
+        checked = self.checked_form("servers-tier", "access", "server.tier")
         if isinstance(checked, Response):
             return checked
         form, here = checked
-        if not self.steward(here):
-            return self.page_error(403, "forbidden", here)
         tier, server = form.get("tier", ""), here.server
         if not server.allows("tier"):
             return back(here, "access", "host_managed")
@@ -1861,12 +2010,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
     def post_title(self) -> Response:
         """A new title for a server by its managers or a maintainer (servers): 1 to 40 letters,
         digits, spaces and .,!?'()+&:- (servers.title_ok), another than its own."""
-        checked = self.checked_form("servers-title", "access", lambda role: role.manages)
+        checked = self.checked_form("servers-title", "access", "server.title")
         if isinstance(checked, Response):
             return checked
         form, here = checked
-        if not (here.role.manager or self.steward(here)):
-            return self.page_error(403, "forbidden", here)
         title, server = form.get("title", "").strip(), here.server
         if not servers.title_ok(title):
             return back(here, "access", "title_invalid")
@@ -1899,7 +2046,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return plain(415, "unsupported media type\n")
         if (request.content_length or 0) > limit + UPLOAD_OVERHEAD:
             return self.page_error(413, "m_large")
-        here = self.target(request.args.to_dict(), page, lambda role: role.maintainer)
+        here = self.target(request.args.to_dict(), page, UPLOAD_PERMISSIONS[page])
         if isinstance(here, Response):
             if here.status_code == 303:
                 drain()
@@ -1979,12 +2126,16 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
         return self.received(here, "import", boundary, now, form, place)
 
-    def still_open(self, here: Here) -> None:
+    def still_open(self, here: Here, permission: str) -> None:
         """PackRefused unless requests may still be made for the server (an upload's, after its
-        body: the portal not read-only meanwhile, the server still active, of that instance)."""
+        body: the portal not read-only meanwhile, the server still active, of that instance, the
+        person still holding the permission)."""
         again = self.here(here.server.id)
         if again is None or again.server.instance != here.server.instance:
             raise packs.PackRefused("stale_instance")
+        # The person's permission again too: a grant taken back during a long upload counts.
+        if permission not in again.can:
+            raise packs.PackRefused("upload_refused")
         if not again.writable:
             raise packs.PackRefused("read_only")
         if not again.server.active:
@@ -1997,7 +2148,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         placed = False
         try:
             self.receive(boundary, now, form)
-            self.still_open(here)
+            self.still_open(here, UPLOAD_PERMISSIONS[page])
             place()
             placed = True
         except packs.PackRefused as refusal_key:
@@ -2213,6 +2364,9 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/s/<server_id>/mods", "mods_page", portal.mods_page)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
         route("/new", "new_page", portal.new_page)
+        route("/roles", "roles_page", portal.roles_page)
+        route("/roles/grant", "role_grant", functools.partial(portal.post_role, "grant"), ("POST",))
+        route("/roles/revoke", "role_revoke", functools.partial(portal.post_role, "revoke"), ("POST",))
         route("/deleted", "deleted_page", portal.deleted_page)
         route(
             "/profile",

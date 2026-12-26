@@ -403,61 +403,10 @@ def read_people(people_file: Path) -> dict[str, Person] | None:
     return found
 
 
-@dataclasses.dataclass(frozen=True)
-class Role:
-    """What a person is on a server: a maintainer (every server; the owner is one too), a
-    manager (granted on this one), a player (the family), or none of these."""
-
-    member: bool = False
-    family: bool = False
-    maintainer: bool = False
-    owner: bool = False
-    manager: bool = False
-
-    @property
-    def manages(self) -> bool:
-        """Whether the person runs the server: starts, stops, settings, players, sign-up
-        decisions, backups and restores (not packs, nor imports: maintainers only)."""
-        return self.maintainer or self.manager
-
-    @property
-    def name(self) -> str:
-        """The role's text key suffix: owner, maintainer, manager, player, or ""."""
-        for key, held in (("owner", self.owner), ("maintainer", self.maintainer), ("manager", self.manager)):
-            if held:
-                return key
-        return "player" if self.member else ""
-
-
 def in_people(people: dict[str, Person] | None, user: str, groups: frozenset[str]) -> bool:
     """Whether people.json has the person in one of the groups (True while people.json is
     missing: the proxy's headers decide then)."""
     return people is None or bool(groups & people.get(user, Person()).groups)
-
-
-# pylint: disable-next=too-many-arguments  # a person's sources: headers, registry, people.json
-def role_of(
-    server: Server,
-    user: str,
-    *,
-    family: bool,
-    maintainer: bool,
-    people: dict[str, Person] | None,
-    groups: tuple[frozenset[str], frozenset[str]],
-) -> Role:
-    """The person's role on the server: the groups by the proxy's headers (family: a player,
-    maintainer: an admin); the owner while still an admin, a manager while still a player (by the
-    headers and by people.json, groups = (the players' groups, the admins' groups)), unless the
-    host flags the grant as stale."""
-    player_groups, admin_groups = groups
-    owner = maintainer and server.owner == user and in_people(people, user, admin_groups)
-    manager = (
-        family
-        and user in server.managers
-        and user not in server.stale_grants
-        and in_people(people, user, player_groups)
-    )
-    return Role(member=family or maintainer, family=family, maintainer=maintainer, owner=owner, manager=manager)
 
 
 def owner_shown(server: Server, people: dict[str, Person] | None, admin_groups: frozenset[str]) -> str:

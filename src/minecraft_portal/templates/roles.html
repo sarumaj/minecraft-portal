@@ -1,0 +1,43 @@
+{#- The roles given in the portal (app.Portal.roles_page, the admins'): the global ones (player,
+    viewer: global_grants) with their form (token, global_roles, role_people) and the per-server ones
+    (server_grants, each with the server's title; given and taken back on its access page). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("roles_title") %}
+{% block cards %}
+<section class="card" aria-labelledby="h-roles">
+<div class="card-head">{{ icon("key") }}<h1 id="h-roles">{{ t("roles_title") }}</h1></div>
+{% if not roles_on %}<p class="hint">{{ t("roles_off") }}</p>{% else %}
+<h2>{{ t("roles_global_heading") }}</h2>
+<p class="muted">{{ t("roles_global_intro") }}</p>
+{% if global_grants %}<ul class="items">
+{% for grant, by, at in global_grants %}
+<li><span class="what"><strong>{{ grant.person }}</strong><small>{{ t("role_name_" + grant.role) }} · {{ t("roles_by", by=by, at=at) }}</small></span>
+{% if token %}<span class="actions"><form method="post" action="/roles/revoke"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="server" value="">
+<input type="hidden" name="person" value="{{ grant.person }}"><input type="hidden" name="role" value="{{ grant.role }}"><button class="quiet small">{{ t("roles_revoke") }}</button></form></span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("roles_none") }}</p>
+{% endif %}
+{% if token %}
+{% if role_people %}
+<form method="post" action="/roles/grant"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="server" value="">
+<label for="role-person">{{ t("roles_person_label") }}</label>
+<select id="role-person" name="person">{% for name in role_people %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
+<label for="role-role">{{ t("roles_role_label") }}</label>
+<select id="role-role" name="role">{% for role in global_roles %}<option value="{{ role }}">{{ t("role_name_" + role) }}</option>{% endfor %}</select>
+<div class="form-actions"><button class="go">{{ icon("person") }} {{ t("roles_grant_button") }}</button></div></form>
+{% else %}<p class="hint">{{ t("roles_nobody") }}</p>
+{% endif %}
+{% endif %}
+<h2>{{ t("roles_servers_heading") }}</h2>
+{% if server_grants %}<ul class="items">
+{% for grant, by, at, title in server_grants %}
+<li><span class="what"><strong>{{ grant.person }}</strong><small>{{ t("role_name_" + grant.role) }} · {{ title }} · {{ t("roles_by", by=by, at=at) }}</small></span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("roles_none") }}</p>
+{% endif %}
+{% endif %}
+</section>
+{% endblock %}

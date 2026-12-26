@@ -255,6 +255,7 @@ TEXTS: dict[str, str] = {
     "m_exists": "A modpack of that name is there already; rename the file or delete the old one.",
     "m_filename": "The file's name: letters, digits, spaces, . _ + - and ending in .mrpack.",
     "m_busy": "Another upload is under way; try again when it is done.",
+    "m_upload_refused": "You may no longer upload here: nothing was kept.",
     "m_nofile": "Choose a .mrpack file first.",
     "m_missing": "There is no such modpack.",
     "m_current": "The server runs that modpack; it cannot be deleted.",
@@ -547,6 +548,7 @@ TEXTS: dict[str, str] = {
     "role_maintainer": "you are a maintainer",
     "role_manager": "you manage it",
     "role_player": "you play",
+    "role_viewer": "you may look",
     # The public front page (no person: nothing about people).
     "sign_in": "Sign in",
     "front_intro": (
@@ -593,6 +595,7 @@ TEXTS: dict[str, str] = {
     "server_start_whitelist": "Only the names let in may start the server: ask on its {join} page.",
     "update_pending": "The portal waits for an update that matches the servers' new state; try again in a few minutes.",
     "managers_only": "This page is for the server's managers and the maintainers only.",
+    "owners_only": "This is for the server's owners and the maintainers only.",
     "backup_reason_final": "the last before a deletion",
     "m_read_only": "The portal is read-only for now: nothing was changed.",
     "m_stale_instance": (
@@ -759,6 +762,37 @@ TEXTS: dict[str, str] = {
     "m_request_waiting": "That is asked for already.",
     "m_other_running": "Another server runs now: look again before starting this one.",
     "m_replace_refused": "You may not stop the other server yet; it goes to sleep once nobody plays on it.",
+    # Roles granted in the portal (policy.py): the access page's and the roles page's.
+    "roles_heading": "Roles",
+    "roles_intro": (
+        "Roles given here count at once. An owner does everything on the server and gives roles there; a manager"
+        " starts, stops and restarts it, changes its settings, players, operators and mods; a player joins and"
+        " starts it; a viewer sees its status."
+    ),
+    "roles_none": "No role given here yet.",
+    "roles_by": "given by {by}, {at}",
+    "roles_person_label": "Person",
+    "roles_role_label": "Role",
+    "roles_grant_button": "Give the role",
+    "roles_revoke": "Take it back",
+    "roles_title": "Roles",
+    "roles_global_heading": "On every server",
+    "roles_global_intro": "A player or viewer of every server (the maintainers come from the sign-in's groups alone).",
+    "roles_servers_heading": "On one server",
+    "roles_nobody": "There is nobody to give a role to (the portal's list of people is not known).",
+    "roles_off": "Roles are given on this portal by the sign-in's groups alone.",
+    "role_name_owner": "owner",
+    "role_name_manager": "manager",
+    "role_name_player": "player",
+    "role_name_viewer": "viewer",
+    "nav_roles": "Roles",
+    "m_role_granted": "The role is given.",
+    "m_role_revoked": "The role is taken back.",
+    "m_role_held": "That person has that role already.",
+    "m_role_unknown": "That role is not given (any more).",
+    "m_role_refused": "You may not give or take back that role there.",
+    "m_roles_full": "There are as many roles as there may be.",
+    "m_roles_off": "Roles are given on this portal by the sign-in's groups alone.",
     # The profile page: the person's own Minecraft names.
     "profile_link": "Profile",
     "profile_title": "Your profile",

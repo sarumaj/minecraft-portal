@@ -41,7 +41,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from . import control, lifecycle, packs, servers, signup
+from . import control, lifecycle, packs, policy, servers, signup
 from .config import Config
 from .imports import stamp
 from .security import read_object
@@ -251,6 +251,8 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
         self.runtime = runtime
         self.clock = clock
         self.data = config.docker_data_dir
+        # Who may do what (policy.py, the policy snapshot of POLICY_FILE): the portal's own rules.
+        self.policy = policy.Policy(config.policy_file)
         self.last_tick = 0.0
         self.stopping = threading.Event()
 
@@ -353,7 +355,8 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
         action, by = str(request["action"]), str(request["by"])
         entries: dict[str, Any] = registry["servers"]
         entry = cast(dict[str, Any] | None, entries.get(str(request.get("server", ""))))
-        steward = servers.in_people(people, by, self.config.admin_groups)
+        person = self.person(people, by)
+        steward = self.policy.allowed(person, f"servers.{action}") if action in ("create", "undelete") else False
         if action == "create":
             return self.create(registry, request, steward, now)
         if action == "undelete":
@@ -362,8 +365,12 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
             return Outcome("failed", "not_found")
         if request.get("instance") != entry.get("instance"):
             return Outcome("failed", "stale_instance")
-        managers = cast(list[str], entry.get("managers", []))
-        if not (steward or (action == "title" and by in managers)):
+        scope = self.scope(str(request.get("server", "")), entry)
+        if action in ("grant", "revoke"):
+            permitted = self.policy.may_grant(person, policy.MANAGER, scope)
+        else:
+            permitted = self.policy.allowed(person, f"server.{action}", scope)
+        if not permitted:
             return Outcome("failed", "not_allowed")
         if action == "delete":
             return self.delete(registry, str(request["server"]), now)
@@ -527,7 +534,7 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
             return Outcome("failed", "stale_instance")
         if action not in ("start", "stop", "restart"):
             return Outcome("failed", "not_allowed")
-        if not self.may(people, str(request["by"]), entry, action):
+        if not self.may(people, str(request["by"]), name, entry, action):
             return Outcome("failed", "not_allowed")
         running = [server for server, state in states.items() if state in ("online", "starting")]
         try:
@@ -544,7 +551,7 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
                 other = cast(dict[str, Any], registry["servers"][others[0]])
                 if (wanted.get("server"), wanted.get("instance")) != (others[0], other.get("instance")):
                     return Outcome("failed", "other_running")
-                if not self.may(people, str(request["by"]), other, "stop"):
+                if not self.may(people, str(request["by"]), others[0], other, "stop"):
                     return Outcome("failed", "replace_refused")
                 self.runtime.stop(self.name(others[0]))
                 states[others[0]] = "stopped"
@@ -555,19 +562,29 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
             return Outcome("failed", "stop_failed" if action == "stop" else "start_failed")
         return Outcome("done", "done")
 
-    def may(self, people: dict[str, servers.Person] | None, by: str, entry: dict[str, Any], action: str) -> bool:
-        """Whether people.json lets the person do a control on the server (the engine's own check
-        of the control mode's): a start any player or admin, a stop or restart (a replacement's
-        stop too) its managers and the admins. Without people.json, nobody. The control mode's finer
-        rules (the whitelist, the empty server's replacement by anyone) are its own."""
-        if people is None or by not in people:
+    def person(self, people: dict[str, servers.Person] | None, by: str) -> policy.Person:
+        """A request's person as the rules see them, by people.json alone (the engine has no
+        sign-in): an admin, a player by its groups; their grants by the policy snapshot."""
+        groups = (people or {}).get(by, servers.Person()).groups
+        player = bool(groups & self.config.player_groups)
+        return policy.Person(by, admin=bool(groups & self.config.admin_groups), player=player, host_player=player)
+
+    @staticmethod
+    def scope(name: str, entry: dict[str, Any]) -> servers.Server:
+        """A registry entry as the rules read a server (the engine's are all self-service)."""
+        managers = tuple(str(item) for item in cast(list[Any], entry.get("managers", [])))
+        return servers.Server(name, str(entry.get("instance", "")), managers=managers)
+
+    def may(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a control's parts
+        self, people: dict[str, servers.Person] | None, by: str, name: str, entry: dict[str, Any], action: str
+    ) -> bool:
+        """Whether the rules let the person do a control on the server (the engine's own check of the
+        control mode's, policy.Policy.allowed): a start, a stop or restart (a replacement's stop too).
+        Without people.json, nobody. The control mode's finer rules (the whitelist, the empty
+        server's replacement by anyone) are its own."""
+        if people is None:
             return False
-        groups = people[by].groups
-        if groups & self.config.admin_groups:
-            return True
-        if action == "start":
-            return bool(groups & self.config.player_groups)
-        return by in cast(list[str], entry.get("managers", [])) and bool(groups & self.config.player_groups)
+        return self.policy.allowed(self.person(people, by), f"server.{action}", self.scope(name, entry))
 
     def spec(self, name: str, entry: dict[str, Any]) -> Spec:
         """A server's container as it is to be now: its tier's memory, its title, its whitelist (the

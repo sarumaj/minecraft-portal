@@ -36,6 +36,8 @@ DONE = frozenset(
         "mod_added",
         "mod_removed",
         "mod_pinned",
+        "role_granted",
+        "role_revoked",
     }
 ) | frozenset(key for key in MESSAGES if key.endswith("_asked"))
 # Denials and removals shown to the maintainers for this many days.
@@ -63,6 +65,11 @@ class Words:  # pylint: disable=too-few-public-methods  # the texts, as the temp
     def __call__(self, key: str, **fields: object) -> Markup:
         """The text, escaped, with its fields escaped too."""
         return escape(TEXTS[key]).format(**{"group": self.group, **fields})
+
+
+def role_key(role: str) -> str:
+    """A policy role's text key suffix (role_<key>): the admin's is the maintainer's; "" for none."""
+    return "maintainer" if role == "admin" else role
 
 
 def when(value: str | float) -> str:
