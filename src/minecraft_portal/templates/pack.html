@@ -1,8 +1,10 @@
 {#- The pack page (ui.pack_page): the server's modpack with its download and how to import it,
     every uploaded one (the server's marked), and for a maintainer (token: the packs form's
-    token, "" for anyone else) the upload and deletions (each behind a confirmation). -#}
+    token, "" for anyone else) the upload (its percent with the script: upload_box) and deletions
+    (each behind a confirmation). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "progress.html" import upload_box with context %}
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
 {% block cards %}
@@ -45,11 +47,12 @@
 <section class="card" aria-labelledby="h-upload">
 <div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("upload_heading") }}</h2></div>
 <p class="muted">{{ t("upload_hint", size=max_upload) }}</p>
-<form method="post" action="/packs/upload?{{ upload_query }}" enctype="multipart/form-data">
+<form method="post" action="/packs/upload?{{ upload_query }}" enctype="multipart/form-data" data-upload>
 <input type="hidden" name="token" value="{{ token }}">
 <label for="pack-file">{{ t("file_label") }}</label>
 <input type="file" id="pack-file" name="file" accept=".mrpack" required>
-<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("upload_button") }}</button></div></form>
+<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("upload_button") }}</button></div>
+{{ upload_box() }}</form>
 </section>
 {% endif %}
 {% endblock %}

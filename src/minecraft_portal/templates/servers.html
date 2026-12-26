@@ -3,10 +3,12 @@
     many play (a bar), owner and its page. state_class, state_icon: a game server state's badge
     class and icon; scene: its scene's state; xp: the player bar's fill; the start (start.html) of
     an active one. For the maintainers (maintainer), the links to a new server and to the deleted
-    ones (deleted: how many), and the lifecycle requests with the host's states (changes). -#}
+    ones (deleted: how many), and the lifecycle requests with the host's states (changes). An
+    operation under way shows its progress (ops: ui.Op by server id; request_ops by request id). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
+{% from "progress.html" import bar with context %}
 {% set title = t("servers_title") %}
 {% set current = "nav_servers" %}
 {% block cards %}
@@ -34,6 +36,7 @@
 <span class="xp {{ xp(card.players, card.max_players) }}" aria-hidden="true"><span></span></span>
 {% elif card.server.state == "active" and card.state in ("sleeping", "stopped") %}<p>{{ t("nobody_playing") }}</p>
 {% endif %}
+{{ bar(ops[card.server.id]) }}
 <small>{{ t("server_owner", owner=card.owner) if card.owner else t("server_no_owner") }}</small>
 {% if card.server.state == "active" %}{{ start_form(card.server, card.state, card.start_token, card.conflict, big=False) }}{% endif %}
 <p class="open"><a class="button" href="{{ card.server.href() }}">{{ t("server_open") }} {{ icon("play") }}</a></p>

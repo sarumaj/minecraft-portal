@@ -15,7 +15,9 @@ from collections.abc import Iterable
 from markupsafe import Markup, escape
 
 from .texts import TEXTS
+from .control import parse_time
 from .packs import Pack, safe_name
+from .progress import Progress
 from .servers import Server
 from .signup import DECISIONS, Json
 
@@ -325,3 +327,42 @@ def face(name: str) -> tuple[str, str]:
 def xp_class(online: int, most: int) -> str:
     """The player bar's fill in tenths (portal.css: .xp.x0 to .x10)."""
     return f"x{min(10, max(0, online) * 10 // most)}" if most > 0 else "x0"
+
+
+@dataclasses.dataclass(frozen=True)
+class Op:
+    """A long operation under way as a page shows it (progress.html) and /progress reports it: its
+    key on the page (server-<id>, import-<id>, request-<id>), the stage's text, how far in percent
+    (None: an indeterminate bar), how long it has taken ("" not known) and a detail ("" none)."""
+
+    key: str
+    stage: str
+    percent: int | None = None
+    elapsed: str = ""
+    detail: str = ""
+
+    def as_json(self) -> dict[str, object]:
+        """What /progress reports of it (the texts already made)."""
+        return {"stage": self.stage, "percent": self.percent, "elapsed": self.elapsed, "detail": self.detail}
+
+
+def duration(seconds: float) -> str:
+    """A time taken as the pages show it: 40 s, 3 min, 1 h 05 min."""
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes = seconds // 60
+    return f"{minutes} min" if minutes < 60 else f"{minutes // 60} h {minutes % 60:02d} min"
+
+
+def make_op(words: Words, key: str, progress: Progress | None, fallback: str, now: float) -> Op:
+    """An operation under way: the host's progress when it reports one (its stage's text, else a
+    generic one; its percent; the time since started_at), else the fallback text (op_<fallback>)
+    with no percent."""
+    if progress is None:
+        return Op(key, str(words(f"op_{fallback}")))
+    stage = str(words(f"stage_{progress.stage}" if progress.stage else "stage_working"))
+    started = parse_time(progress.started_at) if progress.started_at else 0.0
+    elapsed = str(words("op_elapsed", time=duration(now - started))) if started else ""
+    detail = str(words(f"progress_message_{progress.message}")) if progress.message else ""
+    return Op(key, stage, progress.percent, elapsed, detail)

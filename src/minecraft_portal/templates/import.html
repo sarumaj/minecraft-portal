@@ -1,9 +1,11 @@
 {#- The world import page, for the maintainers (imports.list_imports): the upload of a world's
     archive with what to bring (token first, the file last: the token is checked before the
     file is written), and every import with the host's state, a waiting one with its cancel
-    (behind a confirmation). -#}
+    (behind a confirmation) and, while it waits or runs, its progress (ops: ui.Op by import id). The
+    upload shows its percent with the script (progress.html's upload_box). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "progress.html" import bar, upload_box with context %}
 {% set title = t("import_title") %}
 {% set current = "nav_import" %}
 {% block cards %}
@@ -14,7 +16,7 @@
 <div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("import_upload_heading") }}</h2></div>
 <p class="muted">{{ t("import_hint", size=max_import) }}</p>
 {% if token %}
-<form method="post" action="/import/upload?{{ upload_query }}" enctype="multipart/form-data">
+<form method="post" action="/import/upload?{{ upload_query }}" enctype="multipart/form-data" data-upload>
 <input type="hidden" name="token" value="{{ token }}">
 <fieldset><legend>{{ t("import_parts") }}</legend>
 <label class="check"><input type="checkbox" checked disabled> {{ t("part_map") }}</label>
@@ -27,7 +29,8 @@
  autocomplete="off" autocapitalize="off" spellcheck="false">
 <label for="import-file">{{ t("import_file_label") }}</label>
 <input type="file" id="import-file" name="file" accept=".zip,.tar.gz,.tgz" required>
-<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("import_button") }}</button></div></form>
+<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("import_button") }}</button></div>
+{{ upload_box() }}</form>
 {% endif %}
 </section>
 <section class="card" aria-labelledby="h-imports">
@@ -39,7 +42,8 @@
 <small>{{ t("import_brings") }} {% for part in item.parts %}{{ t("short_" + part) }}{% if not loop.last %}, {% endif %}{% endfor %}</small>
 <small>{{ t("is_" + item.message) if item.message else t("is_unknown") }}</small>
 {%- if item.cancel_asked and item.state == "queued" %}<small>{{ t("import_cancel_asked") }}</small>{% endif %}
-{%- for note in item.notes %}<small>{{ t("in_" + note) }}</small>{% endfor %}</span>
+{%- for note in item.notes %}<small>{{ t("in_" + note) }}</small>{% endfor %}
+{{- bar(ops[item.id]) }}</span>
 <span class="badge {{ state_class(item.state) }}">{{ icon(badge_icon(state_class(item.state))) }}<span>{{ t("import_state_" + item.state) }}</span></span>
 {%- if item.cancellable and cancel_token %}
 <span class="actions"><details class="confirm"><summary><span class="when-closed">{{ t("import_cancel") }}…</span><span class="when-open">{{ t("import_cancel_keep") }}</span></summary>

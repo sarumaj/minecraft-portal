@@ -23,6 +23,7 @@ from typing import Any, BinaryIO, cast
 
 from . import packs
 from .packs import PackRefused, free_bytes
+from .progress import Progress, read_progress
 from .security import Unreadable, read_capped, read_object
 
 # A singleplayer world's host player: whose Minecraft account their data (level.dat's) is, or none.
@@ -112,6 +113,7 @@ class Import:  # pylint: disable=too-many-instance-attributes  # a request and i
     message: str
     notes: tuple[str, ...]
     cancel_asked: bool
+    progress: Progress | None = None
 
     @property
     def cancellable(self) -> bool:
@@ -135,7 +137,8 @@ def kind_of(name: str) -> str:
 
 
 def read_status(status_file: Path) -> dict[str, dict[str, Any]]:
-    """The host's states by import id, each checked ({"state", "message", "notes"}); {} while the
+    """The host's states by import id, each checked ({"state", "message", "notes", "progress"}:
+    the progress only while it runs); {} while the
     file is missing or not as it should be (the imports then show as waiting)."""
     try:
         data: Any = json.loads(read_capped(status_file, STATUS_MAX) or b"{}")
@@ -162,6 +165,7 @@ def read_status(status_file: Path) -> dict[str, dict[str, Any]]:
                 for note in cast(list[Any], notes if isinstance(notes, list) else [])
                 if isinstance(note, str) and note in NOTES
             ),
+            "progress": read_progress(entry.get("progress")) if state == "running" else None,
         }
     return states
 
@@ -215,6 +219,7 @@ def list_imports(imports_dir: Path, status_file: Path) -> list[Import]:
                 message=str(state["message"]),
                 notes=tuple(state["notes"]),
                 cancel_asked=f"{import_id}.cancel" in names,
+                progress=state.get("progress"),
             )
         )
     return sorted(found, key=lambda item: item.id, reverse=True)

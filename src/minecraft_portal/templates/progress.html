@@ -1,0 +1,21 @@
+{#- An operation under way (op: ui.Op, or None for nothing): its stage, a bar (its percent, or
+    an indeterminate one), the percent, how long it has taken and a detail; data-op its key, which
+    portal.js updates from /progress. upload_box: an upload's own bar, hidden until portal.js
+    sends the form (data-upload) and shows its percent. Imported with context (t). -#}
+{% macro bar(op) %}
+{% if op %}
+<div class="op" data-op="{{ op.key }}" aria-live="polite">
+<span class="op-stage">{{ op.stage }}</span>
+<progress max="100"{% if op.percent is not none %} value="{{ op.percent }}"{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</progress>
+<span class="op-meta"><span class="op-percent"{% if op.percent is none %} hidden{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</span>
+<span class="op-elapsed"{% if not op.elapsed %} hidden{% endif %}>{{ op.elapsed }}</span>
+<span class="op-detail"{% if not op.detail %} hidden{% endif %}>{{ op.detail }}</span></span>
+</div>
+{% endif %}
+{% endmacro %}
+{% macro upload_box() %}
+<div class="op upload-progress" aria-live="polite" hidden data-uploading="{{ t('upload_percent', percent='{percent}') }}" data-failed="{{ t('upload_failed') }}">
+<span class="upload-text op-stage">{{ t("upload_started") }}</span>
+<progress max="100" value="0"></progress>
+</div>
+{% endmacro %}

@@ -24,6 +24,7 @@ from typing import Any, cast
 from . import packs
 from .imports import stamp, write_json
 from .packs import PackRefused
+from .progress import Progress, read_progress
 from .security import Unreadable, read_capped, read_object
 
 # A server's id and its instance (the one creation it is): every request names both, and the
@@ -138,6 +139,7 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     locked: frozenset[str] = frozenset()
     restart_pending: bool = False
     requests: tuple[Request, ...] = ()
+    progress: Progress | None = None
 
     @property
     def startable(self) -> bool:
@@ -240,6 +242,7 @@ def read_status(status_file: Path, now: float, server_id: str = MAIN, instance: 
         ),
         restart_pending=settings.get("restart_pending") is True,
         requests=request_states(section(root, "requests")),
+        progress=read_progress(server.get("progress")) if server.get("state") in ("starting", "busy") else None,
     )
 
 

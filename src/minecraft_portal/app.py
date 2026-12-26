@@ -30,6 +30,10 @@ one without its form's token, and answers only its own routes:
             GET  /icon, /favicon.ico     the icon
             GET  /static/portal.css      the pages' style
             GET  /static/fonts/PixelifySans.woff2   the headings' font
+            GET  /progress               the operations under way as JSON (progress.py), for
+                                         portal.js's refresh                 (family or maintainers)
+            GET  /static/portal.js       the pages' script: the progress's refresh, an upload's
+                                         percent (an enhancement: every page works without it)
             GET  /server, /join, /join/admin, /import, /backups[/<name>], /packs/<name>,
                  /files[/...], /download[/...]   301 to main's page (the addresses of before)
     decide  POST /join/decide            a decision                        (maintainers, managers)
@@ -112,9 +116,11 @@ STATUS_MAX = 1_000_000
 ACCOUNT = re.compile(r"^[0-9a-f]{32}$")
 # A boundary as RFC 2046 allows it (1 to 70 characters of its set, a space not last).
 BOUNDARY = re.compile(r"^[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]$")
+# The script (portal.js) is the portal's own file alone: the progress's refresh (connect-src: its
+# /progress, an upload's XMLHttpRequest), never inline.
 CSP = (
-    "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self';"
-    " frame-ancestors 'none'; base-uri 'none'"
+    "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self';"
+    " font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 SECURITY_HEADERS = {
     "Content-Security-Policy": CSP,
@@ -133,6 +139,8 @@ ICON_HEADERS = {"Cache-Control": "private, max-age=86400", "Cross-Origin-Resourc
 # The font never changes under its name (a new one would get another).
 FONT_PATH = "/static/fonts/PixelifySans.woff2"
 FONT_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
+# The pages' script: the progress's refresh and an upload's percent (pages work without it).
+SCRIPT_PATH = "/static/portal.js"
 # The public front page: made at most once every FRONT_SECONDS for everyone (the same page for
 # all, so the browsers and the proxy may keep it that long too), at most FRONT_PER_MINUTE a
 # minute for each client (the proxy's X-Real-Ip).
@@ -739,13 +747,25 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             )
         read_only = self.config.read_only or not every.fresh
         maintainer = self.maintainer()
+        now = self.clock()
+        changes = every.requests[: control.SHOWN_MAX] if maintainer else ()
+        ops = {card.server.id: self.server_op(every, card.server, now) for card in cards}
+        request_ops = {item.id: self.request_op(item, now) for item in changes}
+        watch = {f"server-{card.server.id}": f"{card.server.state}/{card.state}" for card in cards}
+        watch |= {f"request-{item.id}": item.state for item in changes}
+        asked = request.args.get("r", "")
+        if maintainer and servers.REQUEST_ID.fullmatch(asked):
+            watch.setdefault(f"request-{asked}", every.request_states().get(asked, ""))
         return self.page(
             "servers.html",
             cards=cards,
+            ops=ops,
+            request_ops=request_ops,
+            **self.polling(watch, [*ops.values(), *request_ops.values()]),
             read_only=read_only,
             maintainer=maintainer,
             deleted=len(every.deleted),
-            changes=every.requests[: control.SHOWN_MAX] if maintainer else (),
+            changes=changes,
             outcome=self.outcome(every) if maintainer else None,
             state_class=ui.server_state_class,
             request_class=ui.import_state_class,
@@ -777,6 +797,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.page(
             "pack.html",
             here=here,
+            uploads=bool(token),
             page=content,
             token=token,
             upload_query=upload_query(here.server),
@@ -816,11 +837,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if isinstance(here, Response):
             return here
         files = self.paths(here)
+        listed = imports.list_imports(files.imports, files.import_status)
+        ops = {item.id: self.import_op(item, self.clock()) for item in listed}
+        token = self.token(here, PURPOSE_IMPORT)
         return self.page(
             "import.html",
             here=here,
-            imports=imports.list_imports(files.imports, files.import_status),
-            token=self.token(here, PURPOSE_IMPORT),
+            imports=listed,
+            ops=ops,
+            uploads=bool(token),
+            **self.polling({f"import-{item.id}": item.state for item in listed}, list(ops.values())),
+            token=token,
             cancel_token=self.token(here, PURPOSE_CANCEL),
             upload_query=upload_query(here.server),
             max_import=ui.size(self.config.max_import),
@@ -846,10 +873,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except Unreadable:
             may_start = False
         controls = here.role.manages and here.open
+        op = self.server_op(here.all, server, self.clock(), status)
         return self.page(
             "server.html",
             here=here,
             server=status,
+            op=op,
+            **self.polling({f"server-{server.id}": f"{server.state}/{status.state}"}, [op]),
             manages=here.role.manages,
             controls=controls,
             may_start=may_start,
@@ -866,6 +896,90 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             request_class=ui.import_state_class,
             message=self.message(),
         )
+
+    # Long operations under way (progress.py): what the pages show and /progress reports.
+
+    def server_op(
+        self, every: servers.Servers, server: servers.Server, now: float, status: control.Status | None = None
+    ) -> ui.Op | None:
+        """A server's operation under way, None when there is none: being made or deleted (the
+        lifecycle request's progress), starting or being changed (the control status's progress),
+        or a control request the host has not finished."""
+        key = f"server-{server.id}"
+        if server.state in ("creating", "deleting"):
+            running = next(
+                (item for item in every.requests if item.server == server.id and item.state == "running"), None
+            )
+            return ui.make_op(self.words, key, running.progress if running else None, server.state, now)
+        if status is None:
+            status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        if status.state in ("starting", "busy"):
+            return ui.make_op(self.words, key, status.progress, status.state, now)
+        states = {item.state for item in status.requests}
+        if states & {"queued", "running"}:
+            return ui.make_op(self.words, key, None, "running" if "running" in states else "waiting", now)
+        return None
+
+    def import_op(self, item: imports.Import, now: float) -> ui.Op | None:
+        """An import's operation under way (waiting or running), None for a finished one."""
+        if item.state not in ("queued", "running"):
+            return None
+        return ui.make_op(
+            self.words, f"import-{item.id}", item.progress, "running" if item.state == "running" else "waiting", now
+        )
+
+    def request_op(self, item: servers.Lifecycle, now: float) -> ui.Op | None:
+        """A lifecycle request's operation under way (waiting or running), None for a finished one."""
+        if item.state not in ("queued", "running"):
+            return None
+        return ui.make_op(
+            self.words, f"request-{item.id}", item.progress, "running" if item.state == "running" else "waiting", now
+        )
+
+    def polling(self, watch: dict[str, str], shown: list[ui.Op | None]) -> dict[str, Any]:
+        """A page's refresh (base.html, portal.js): the keys of what it shows with their states as
+        shown (watch; /progress's states), polled while it shows an operation under way (busy:
+        also refreshed without script) or, for a short while (portal.js), after a form's answer
+        says something was just asked for (a done message, or ?r= a lifecycle request's id), so
+        an operation that ends before the first poll still shows its outcome."""
+        busy = any(op is not None for op in shown)
+        asked = self.message() in ui.DONE or bool(request.args.get("r"))
+        return {"poll": bool(watch) and (busy or asked), "busy": busy, "watch": watch}
+
+    def progress(self) -> Response:
+        """Every operation under way the person may see, as JSON for portal.js: the servers' (being
+        made, deleted, started, changed), for the maintainers also the imports and lifecycle
+        requests, the texts already made (ops); and the state of each of them (states: a server's
+        registry and game state, an import's and a request's state), so a page reloads when one
+        changes; nobody's name."""
+        if not self.member():
+            return plain(403, "forbidden\n")
+        now = self.clock()
+        every = self.servers()
+        maintainer = self.maintainer()
+        found: list[ui.Op | None] = []
+        states: dict[str, str] = {}
+        for server in every.servers:
+            status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+            found.append(self.server_op(every, server, now, status))
+            states[f"server-{server.id}"] = f"{server.state}/{status.state}"
+            if maintainer:
+                files = paths_of(self.config, server.id)
+                for item in imports.list_imports(files.imports, files.import_status):
+                    found.append(self.import_op(item, now))
+                    states[f"import-{item.id}"] = item.state
+        if maintainer:
+            found.extend(self.request_op(item, now) for item in every.requests[: control.SHOWN_MAX])
+            states |= {f"request-{item.id}": item.state for item in every.requests}
+        ops = {op.key: op.as_json() for op in found if op is not None}
+        body = json.dumps({"ops": ops, "states": states}, separators=(",", ":"))
+        return Response(body, 200, content_type="application/json")
+
+    def script(self, body: bytes) -> Response:
+        """The pages' script (portal.js), for the signed-in alone like every page that loads it."""
+        if not self.member():
+            return plain(403, "forbidden\n")
+        return Response(body, 200, STYLE_HEADERS, content_type="text/javascript")
 
     def backups(self, here: Here) -> list[control.Backup]:
         """The server's world backups the person may see: a final one (before a deletion) for
@@ -1883,6 +1997,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
     cast(dict[str, Any], app.jinja_env.globals).update(helpers)
     static = pathlib.Path(__file__).parent / "static"
     style = (static / "portal.css").read_bytes()
+    script = (static / "portal.js").read_bytes()
     font = (static / "fonts" / "PixelifySans.woff2").read_bytes()
     inner = app.wsgi_app
 
@@ -1913,6 +2028,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
             route("/auth/callback", "callback", portal.callback)
             route("/signout", "signout", portal.signout, ("POST",))
         route("/s", "switch", portal.switch)
+        route("/progress", "progress", portal.progress)
         route("/s/<server_id>", "server_page", portal.server_page)
         route("/s/<server_id>/packs", "pack_page", portal.pack_page)
         route("/s/<server_id>/packs/<name>", "download", portal.download)
@@ -1933,6 +2049,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/p/<name>", "public_pack", portal.pack_download)
         route("/favicon.ico", "favicon", portal.icon)
         route("/static/portal.css", "style", lambda: Response(style, 200, STYLE_HEADERS, content_type="text/css"))
+        route(SCRIPT_PATH, "script", functools.partial(portal.script, script))
         route(FONT_PATH, "font", lambda: Response(font, 200, FONT_HEADERS, content_type="font/woff2"))
         join = legacy("join")
         route("/join", "join", lambda: portal.post_request() if request.method == "POST" else join(), ("GET", "POST"))

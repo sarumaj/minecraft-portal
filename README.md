@@ -80,7 +80,9 @@ the approved names in and sends the mails, the import job checks an uploaded wor
 in place, the control job starts, stops and backs up a server, puts it to sleep when nobody
 plays, and reports its state, the servers job reports the servers).
 
-Flask with Jinja templates under gunicorn (Python 3.14), no JavaScript, no external asset;
+Flask with Jinja templates under gunicorn (Python 3.14), no external asset, and one small script
+of its own as an enhancement (a long operation's progress refreshing itself, an upload's percent:
+[Progress](#progress); every page works without it);
 English only (`<html lang="en">`); light and dark (`prefers-color-scheme`), phone first, WCAG AA
 contrast in both, no motion under `prefers-reduced-motion`. The look is Minecraft's own interface:
 square pixel borders, bevelled buttons, grass and dirt bands, 8×8 pixel icons (inline SVG), a
@@ -145,6 +147,8 @@ still answer).
 | GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                  |
 | GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                                         |
 | GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                                             |
+| GET    | `/static/portal.js`                                                                                        | `view`    | the pages' script ([Progress](#progress); family, maintainers)                                                                   |
+| GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                    |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
 | POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                   |
@@ -297,6 +301,31 @@ authentication, with the same header-stripping and rate-limit middlewares as the
 ```
 
 Without it the download works behind the sign-in (the portal answers it the same either way).
+
+## Progress
+
+Long operations show how far they are when the host reports it (a `progress` object in its status
+files, [File contracts](#file-contracts)): a world import (checking, unpacking, backing up, putting
+it in place, starting), a start or wake-up (the modpack, the container, Minecraft loading, the
+spawn area), a modpack switch, a creation and a deletion. The pages show the stage's fixed text, a
+bar (its percent, or a moving bar while the host gives none) and how long it has taken: the server
+page and the servers' cards a server's, the import page each import's, the servers page each
+lifecycle request's. A host that reports no progress (one written before it) leaves the pages as
+they were: the states alone, and a bar without stage while something waits or runs.
+
+While a page shows something under way (or a form just asked for something), it refreshes
+itself: the portal's script (`/static/portal.js`, the only one, never inline) asks `GET /progress`
+every four seconds, updates the bars, and reloads the page when an operation it shows ends, one
+it would show begins or the state of what it shows changes (so a start that ends before the
+first poll still shows its outcome), never while an upload runs; it stops after half an hour
+(two minutes when only a form's answer started it). Without the script a page showing an
+operation reloads every 15 seconds (`<noscript>` refresh). `/progress` answers the signed-in alone
+(403 otherwise) with `{"ops": {"<key>": {"stage", "percent", "elapsed", "detail"}}, "states":
+{"<key>": "<state>"}}`: the texts made by the portal, keys `server-<id>` (its state the registry's
+and the game's, `active/online`), `import-<id>` and `request-<id>` (both the maintainers'),
+nobody's name, `no-store`. The script also sends the pack and world
+upload forms itself to show the upload's percent, then follows the portal's answer as the form
+would; without it the form posts as before (the browser shows its own progress).
 
 ## Mounts
 
@@ -764,6 +793,24 @@ the file holds no grant. `minecraft` (optional, at most 20) are the person's Min
 approved on a server's whitelist (or, on main, one of `RESERVED`) lets them start it. Where it
 names any for a person, their profile's names do not count (the host's file wins).
 
+**Progress (optional, every status file below that has a place for it):** while an operation
+runs, the host may add to its entry
+
+```json
+"progress": {"stage": "<key>", "percent": 42, "started_at": "2026-12-26T10:00:00Z", "message": "<key>"}
+```
+
+`stage` a key (`[a-z][a-z_]{0,31}`; without one there is no progress); the pages have texts for
+`check`, `unpack`, `backup`, `place`, `start` (an import), `stopping`, `pack`, `mods`,
+`container`, `loading`, `spawn` (a start, a wake-up, a modpack switch), `prepare`, `files`,
+`network`, `panel`, `proxy`, `jobs`, `drain`, `move`, `remove` (a creation, undeletion or
+deletion), and a generic one for another key. `percent` a whole number from 0 to 100 (missing or
+`null`: not known), `started_at` when the operation began (the time it has taken is shown),
+`message` an optional detail of `downloading`, `waiting_lock`, `slow` (others ignored). It counts
+only on an import or lifecycle request `running`, and on a server `starting` or `busy`: the host
+drops it when the operation ends. Places: `servers-status`'s `requests.<id>.progress`,
+`import-status`'s `imports.<id>.progress`, `control-status`'s `servers.<id>.server.progress`.
+
 **`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside
 it `.profiles.json.lock`, renamed into place, 0640, at most 1.5 MB; read by `view` and `control`): a
 JSON list, one entry per person who saved names:
@@ -1054,7 +1101,8 @@ maintainers alone), else other.
   (gunicorn, one process with a thread each). The proxy sends the request line and headers whole.
 - **Pages**: everything shown is escaped (Jinja's autoescape); a strict CSP (`default-src
   'none'`, the style and its font the portal's own files (`style-src 'self'`, `font-src
-  'self'`), images from the portal, forms to the portal, no frames, no scripts, nothing inline),
+  'self'`), images from the portal, forms to the portal, no frames, scripts only the portal's own
+  file (`script-src 'self'`, its requests to the portal alone, `connect-src 'self'`), nothing inline),
   `nosniff`, `no-referrer`, `no-store` (but the public front page, the style, the font and the
   icon, which hold nobody's data); `Cross-Origin-Resource-Policy: same-origin` on every answer but
   the icon's (`/icon`, `/favicon.ico`: `cross-origin`, so another site, such as a start page, may
