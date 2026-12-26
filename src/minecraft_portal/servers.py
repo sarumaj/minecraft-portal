@@ -398,10 +398,10 @@ class Role:
         return "player" if self.member else ""
 
 
-def in_people(people: dict[str, Person] | None, user: str, group: str) -> bool:
-    """Whether people.json has the person in the group (True while people.json is missing:
-    the proxy's headers decide then)."""
-    return people is None or group in people.get(user, Person()).groups
+def in_people(people: dict[str, Person] | None, user: str, groups: frozenset[str]) -> bool:
+    """Whether people.json has the person in one of the groups (True while people.json is
+    missing: the proxy's headers decide then)."""
+    return people is None or bool(groups & people.get(user, Person()).groups)
 
 
 # pylint: disable-next=too-many-arguments  # a person's sources: headers, registry, people.json
@@ -412,34 +412,46 @@ def role_of(
     family: bool,
     maintainer: bool,
     people: dict[str, Person] | None,
-    groups: tuple[str, str],
+    groups: tuple[frozenset[str], frozenset[str]],
 ) -> Role:
-    """The person's role on the server: the groups by the proxy's headers (family, maintainer);
-    the owner while still a maintainer, a manager while still in the family (by the headers and
-    by people.json, groups = (family group, maintainer group)), unless the host flags the grant
-    as stale."""
-    family_group, maintainer_group = groups
-    owner = maintainer and server.owner == user and in_people(people, user, maintainer_group)
+    """The person's role on the server: the groups by the proxy's headers (family: a player,
+    maintainer: an admin); the owner while still an admin, a manager while still a player (by the
+    headers and by people.json, groups = (the players' groups, the admins' groups)), unless the
+    host flags the grant as stale."""
+    player_groups, admin_groups = groups
+    owner = maintainer and server.owner == user and in_people(people, user, admin_groups)
     manager = (
-        family and user in server.managers and user not in server.stale_grants and in_people(people, user, family_group)
+        family
+        and user in server.managers
+        and user not in server.stale_grants
+        and in_people(people, user, player_groups)
     )
     return Role(member=family or maintainer, family=family, maintainer=maintainer, owner=owner, manager=manager)
 
 
-def owner_shown(server: Server, people: dict[str, Person] | None, maintainer_group: str) -> str:
-    """The owner the pages name: "" when there is none, or they are no maintainer any more."""
-    if not server.owner or not in_people(people, server.owner, maintainer_group):
+def owner_shown(server: Server, people: dict[str, Person] | None, admin_groups: frozenset[str]) -> str:
+    """The owner the pages name: "" when there is none, or they are no admin any more."""
+    if not server.owner or not in_people(people, server.owner, admin_groups):
         return ""
     return server.owner
 
 
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a whitelist's sources
 def whitelisted(
-    user: str, server: Server, states: list[dict[str, Any]], people: dict[str, Person] | None, reserved: frozenset[str]
+    user: str,
+    server: Server,
+    states: list[dict[str, Any]],
+    own_names: Iterable[str],
+    reserved: frozenset[str],
+    host_names: bool = True,
 ) -> bool:
-    """Whether the person is on the server's whitelist (they may start it): a
-    sign-up of their own approved there, or one of their Minecraft names (people.json) approved
-    there or among the always-admitted names (reserved: main's alone). Only the sign-ups of the
-    server's instance count (one written before instances: main's of 0.4)."""
+    """Whether the person is on the server's whitelist (they may start it): a sign-up of their
+    own approved there, or one of their Minecraft names (own_names) approved there or among the
+    always-admitted names (reserved: main's alone). Names the host gives (host_names: people.json's)
+    count so; a person's own (their profile's: their word alone, no proof that the account is
+    theirs) only for a sign-up they made themselves, never for another person's, nor a reserved
+    name. Only the sign-ups of the server's instance count (one written before instances: main's of
+    0.4)."""
     approved = [
         state
         for state in states
@@ -447,6 +459,9 @@ def whitelisted(
     ]
     if any(state.get("kind") == "self" and state.get("requested_by") == user for state in approved):
         return True
-    own = {name.casefold() for name in (people or {}).get(user, Person()).minecraft}
+    if not host_names:
+        approved = [state for state in approved if state.get("requested_by") == user]
+        reserved = frozenset()
+    own = {name.casefold() for name in own_names}
     allowed = {str(state.get("name", "")).casefold() for state in approved} | {name.casefold() for name in reserved}
     return bool(own & allowed)

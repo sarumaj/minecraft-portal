@@ -22,9 +22,9 @@ from .signup import DECISIONS, Json
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
 MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
 # The messages that say a form did what it asked (a check beside them; the others a cross).
-DONE = frozenset({"requested", "decided", "uploaded", "deleted", "import_uploaded", "import_cancelled"}) | frozenset(
-    key for key in MESSAGES if key.endswith("_asked")
-)
+DONE = frozenset(
+    {"requested", "decided", "uploaded", "deleted", "import_uploaded", "import_cancelled", "profile_saved"}
+) | frozenset(key for key in MESSAGES if key.endswith("_asked"))
 # Denials and removals shown to the maintainers for this many days.
 RECENT_DAYS = 30
 STATES = frozenset({"pending", "approved", "denied", "removed"})

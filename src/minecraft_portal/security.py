@@ -54,14 +54,9 @@ class Unreadable(Exception):
     """A file that is not what it should be: a link, no regular file, too large, broken."""
 
 
-def groups_of(header: str) -> set[str]:
-    """The proxy's Remote-Groups (comma-separated) as a set."""
-    return {group.strip() for group in header.split(",") if group.strip()}
-
-
-def in_group(headers: Mapping[str, str], group: str) -> bool:
-    """Whether the person the proxy names (Remote-User) is in the group (Remote-Groups)."""
-    return bool(headers.get("remote-user") and group and group in groups_of(headers.get("remote-groups", "")))
+def groups_of(header: str) -> frozenset[str]:
+    """The proxy's groups header (Remote-Groups by default, comma-separated) as a set."""
+    return frozenset(group.strip() for group in header.split(",") if group.strip())
 
 
 def single(values: Sequence[str]) -> str | None:

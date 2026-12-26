@@ -84,7 +84,7 @@ def test_the_noun_is_escaped(site: Portal) -> None:
 
 def test_every_text_with_the_group_takes_the_noun() -> None:
     keys = [key for key, value in texts.TEXTS.items() if "{group}" in value]
-    assert len(keys) == 7
+    assert len(keys) == 8
     words = ui.Words("family")
     for key in keys:
         shown = str(words(key))

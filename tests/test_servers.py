@@ -511,7 +511,7 @@ def test_every_field_of_the_servers_status_is_checked(tmp_path: pathlib.Path) ->
 
 def test_the_roles_by_their_sources() -> None:
     server = servers.Server("main", owner="oscar", managers=("alice",), stale_grants=())
-    groups = ("family", "maintainers")
+    groups = (frozenset({"family"}), frozenset({"maintainers"}))
     role = servers.role_of(server, "oscar", family=True, maintainer=True, people=None, groups=groups)
     assert (role.name, role.manages, role.owner) == ("owner", True, True)
     role = servers.role_of(server, "alice", family=True, maintainer=False, people=None, groups=groups)

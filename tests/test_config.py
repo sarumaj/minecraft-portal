@@ -29,7 +29,10 @@ def test_the_defaults(secret: str) -> None:
     assert config.decisions_dir == pathlib.Path("/data/decisions")
     assert config.signup_status_dir == pathlib.Path("/data/status")
     assert config.packs_dir == pathlib.Path("/data/packs") and config.applied_dir is None
-    assert (config.family_group, config.maintainer_group) == ("family", "maintainers")
+    assert (config.player_groups, config.admin_groups) == ({"family"}, {"maintainers"})
+    assert (config.header_user, config.header_groups) == ("Remote-User", "Remote-Groups")
+    assert (config.header_email, config.header_name) == ("Remote-Email", "Remote-Name")
+    assert config.profiles_dir is None and config.mojang_check
     assert (config.max_friends, config.max_per_day, config.max_upload) == (3, 5, 256 * MB)
     assert config.port == 8080 and config.reserved == frozenset()
     assert config.imports_dir == pathlib.Path("/data/imports")
