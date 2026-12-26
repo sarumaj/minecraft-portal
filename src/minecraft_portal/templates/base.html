@@ -14,7 +14,8 @@
     they are the same. While an operation is under way (poll: app.Portal.polling; watch: the keys
     of what the page shows, each with its state as shown; busy: an operation shown) the page
     refreshes itself: portal.js asks /progress, without script a refresh every 15 seconds while
-    busy; the script also comes with a page's uploads (uploads). -#}
+    busy; the script also comes with a page's uploads (uploads); a page with a passkey ceremony
+    loads passkey.js (passkey); the local accounts' page is linked for the admins (accounts_link). -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -28,6 +29,7 @@
 <link rel="stylesheet" href="/static/portal.css">
 {% if busy %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}
 {% if poll or uploads %}<script src="/static/portal.js" defer></script>{% endif %}
+{% if passkey %}<script src="/static/passkey.js" defer></script>{% endif %}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -36,6 +38,7 @@
 {% if person_name %}
 <nav class="nav" aria-label="{{ site }}">
 {%- set links = [("nav_servers", "/servers", "grid")] -%}
+{%- if accounts_link and not here %}{% set links = links + [("nav_accounts", "/accounts", "friends")] %}{% endif -%}
 {%- if here -%}
 {%- set links = links + [("nav_server", here.server.href(), "play")] -%}
 {%- if "server.packs" in here.can %}{% set links = links + [("nav_pack", here.server.href("packs"), "book")] %}{% endif -%}

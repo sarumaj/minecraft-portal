@@ -19,9 +19,20 @@ import urllib.parse
 from typing import Any
 
 import pytest
-from conftest import INSTANCES, NOW, SECRET, Portal, family, handle, maintainer, make_config, routes_of, text
+from conftest import (
+    with_roles,
+    INSTANCES,
+    NOW,
+    SECRET,
+    Portal,
+    family,
+    handle,
+    maintainer,
+    make_config,
+    routes_of,
+    text,
+)
 
-from minecraft_portal import app as portal
 from minecraft_portal import engine, policy, servers, store
 from minecraft_portal.config import Config, ConfigError
 from minecraft_portal.security import Unreadable, make_token
@@ -258,14 +269,7 @@ def test_the_settings(tmp_path: pathlib.Path) -> None:
 @pytest.fixture(name="granting")
 def fixture_granting(site: Portal) -> Portal:
     """The site with the portal's database in view and the snapshot in every mode."""
-    (site.root / "db").mkdir()
-    (site.root / "policy").mkdir()
-    snapshot = site.root / "policy" / "grants.csv"
-    for mode in ("view", "decide", "packs", "imports", "control", "servers"):
-        extra: dict[str, Any] = {"policy_file": snapshot}
-        if mode == "view":
-            extra["portal_db"] = site.root / "db" / "portal.sqlite"
-        setattr(site, mode, portal.create_app(make_config(site.root, mode, **extra)))
+    with_roles(site)
     return site
 
 

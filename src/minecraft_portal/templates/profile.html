@@ -32,4 +32,39 @@
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("profile_save") }}</button></div></form>
 {% endif %}
 </section>
+{% if methods %}
+<section class="card" aria-labelledby="h-methods">
+<div class="card-head">{{ icon("key") }}<h2 id="h-methods">{{ t("methods_heading") }}</h2></div>
+<dl class="facts">
+<dt>{{ t("signin_login_label") }}</dt><dd><code>{{ methods.login }}</code></dd>
+<dt>{{ t("methods_passkeys") }}</dt><dd>{{ methods.passkeys }}</dd>
+<dt>{{ t("password_label") }}</dt><dd>{{ t("methods_yes" if methods.password else "methods_no") }}</dd>
+<dt>{{ t("methods_totp") }}</dt><dd>{{ t("methods_yes" if methods.totp else "methods_no") }}</dd>
+<dt>{{ t("email_label") }}</dt><dd>{% if methods.email %}{{ methods.email }} ({{ t("methods_verified" if methods.email_verified else "methods_unverified") }}){% else %}{{ t("methods_no") }}{% endif %}</dd>
+</dl>
+<h3>{{ t("password_change_heading" if methods.password else "password_set_heading") }}</h3>
+<form method="post" action="/profile/password"><input type="hidden" name="token" value="{{ methods_token }}">
+<input type="text" name="login" value="{{ methods.login }}" autocomplete="username" hidden>
+{% if methods.password %}<label for="current-password">{{ t("password_current_label") }}</label>
+<input type="password" id="current-password" name="current" required maxlength="128" autocomplete="current-password">{% endif %}
+<label for="new-password">{{ t("password_new_label") }}<small>{{ t("password_hint", most=password_min) }}</small></label>
+<input type="password" id="new-password" name="password" required minlength="{{ password_min }}" maxlength="128" autocomplete="new-password">
+<label for="confirm-password">{{ t("password_confirm_label") }}</label>
+<input type="password" id="confirm-password" name="confirm" required minlength="{{ password_min }}" maxlength="128" autocomplete="new-password">
+<div class="form-actions"><button class="quiet">{{ icon("lock") }} {{ t("password_save") }}</button></div></form>
+{% if methods.password %}<h3>{{ t("methods_totp") }}</h3>
+{% if methods.totp %}<form method="post" action="/profile/totp"><input type="hidden" name="token" value="{{ methods_token }}"><input type="hidden" name="remove" value="1">
+<label for="totp-current">{{ t("password_current_label") }}</label>
+<input type="password" id="totp-current" name="current" required maxlength="128" autocomplete="current-password">
+<div class="form-actions"><button class="quiet">{{ t("totp_remove") }}</button></div></form>
+{% else %}<p class="callout">{{ icon("lock") }}<span>{{ t("totp_recommended") }}</span></p>
+<p><a class="button go small" href="/profile/totp">{{ icon("plus") }} {{ t("totp_add") }}</a></p>{% endif %}
+{% endif %}
+{% if mail_on %}<h3>{{ t("email_label") }}</h3>
+<form method="post" action="/profile/email"><input type="hidden" name="token" value="{{ methods_token }}">
+<label for="profile-email">{{ t("email_label") }}<small>{{ t("email_hint") }}</small></label>
+<input type="email" id="profile-email" name="address" required maxlength="254" value="{{ methods.email }}" autocomplete="email">
+<div class="form-actions"><button class="quiet">{{ t("email_save") }}</button></div></form>{% endif %}
+</section>
+{% endif %}
 {% endblock %}

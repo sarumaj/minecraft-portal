@@ -6,7 +6,9 @@
     first); "Play on it" for those who do not manage it.
     For its managers and the maintainers (manages), below "For the maintainers": while requests
     may be made (controls) the stop and the restart (server_token, each behind a confirmation),
-    the players (players_token: op, deop, kick; ban behind a confirmation; pardon) and the settings
+    the players (players_token: op, deop, kick; ban behind a confirmation; pardon; where the player's
+    person may be made manager by the person, "Make operator and manager": op_managers, op_people,
+    roles_token; else why not: op_reasons) and the settings
     (settings_token; those the deployment sets shown, not changed); then the recent requests with
     the host's states. Every form names its server and instance and a fixed action; the host does
     the work. -#}
@@ -93,6 +95,13 @@
 {%- if name not in server.ops and name not in server.inventory_ops %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="op" class="quiet small">{{ t("player_op") }}</button></form>
+{%- if name in op_managers and roles_token %}
+<form method="post" action="/roles/grant"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
+<input type="hidden" name="person" value="{{ op_people[name] }}"><input type="hidden" name="role" value="manager"><input type="hidden" name="then" value="op">
+<input type="hidden" name="players_token" value="{{ players_token }}"><input type="hidden" name="player" value="{{ name }}"><input type="hidden" name="action" value="op">
+<button class="quiet small">{{ t("player_op_manager") }}</button></form>
+{%- elif op_reasons.get(name) %}<small>{{ t("op_why_" + op_reasons[name], name=name, person=op_people.get(name, "")) }}</small>
+{%- endif %}
 {%- endif %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="kick" class="quiet small">{{ t("player_kick") }}</button></form>
@@ -106,6 +115,7 @@
 {% else %}<p class="muted">{{ t("nobody_online") }}</p>
 {% endif %}
 <h3>{{ t("ops_heading") }}</h3>
+<p class="hint">{{ t("ops_hint") }}</p>
 {% if server.ops or server.inventory_ops %}<ul class="items">
 {% for name in server.inventory_ops %}
 {% set initials, colour = face(name) %}

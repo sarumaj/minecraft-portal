@@ -7,7 +7,8 @@
     (host_managed) neither tier nor deletion, a note instead; then the server's lifecycle requests
     with the host's states (changes); with the portal's database (roles_on) the roles given here
     (role_grants: each with who gave it and whether the person may take it back) and the form to
-    give one (role_offered: the roles the person may give, role_people: to whom; roles_token). Every form names its server and instance; the host does
+    give one (role_offered: the roles the person may give, role_people: to whom; roles_token), the
+    server's operators whose person may be made manager offered first (op_suggestions). Every form names its server and instance; the host does
     the work and checks it again. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
@@ -47,18 +48,28 @@
 <p class="muted">{{ t("roles_intro") }}</p>
 {% if role_grants %}<ul class="items">
 {% for grant, by, at, may in role_grants %}
-<li><span class="what"><strong>{{ grant.person }}</strong><small>{{ t("role_name_" + grant.role) }} · {{ t("roles_by", by=by, at=at) }}</small></span>
+<li><span class="what"><strong>{{ labels.get(grant.person, grant.person) }}</strong><small>{% if grant.person in labels %}<code>{{ grant.person }}</code> · {% endif %}{{ t("role_name_" + grant.role) }} · {{ t("roles_by", by=by, at=at) }}</small></span>
 {% if may and roles_token %}<span class="actions"><form method="post" action="/roles/revoke"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
 <input type="hidden" name="person" value="{{ grant.person }}"><input type="hidden" name="role" value="{{ grant.role }}"><button class="quiet small">{{ t("roles_revoke") }}</button></form></span>{% endif %}</li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("roles_none") }}</p>
 {% endif %}
+{% if roles_token and op_suggestions and "manager" in role_offered %}
+<h3>{{ t("op_suggestions_heading") }}</h3>
+<ul class="items">
+{% for name, person in op_suggestions %}
+<li><span class="what"><strong>{{ t("op_suggestion", person=labels.get(person, person), name=name) }}</strong></span>
+<span class="actions"><form method="post" action="/roles/grant"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
+<input type="hidden" name="person" value="{{ person }}"><input type="hidden" name="role" value="manager"><button class="quiet small">{{ t("roles_grant_button") }}</button></form></span></li>
+{% endfor %}
+</ul>
+{% endif %}
 {% if roles_token and role_offered %}
 {% if role_people %}
 <form method="post" action="/roles/grant"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
 <label for="role-person">{{ t("roles_person_label") }}</label>
-<select id="role-person" name="person">{% for name in role_people %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
+<select id="role-person" name="person">{% for name in role_people %}<option value="{{ name }}">{{ labels[name] ~ " (" ~ name ~ ")" if name in labels else name }}</option>{% endfor %}</select>
 <label for="role-role">{{ t("roles_role_label") }}</label>
 <select id="role-role" name="role">{% for role in role_offered %}<option value="{{ role }}">{{ t("role_name_" + role) }}</option>{% endfor %}</select>
 <div class="form-actions"><button class="go">{{ icon("person") }} {{ t("roles_grant_button") }}</button></div></form>

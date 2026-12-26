@@ -41,7 +41,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from . import control, lifecycle, packs, policy, servers, signup
+from . import control, lifecycle, packs, policy, servers, signup, store
 from .config import Config
 from .imports import stamp
 from .security import read_object
@@ -565,6 +565,9 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
     def person(self, people: dict[str, servers.Person] | None, by: str) -> policy.Person:
         """A request's person as the rules see them, by people.json alone (the engine has no
         sign-in): an admin, a player by its groups; their grants by the policy snapshot."""
+        if self.config.local_accounts and by.startswith(store.LOCAL_PREFIX):
+            # A local account: its grants alone, under the generation the snapshot names now.
+            return policy.Person(by, local=True, subject=self.policy.local_subject(by) or "-")
         groups = (people or {}).get(by, servers.Person()).groups
         player = bool(groups & self.config.player_groups)
         return policy.Person(by, admin=bool(groups & self.config.admin_groups), player=player, host_player=player)

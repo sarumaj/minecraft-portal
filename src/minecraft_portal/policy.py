@@ -282,6 +282,15 @@ class Policy:
             found -= MANAGING_ROLES
         return frozenset(found)
 
+    def local_subject(self, user: str) -> str:
+        """A local account's subject as the snapshot names it now ("<id>:<generation>", the one
+        generation it holds for an account not disabled), "" for none: the engine's, which has no
+        session to carry the generation (the control mode checked that request's session)."""
+        with self.lock:
+            lines = cast(list[list[str]], self.fresh().get_grouping_policy())
+        prefix = f"{SUBJECT}{user}:"
+        return next((line[0][len(SUBJECT) :] for line in lines if line[0].startswith(prefix)), "")
+
     def top_role(self, person: Person, server: Scope) -> str:
         """The person's highest role on the server, "" for none."""
         held = self.roles_on(person, server)

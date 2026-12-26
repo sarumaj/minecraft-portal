@@ -376,6 +376,20 @@ def fixture_site(tmp_path: pathlib.Path) -> Portal:
     )
 
 
+def with_roles(site: Portal) -> Portal:
+    """The site with the portal's database in view (PORTAL_DB) and the policy snapshot every mode
+    reads (POLICY_FILE): roles granted in the portal."""
+    (site.root / "db").mkdir()
+    (site.root / "policy").mkdir()
+    snapshot = site.root / "policy" / "grants.csv"
+    for mode in ("view", "decide", "packs", "imports", "control", "servers"):
+        extra: dict[str, Any] = {"policy_file": snapshot}
+        if mode == "view":
+            extra["portal_db"] = site.root / "db" / "portal.sqlite"
+        setattr(site, mode, portal.create_app(make_config(site.root, mode, **extra)))
+    return site
+
+
 def world_zip(extra: dict[str, bytes] | None = None) -> bytes:
     """A world's archive as a host's backup has it (the app never looks inside)."""
     buffer = io.BytesIO()
