@@ -10,6 +10,7 @@ may claim them."""
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import pathlib
@@ -402,6 +403,7 @@ class Answer(io.BytesIO):
         (urllib.error.HTTPError("u", 429, "Too Many", None, None), None),  # type: ignore[arg-type]
         (urllib.error.URLError("no network"), None),
         (TimeoutError("timed out"), None),
+        (http.client.IncompleteRead(b"{"), None),
         (Answer(200, b"not json"), None),
         (Answer(200, b"x" * 5000), None),
         (Answer(500, b""), None),

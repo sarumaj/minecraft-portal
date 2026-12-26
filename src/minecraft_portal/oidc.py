@@ -5,7 +5,7 @@ session cookie afterwards.
 Only the standard library: the issuer's configuration by discovery
 (<issuer>/.well-known/openid-configuration, its "issuer" the configured one exactly), the ID token
 checked whole (a JWS of RS256 by a key of the issuer's JWKS, or HS256 with the client secret; its
-iss, aud, azp, exp, iat and nonce), the person's claims from the ID token and the userinfo endpoint
+iss, aud, azp, exp, iat, nbf and nonce), the person's claims from the ID token and the userinfo endpoint
 (the same sub). Every answer of the issuer is read over HTTPS, without redirects, capped in size
 and time. The session is a cookie signed with a key made of the form secret (itsdangerous, Flask's
 own), named __Host- (Secure, Path=/, no Domain), HttpOnly, SameSite=Lax, valid SESSION_HOURS from
@@ -20,6 +20,7 @@ import binascii
 import dataclasses
 import hashlib
 import hmac
+import http.client
 import json
 import math
 import secrets
@@ -77,11 +78,13 @@ def fetch_https(request: urllib.request.Request) -> tuple[int, bytes]:
     request.add_header("User-Agent", f"minecraft-portal/{__version__}")
     opener = urllib.request.build_opener(NoRedirect())
     try:
-        with opener.open(request, timeout=FETCH_SECONDS) as answer:
-            status, body = answer.status, answer.read(ANSWER_MAX + 1)
-    except urllib.error.HTTPError as error:
-        status, body = error.code, error.read(ANSWER_MAX + 1)
-    except (OSError, ValueError) as error:
+        # Reading an error's body may fail too: the outer block takes that as well.
+        try:
+            with opener.open(request, timeout=FETCH_SECONDS) as answer:
+                status, body = answer.status, answer.read(ANSWER_MAX + 1)
+        except urllib.error.HTTPError as error:
+            status, body = error.code, error.read(ANSWER_MAX + 1)
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise SignInFailed(f"the issuer cannot be reached: {type(error).__name__}") from error
     if len(body) > ANSWER_MAX:
         raise SignInFailed("the issuer's answer is too large")
@@ -339,7 +342,7 @@ class Client:
     def check_id_token(self, token: str, nonce: str) -> dict[str, Any]:
         """The ID token's claims once it is checked whole (OpenID Connect Core 3.1.3.7): its
         signature (RS256 by one of the issuer's keys, or HS256 with the client secret), iss, aud
-        (and azp with more than one), exp, iat, nonce and sub; SignInFailed otherwise."""
+        (and azp with more than one), exp, iat, nbf (when there), nonce and sub; SignInFailed otherwise."""
         parts = token.split(".")
         if len(token) > TOKEN_MAX or len(parts) != 3:
             raise SignInFailed("the ID token is no JWS")
@@ -379,6 +382,9 @@ class Client:
             raise SignInFailed("the ID token has no exp or iat")
         if cast(float, expires) < now - LEEWAY or cast(float, issued) > now + LEEWAY:
             raise SignInFailed("the ID token is expired or not valid yet")
+        # nbf is optional, but a token that names one is not taken before it (RFC 7519, 4.1.5).
+        if "nbf" in claims and not (number(claims["nbf"]) and cast(float, claims["nbf"]) <= now + LEEWAY):
+            raise SignInFailed("the ID token is not valid yet (nbf)")
         found_nonce = claims.get("nonce")
         if not isinstance(found_nonce, str) or not hmac.compare_digest(found_nonce.encode(), nonce.encode()):
             raise SignInFailed("the ID token's nonce is not this sign-in's")
@@ -428,8 +434,13 @@ def quote(value: str) -> str:
 
 
 def number(value: Any) -> bool:
-    """Whether a claim is a number (a NumericDate), not a boolean."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    """Whether a claim is a number (a NumericDate), not a boolean, nor one beyond a float."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def https_url(value: str) -> bool:
