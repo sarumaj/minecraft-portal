@@ -78,6 +78,7 @@ import ipaddress
 import json
 import pathlib
 import re
+import secrets
 import sys
 import threading
 import time
@@ -107,6 +108,7 @@ from . import (
     signup,
     store,
     ui,
+    webauthn,
 )
 from .config import Config
 from .security import (
@@ -230,7 +232,22 @@ PACK_SECONDS = 300
 
 
 # The portal's own sign-in's paths (AUTH_MODE=oidc, view): never sent on to /signin.
-SIGN_IN_PATHS = frozenset({"/signin", "/auth/callback", "/signout"})
+PASSKEY_SCRIPT = "/static/passkey.js"
+SIGN_IN_PATHS = frozenset(
+    {"/signin", "/auth/callback", "/signout", "/signin/oidc", "/signin/passkey", "/invite", PASSKEY_SCRIPT}
+)
+# The local accounts' forms (LOCAL_ACCOUNTS=1): the admins' (one token purpose, the action a
+# field), a passkey's (its credential's parts, base64url: an RSA key and a long credential id fit),
+# the sign-in attempts and invite pages a client may make a minute, and the failed passkey sign-ins
+# that lock an account for LOCK_SECONDS.
+PURPOSE_ACCOUNTS = "accounts"
+ACCOUNT_ACTIONS = ("create", "invite", "revoke_invite", "rename", "disable", "enable", "remove", "revoke_passkeys")
+PASSKEY_BODY_MAX = 16384
+PASSKEY_PER_MINUTE = 10
+INVITE_PER_MINUTE = 30
+LOCK_FAILURES = 5
+LOCK_SECONDS = 900
+INVITE_TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
 # The permission an upload's page needs (its form's checks before the body is read).
@@ -352,6 +369,9 @@ class Who:
     name: str
     groups: frozenset[str] = frozenset()
     email: str = ""
+    # A local account's session (its generation: the grants' subject is "<id>:<generation>").
+    local: bool = False
+    generation: int = -1
 
 
 def who() -> Who:
@@ -371,8 +391,12 @@ def who() -> Who:
     config = portal.config
     if portal.sessions is not None:
         # The portal's own sign-in: its session cookie alone (the headers are anybody's then).
-        loaded = portal.sessions.load_session(request.cookies.get(oidc.SESSION_COOKIE, ""))
-        if loaded is None:
+        cookie = request.cookies.get(oidc.SESSION_COOKIE, "")
+        local = portal.sessions.load_local(cookie) if config.local_accounts else None
+        loaded = portal.sessions.load_session(cookie)
+        if local is not None:
+            g.who = found = portal.local_who(*local)
+        elif loaded is None or (config.local_accounts and loaded[0].user.startswith(store.LOCAL_PREFIX)):
             g.who = found = Who("", "")
         else:
             signed_in = loaded[0]
@@ -447,6 +471,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.database: store.Store | None = None
         if config.portal_db is not None and config.policy_file is not None and config.mode == "view":
             self.database = store.Store(config.portal_db, config.policy_file)
+        # The local accounts' passkeys (LOCAL_ACCOUNTS=1, view): the relying party (PUBLIC_URL, its
+        # host the RP ID), the limits, the failed sign-ins per account, the challenges used.
+        self.party: webauthn.Party | None = None
+        if config.local_accounts and config.mode == "view" and self.database is not None:
+            self.party = webauthn.Party(config.public_url, urllib.parse.urlsplit(config.public_url).hostname or "")
+        self.passkey_limit = Limit(PASSKEY_PER_MINUTE, 60.0)
+        self.invite_limit = Limit(INVITE_PER_MINUTE, 60.0)
+        self.failures: dict[tuple[str, str], tuple[int, float]] = {}
+        self.passkey_lock = threading.Lock()
         self.search_limit = Limit(SEARCHES_PER_MINUTE, 60.0)
         # The portal's own sign-in (AUTH_MODE=oidc): the sessions in every mode, the client in view.
         self.sessions: oidc.Sessions | None = None
@@ -479,6 +512,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if isinstance(found, policy.Person):
             return found
         user, groups = who().user or "", who().groups
+        if who().local:
+            # A local account: its grants alone, under its session's generation (never an admin,
+            # never a global role: policy.py).
+            g.person = found = policy.Person(user, local=True, subject=f"{user}:{who().generation}")
+            return found
         people = self.people()
         player = bool(groups & self.config.player_groups)
         g.person = found = policy.Person(
@@ -488,6 +526,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             host_player=player and servers.in_people(people, user, self.config.player_groups),
         )
         return found
+
+    def local_who(self, account_id: str, generation: int) -> Who:
+        """A local account's session's person: in view (the database's) while its account is there,
+        enabled and of the session's generation, with its name; in the other modes the session's
+        id and generation alone (the policy snapshot holds that account's grants under that
+        generation while it holds: a stale session matches none). Nobody for anything else."""
+        if not store.ACCOUNT_ID.fullmatch(account_id):
+            return Who("", "")
+        if self.database is None:
+            return Who(account_id, account_id, local=True, generation=generation)
+        found = self.database.account(account_id)
+        if found is None or found.disabled or found.generation != generation:
+            return Who("", "")
+        return Who(found.id, found.name, local=True, generation=generation)
 
     def people(self) -> dict[str, servers.Person] | None:
         """The host's people.json (None while it is missing)."""
@@ -615,6 +667,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             person_user=who().user or "",
             initial=name[:1].upper(),
             sign_out_url=self.config.sign_out_url,
+            accounts_link=self.config.local_accounts and self.allowed("accounts.manage"),
             sign_out_token=(
                 make_token(self.config.secret, PURPOSE_SIGN_OUT, who().user or "", self.clock())
                 if self.client is not None and who().user
@@ -737,6 +790,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         not signed in yet goes to the issuer (a new sign-in's state, nonce and PKCE verifier in its
         cookie)."""
         if self.client is not None and self.sessions is not None and not who().user:
+            if self.party is not None and request.path == "/signin":
+                return self.passkey_page("signin.html", "sign-in", "", issuer=self.config.oidc_name)
             login = oidc.new_login()
             try:
                 address = self.client.authorize_url(login["state"], login["nonce"], login["verifier"])
@@ -774,8 +829,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 print(f"sign-in: {error}", file=sys.stderr, flush=True)
                 response = self.page_error(502, "signin_failed")
             else:
-                response = see_other("/servers")
-                set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_session(person, id_token), sessions.seconds)
+                if self.config.local_accounts and person.user.startswith(store.LOCAL_PREFIX):
+                    # A local account's name is the portal's alone: the issuer never gives one.
+                    print("sign-in: the issuer's name has the local accounts' prefix", file=sys.stderr, flush=True)
+                    response = self.page_error(403, "signin_failed")
+                else:
+                    response = see_other("/servers")
+                    session = sessions.dump_session(person, id_token)
+                    set_cookie(response, oidc.SESSION_COOKIE, session, sessions.seconds)
         response.delete_cookie(oidc.LOGIN_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
@@ -796,15 +857,24 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         ):
             return plain(403, "refused\n")
         loaded = sessions.load_session(request.cookies.get(oidc.SESSION_COOKIE, ""))
-        response = see_other(issuer.logout_url(loaded[1] if loaded else "", f"{self.config.public_url}/"))
+        back_to = f"{self.config.public_url}/"
+        # A local account's sign-out ends at the portal: the issuer never signed it in.
+        response = see_other(back_to if who().local else issuer.logout_url(loaded[1] if loaded else "", back_to))
         response.delete_cookie(oidc.SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
     # The roles granted in the portal (policy.py; view keeps them in PORTAL_DB).
 
     def candidates(self) -> list[str]:
-        """Whom a role may be given: people.json's people (none without it)."""
-        return sorted(self.people() or {})
+        """Whom a role may be given: people.json's people (none without it) and the local accounts
+        not disabled."""
+        return sorted(self.people() or {}) + sorted(self.account_labels())
+
+    def account_labels(self) -> dict[str, str]:
+        """The local accounts not disabled, their names by their ids (none without local accounts)."""
+        if self.database is None or not self.config.local_accounts:
+            return {}
+        return {found.id: found.name for found in self.database.accounts() if not found.disabled}
 
     def roles_context(self, here: Here) -> dict[str, Any]:
         """The access page's roles: the grants on the server (of its instance) with who gave them,
@@ -820,12 +890,70 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if (found.server, found.instance) == (server.id, server.instance)
         ]
         offered = [role for role in policy.SERVER_ROLES if self.policy.may_grant(person, role, server)]
+        status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+        owners = self.name_owners(here)
+        suggested = [
+            (name, owners[name.casefold()])
+            for name in status.ops
+            if name.casefold() in owners and not self.may_manage(here, owners[name.casefold()])
+        ]
         return {
             "roles_on": True,
+            "op_suggestions": suggested,
+            "labels": self.account_labels(),
             "role_grants": shown,
             "role_offered": offered,
             "role_people": self.candidates(),
             "roles_token": self.token(here, PURPOSE_ROLES, bool(offered) or any(item[3] for item in shown)),
+        }
+
+    def name_owners(self, here: Here) -> dict[str, str]:
+        """Whose each Minecraft name is (casefolded): the candidates' names by names_of (people.json's,
+        else their profile's)."""
+        found: dict[str, str] = {}
+        for person in self.candidates():
+            for name in self.names_of(person, here.people)[0]:
+                found.setdefault(name.casefold(), person)
+        return found
+
+    def may_manage(self, here: Here, person: str) -> str:
+        """Why the person cannot be made the server's manager by the request's person here ("" when
+        they can): host_managed (the admins alone run it), no_roles (nothing is granted in the
+        portal), not_allowed (the request's person may not), already (they manage it)."""
+        server = here.server
+        if server.host_managed:
+            return "host_managed"
+        if self.database is None:
+            return "no_roles"
+        if not self.policy.may_grant(self.person(), policy.MANAGER, server, person.startswith(store.LOCAL_PREFIX)):
+            return "not_allowed"
+        held = {
+            (found.person, found.role)
+            for found, _, _ in self.database.grants()
+            if found.domain == policy.domain_of(server)
+        }
+        if (person, policy.MANAGER) in held or person in server.managers:
+            return "already"
+        return ""
+
+    def operator_hints(self, here: Here, status: control.Status) -> dict[str, Any]:
+        """The server page's operators' hints: for each Minecraft name online or an operator, whose
+        it is (op_people) and, where that person may be made manager by the request's person, the
+        combined form "Make operator and manager" (op_managers; its token roles_token), else why
+        not (op_reasons)."""
+        if "server.ops" not in here.can:
+            return {"op_people": {}, "op_managers": frozenset(), "op_reasons": {}, "roles_token": ""}
+        owners = self.name_owners(here)
+        people = {name: owners[name.casefold()] for name in (*status.players, *status.ops) if name.casefold() in owners}
+        reasons = {
+            name: self.may_manage(here, people[name]) if name in people else "unknown" for name in status.players
+        }
+        offered = frozenset(name for name, reason in reasons.items() if not reason)
+        return {
+            "op_people": people,
+            "op_managers": offered,
+            "op_reasons": reasons,
+            "roles_token": self.token(here, PURPOSE_ROLES, bool(offered)),
         }
 
     def roles_page(self) -> Response:
@@ -884,7 +1012,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if not token_valid(self.config.secret, PURPOSE_ROLES, user, form.get("token", ""), self.clock()):
             return see_other(f"{back_to}?m=token")
         server = here.server if here is not None else None
-        if not self.policy.may_grant(self.person(), role, server):
+        if not self.policy.may_grant(self.person(), role, server, person.startswith(store.LOCAL_PREFIX)):
             return see_other(f"{back_to}?m=role_refused")
         found = policy.Grant(person, role, server.id if server else "", server.instance if server else "")
         authority = None
@@ -901,7 +1029,271 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 database.revoke(found, authority)
         except store.StoreRefused as refusal_key:
             return see_other(f"{back_to}?m={refusal_key}")
+        if action == "grant" and role == policy.MANAGER and form.get("then") == "op" and here is not None:
+            # "Make operator and manager": the same form goes on to the control mode's players form
+            # (a 307 keeps its method and body; there it is checked again by its own token).
+            return Response("", 307, {"Location": "/server/players"})
         return see_other(f"{back_to}?m=" + ("role_granted" if action == "grant" else "role_revoked"))
+
+    # The local accounts (LOCAL_ACCOUNTS=1): their passkeys' sign-in and registration, and the
+    # admins' page (view, PORTAL_DB).
+
+    def passkey_page(self, template: str, kind: str, invite: str, **context: Any) -> Response:
+        """A page with a passkey ceremony (the sign-in page, an invite's): a new challenge in the
+        ceremony's cookie (its kind, an invite's hash), the passkey script."""
+        party, sessions = self.party, self.sessions
+        assert party is not None and sessions is not None
+        challenge = secrets.token_urlsafe(32)
+        response = self.page(
+            template, challenge=challenge, rp_id=party.rp_id, passkey=True, message=self.message(), **context
+        )
+        ceremony = {"challenge": challenge, "kind": kind, "invite": invite}
+        set_cookie(response, oidc.PASSKEY_COOKIE, sessions.dump_passkey(ceremony), oidc.PASSKEY_SECONDS)
+        return response
+
+    def ceremony(self, kind: str) -> dict[str, str] | None:
+        """The ceremony of the request's cookie when it is of kind, of the last PASSKEY_SECONDS and
+        not used yet (each challenge once: the cookie may come again, its challenge counts once)."""
+        sessions = self.sessions
+        assert sessions is not None
+        found = sessions.load_passkey(request.cookies.get(oidc.PASSKEY_COOKIE, ""))
+        if found is None or found["kind"] != kind:
+            return None
+        now, database = self.clock(), self.database
+        assert database is not None
+        if not database.consume(found["challenge"], now + oidc.PASSKEY_SECONDS, now):
+            return None
+        return found
+
+    def locked(self, account_id: str) -> bool:
+        """Whether the account's passkey sign-ins from this client are locked: LOCK_FAILURES failed
+        within LOCK_SECONDS (per client: nobody else's failures lock a friend out)."""
+        with self.passkey_lock:
+            count, since = self.failures.get((account_id, client()), (0, 0.0))
+            return count >= LOCK_FAILURES and self.clock() - since < LOCK_SECONDS
+
+    def failed(self, account_id: str, reason: str) -> Response:
+        """A failed passkey sign-in counted against its account and client (its reason on stderr);
+        303 back, with the same answer as every other failure."""
+        now, key = self.clock(), (account_id, client())
+        with self.passkey_lock:
+            if len(self.failures) > 10_000:
+                self.failures = {k: v for k, v in self.failures.items() if now - v[1] < LOCK_SECONDS}
+            count, since = self.failures.get(key, (0, now))
+            if now - since >= LOCK_SECONDS:
+                count, since = 0, now
+            self.failures[key] = (count + 1, since)
+        print(f"passkey sign-in refused: {reason}", file=sys.stderr, flush=True)
+        return see_other("/signin?m=passkey_failed")
+
+    def passkey_form(self, fields: tuple[str, ...]) -> tuple[dict[str, str], dict[str, bytes]] | Response:
+        """A passkey form's fields and those of fields decoded (base64url; none when one is no
+        base64url or empty), when it comes from the page and the client is within its limit; else
+        the answer."""
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        if not self.passkey_limit.allow(client(), self.clock()):
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        form = self.form(PASSKEY_BODY_MAX)
+        if isinstance(form, Response):
+            return form
+        try:
+            decoded = {key: oidc.b64decode(form.get(key, "")) for key in fields}
+        except oidc.SignInFailed:
+            return form, {}
+        return form, decoded if all(decoded.values()) else {}
+
+    def post_signin_passkey(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """A local account's sign-in with its passkey (the sign-in page's script posts the
+        assertion): the ceremony's challenge, the credential of an account not disabled nor
+        locked, the user handle, the assertion (webauthn.Party.authenticate) and its counter
+        recorded; then the session (the account's id and generation) and 303 to the servers."""
+        party, sessions, database = self.party, self.sessions, self.database
+        if party is None or sessions is None or database is None:
+            return self.page_error(404, "not_found")
+        checked = self.passkey_form(("credential", "client_data", "authenticator_data", "signature", "user_handle"))
+        if isinstance(checked, Response):
+            return checked
+        fields = checked[1]
+        ceremony = self.ceremony("sign-in")
+        if ceremony is None:
+            return see_other("/signin?m=passkey_expired")
+        if not fields:
+            print("passkey sign-in refused: the form is not whole", file=sys.stderr, flush=True)
+            return see_other("/signin?m=passkey_failed")
+        credential_id = oidc.b64encode(fields["credential"])
+        found = database.credential_of(credential_id)
+        if found is None or found[0].disabled:
+            print("passkey sign-in refused: no account (enabled) has the credential", file=sys.stderr, flush=True)
+            return see_other("/signin?m=passkey_failed")
+        account, key, stored = found
+        if self.locked(account.id):
+            print("passkey sign-in refused: the account is locked a while for this client", file=sys.stderr, flush=True)
+            return see_other("/signin?m=passkey_failed")
+        if not hmac.compare_digest(fields["user_handle"], oidc.b64decode(account.handle)):
+            return self.failed(account.id, "the user handle is another account's")
+        try:
+            count = party.authenticate(
+                key,
+                stored_count=stored,
+                client_data=fields["client_data"],
+                auth_data=fields["authenticator_data"],
+                signature=fields["signature"],
+                challenge=ceremony["challenge"],
+            )
+            account = database.signed_in(
+                account.id, credential_id, count, self.clock(), generation=account.generation, key=key
+            )
+        except webauthn.PasskeyRefused as error:
+            return self.failed(account.id, str(error))
+        except store.StoreRefused as error:
+            return self.failed(account.id, f"the account says {error}")
+        response = see_other("/servers")
+        set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
+        response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    def invite_page(self) -> Response:
+        """An invite's page (/invite?t=<token>, no sign-in): for an invite that holds, the passkey's
+        registration (its name, the ceremony's challenge bound to the invite); else a fixed
+        refusal. At most INVITE_PER_MINUTE a minute for a client."""
+        database = self.database
+        if self.party is None or database is None:
+            return self.page_error(404, "not_found")
+        if not self.invite_limit.allow(client(), self.clock()):
+            return plain(429, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        token = request.args.get("t", "")
+        found = database.invite_of(token, self.clock()) if INVITE_TOKEN.fullmatch(token) else None
+        if found is None:
+            return self.page_error(404, "invite_invalid")
+        return self.passkey_page(
+            "invite.html",
+            "register",
+            store.token_hash(token),
+            token=token,
+            friend=found.name,
+            handle=found.handle,
+            again=found.passkeys > 0,
+        )
+
+    def post_invite(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """A passkey registered through an invite (the invite page's script posts it): the
+        ceremony's challenge and invite (the form's token the same), the registration
+        (webauthn.Party.register), the credential kept in place of the account's (store.register:
+        the invite used up, the account's other sessions ended); then the session and 303 to the
+        profile."""
+        party, sessions, database = self.party, self.sessions, self.database
+        if party is None or sessions is None or database is None:
+            return self.page_error(404, "not_found")
+        checked = self.passkey_form(("credential", "client_data", "attestation"))
+        if isinstance(checked, Response):
+            return checked
+        token, fields = checked[0].get("t", ""), checked[1]
+        if not INVITE_TOKEN.fullmatch(token):
+            return self.page_error(404, "invite_invalid")
+        # The token is checked: of its alphabet, it may stand in the address back.
+        back_to = f"/invite?t={token}"
+        ceremony = self.ceremony("register")
+        if ceremony is None or not hmac.compare_digest(ceremony["invite"], store.token_hash(token)):
+            return see_other(f"{back_to}&m=passkey_expired")
+        if not fields:
+            return see_other(f"{back_to}&m=passkey_failed")
+        try:
+            credential = party.register(fields["client_data"], fields["attestation"], ceremony["challenge"])
+            if not hmac.compare_digest(credential.id, fields["credential"]):
+                raise webauthn.PasskeyRefused("the credential's id is not the authenticator data's")
+            account = database.register(
+                ceremony["invite"],
+                credential_id=oidc.b64encode(credential.id),
+                key=credential.key,
+                sign_count=credential.sign_count,
+                now=self.clock(),
+            )
+        except webauthn.PasskeyRefused as error:
+            print(f"passkey registration refused: {error}", file=sys.stderr, flush=True)
+            return see_other(f"{back_to}&m=passkey_failed")
+        except store.StoreRefused as refusal_key:
+            print(f"passkey registration refused: {refusal_key}", file=sys.stderr, flush=True)
+            if str(refusal_key) == "invite_invalid":
+                return self.page_error(404, "invite_invalid")
+            return see_other(f"{back_to}&m={refusal_key}")
+        response = see_other("/profile?m=passkey_ready")
+        set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
+        response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    def accounts_page(self, link: str = "", made: str = "") -> Response:
+        """The local accounts (the admins': accounts.manage): each with its name, id, who made it and
+        when, its state, passkeys, invite and last sign-in, and the forms; link: an invite's link
+        just made (shown once, for the account made)."""
+        every = self.maintainers_page("accounts.manage")
+        if isinstance(every, Response):
+            return every
+        database, now = self.database, self.clock()
+        assert database is not None
+        return self.page(
+            "accounts.html",
+            read_only=self.config.read_only,
+            entries=database.accounts(),
+            now=now,
+            link=link,
+            made=made,
+            invite_days=store.INVITE_DAYS,
+            servers=[server for server in every.servers if server.active],
+            token=(
+                "" if self.config.read_only else make_token(self.config.secret, PURPOSE_ACCOUNTS, who().user or "", now)
+            ),
+            when=ui.when,
+            message=self.message(),
+        )
+
+    def post_accounts(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """An admin's change of the local accounts (view): a new account with its invite and the
+        player's role on the servers chosen, a new invite (both shown once on the page that
+        answers), the invite revoked, a new name, disabled, enabled, removed, its passkeys revoked;
+        checked as the global forms (accounts.invite, accounts.manage; from the page, their token,
+        the portal not read-only)."""
+        every = self.maintainers_page("accounts.invite")
+        if isinstance(every, Response):
+            return every
+        database, user = self.database, who().user or ""
+        assert database is not None
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        if self.config.read_only:
+            return see_other("/accounts?m=read_only")
+        if not token_valid(self.config.secret, PURPOSE_ACCOUNTS, user, form.get("token", ""), self.clock()):
+            return see_other("/accounts?m=token")
+        action, account_id, now = form.get("action", ""), form.get("account", ""), self.clock()
+        if action not in ACCOUNT_ACTIONS or (action != "create" and not store.ACCOUNT_ID.fullmatch(account_id)):
+            return see_other("/accounts?m=account_unknown")
+        if action not in ("create", "invite") and not self.allowed("accounts.manage"):
+            return self.page_error(403, "maintainers_only")
+        try:
+            if action == "create":
+                chosen = set(form_list("server"))
+                players = [
+                    (server.id, server.instance) for server in every.servers if server.active and server.id in chosen
+                ]
+                account_id, token = database.create_account(form.get("name", ""), user, now, players)
+            elif action == "invite":
+                token = database.reinvite(account_id, user, now)
+            else:
+                {
+                    "revoke_invite": lambda: database.revoke_invite(account_id),
+                    "rename": lambda: database.rename(account_id, form.get("name", "")),
+                    "disable": lambda: database.set_disabled(account_id, True),
+                    "enable": lambda: database.set_disabled(account_id, False),
+                    "remove": lambda: database.remove(account_id),
+                    "revoke_passkeys": lambda: database.revoke_credentials(account_id),
+                }[action]()
+                return see_other(f"/accounts?m=account_{action}")
+        except store.StoreRefused as refusal_key:
+            return see_other(f"/accounts?m={refusal_key}")
+        return self.accounts_page(f"{self.config.public_url}/invite?t={token}", account_id)
 
     def servers_page(self) -> Response:
         """The servers: each with its title, address, state, owner and the person's role."""
@@ -1072,6 +1464,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             server_token=self.token(here, PURPOSE_SERVER, "server.stop" in here.can),
             settings_token=self.token(here, PURPOSE_SETTINGS, "server.settings" in here.can),
             players_token=self.token(here, PURPOSE_PLAYERS, "server.players" in here.can),
+            **self.operator_hints(here, status),
             settings=control.SETTINGS,
             live_settings=control.LIVE_SETTINGS,
             shown=status.requests[: control.SHOWN_MAX],
@@ -1554,12 +1947,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     # Forms.
 
-    def form(self) -> dict[str, str] | Response:
-        """A form's fields (the first of each name), or the answer to a body that is none."""
+    def form(self, limit: int = BODY_MAX) -> dict[str, str] | Response:
+        """A form's fields (the first of each name), or the answer to a body that is none (larger
+        than limit among them)."""
         if request.mimetype != "application/x-www-form-urlencoded":
             return plain(415, "unsupported media type\n")
         length = request.content_length or 0
-        if length > BODY_MAX:
+        if length > limit:
             return plain(413, "too large\n")
         data = b""
         try:
@@ -1571,6 +1965,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             fields = urllib.parse.parse_qs(data.decode("utf-8"), max_num_fields=16, keep_blank_values=True)
         except BodyError, UnicodeDecodeError, ValueError:
             return plain(400, "bad request\n")
+        g.form_lists = fields
         return {key: values[0] for key, values in fields.items()}
 
     def writer(self, path: str) -> Response:
@@ -1652,7 +2047,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         here = self.target(form, page, permission, usable)
         if isinstance(here, Response):
             return here
-        if not token_valid(self.config.secret, purpose, here.user, form.get("token", ""), self.clock()):
+        # A form another mode passed on (a 307: "Make operator and manager") names this one's token
+        # by its purpose; any other form names it "token".
+        token = form.get(f"{purpose}_token", form.get("token", ""))
+        if not token_valid(self.config.secret, purpose, here.user, token, self.clock()):
             return see_other(f"{here.server.href(page)}?m=token")
         return form, here
 
@@ -2227,6 +2625,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             raise packs.PackRefused(form.nofile if token_ok else "token")
 
 
+def form_list(name: str) -> list[str]:
+    """Every value a form read by Portal.form gave for a field (a set of checkboxes)."""
+    found: Any = g.get("form_lists", {})
+    return [str(value) for value in cast(dict[str, list[str]], found).get(name, [])]
+
+
 def set_cookie(response: Response, name: str, value: str, seconds: int) -> None:
     """A cookie of the portal's own sign-in: __Host- (Secure, Path=/, no Domain), HttpOnly,
     SameSite=Lax (sent on the issuer's redirect back and on links, never on another site's POST)."""
@@ -2351,6 +2755,27 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         if config.auth_mode == "oidc":
             route("/auth/callback", "callback", portal.callback)
             route("/signout", "signout", portal.signout, ("POST",))
+        if config.auth_mode == "oidc" and portal.party is not None:
+            passkey_script = (static / "passkey.js").read_bytes()
+            route("/signin/oidc", "signin_oidc", portal.signin)
+            route("/signin/passkey", "signin_passkey", portal.post_signin_passkey, ("POST",))
+            route(
+                "/invite",
+                "invite",
+                lambda: portal.post_invite() if request.method == "POST" else portal.invite_page(),
+                ("GET", "POST"),
+            )
+            route(
+                "/accounts",
+                "accounts",
+                lambda: portal.post_accounts() if request.method == "POST" else portal.accounts_page(),
+                ("GET", "POST"),
+            )
+            route(
+                PASSKEY_SCRIPT,
+                "passkey_script",
+                lambda: Response(passkey_script, 200, STYLE_HEADERS, content_type="text/javascript"),
+            )
         route("/s", "switch", portal.switch)
         route("/progress", "progress", portal.progress)
         route("/s/<server_id>", "server_page", portal.server_page)

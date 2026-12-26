@@ -168,9 +168,10 @@ def cookies_of(reply: Any) -> dict[str, str]:
     return found
 
 
-def sign_in(site: Portal, issuer: Issuer) -> tuple[Any, str]:
-    """A sign-in from /signin to the callback: the callback's answer and the session cookie."""
-    start = handle(site.view, "GET", "/signin", {"host": "mc.example.org"})
+def sign_in(site: Portal, issuer: Issuer, start_at: str = "/signin") -> tuple[Any, str]:
+    """A sign-in from /signin (start_at: where it starts) to the callback: the callback's answer
+    and the session cookie."""
+    start = handle(site.view, "GET", start_at, {"host": "mc.example.org"})
     assert start.status == 303
     query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(start.headers["location"]).query))
     issuer.challenge, issuer.nonce = query["code_challenge"], query["nonce"]

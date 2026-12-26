@@ -1,0 +1,23 @@
+{#- An invite's page (app.Portal.invite_page, no sign-in): the friend's name (friend) and the
+    passkey's registration (passkey.js runs the ceremony with challenge, rp_id, the site's name and
+    the account's user handle, then posts the new credential to /invite with the invite's token);
+    again: the account had passkeys, which the new one replaces. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("invite_title") %}
+{% block cards %}
+<section class="card" aria-labelledby="h-invite">
+<div class="card-head">{{ icon("key") }}<h1 id="h-invite">{{ t("invite_hello", name=friend) }}</h1></div>
+<p>{{ t("invite_intro", site=site) }}</p>
+<p class="hint">{{ t("invite_how") }}</p>
+{% if again %}<p class="callout">{{ icon("lock") }}<span>{{ t("invite_again") }}</span></p>{% endif %}
+<form method="post" action="/invite" data-passkey="register" data-challenge="{{ challenge }}" data-rp-id="{{ rp_id }}"
+ data-rp-name="{{ site }}" data-user-id="{{ handle }}" data-user-name="{{ friend }}">
+<input type="hidden" name="t" value="{{ token }}">
+<input type="hidden" name="credential"><input type="hidden" name="client_data"><input type="hidden" name="attestation">
+<button type="button" class="go big" data-passkey-start hidden>{{ icon("key") }} {{ t("invite_button") }}</button>
+<p class="callout danger" data-passkey-error hidden>{{ icon("cross") }}<span>{{ t("passkey_not_done") }}</span></p>
+<noscript><p class="hint">{{ t("passkey_noscript") }}</p></noscript>
+</form>
+</section>
+{% endblock %}

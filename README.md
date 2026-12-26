@@ -172,6 +172,13 @@ still answer).
 | GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                          |
 | GET    | `/roles`                                                                                                   | `view`    | the roles given in the portal; the global ones' form (admins)                                                                    |
 | POST   | `/roles/grant`, `/roles/revoke`                                                                            | `view`    | a role given or taken back (admins; a server's owners there), then 303 back                                                      |
+| GET    | `/signin/oidc`                                                                                             | `view`    | the issuer's sign-in (`LOCAL_ACCOUNTS=1`: `/signin` offers it and a passkey's)                                                   |
+| POST   | `/signin/passkey`                                                                                          | `view`    | a local account's passkey sign-in, then 303 to `/servers`                                                                        |
+| GET    | `/invite?t=<token>`                                                                                        | `view`    | an invite's page: the passkey's registration (no sign-in)                                                                        |
+| POST   | `/invite`                                                                                                  | `view`    | the passkey registered, the friend signed in, then 303 to `/profile`                                                             |
+| GET    | `/accounts`                                                                                                | `view`    | the local accounts (admins)                                                                                                      |
+| POST   | `/accounts`                                                                                                | `view`    | a local account made, invited, renamed, disabled, removed (admins)                                                               |
+| GET    | `/static/passkey.js`                                                                                       | `view`    | the passkey pages' script (no sign-in)                                                                                           |
 | GET    | `/profile`                                                                                                 | `view`    | the person's profile: who they are, their Minecraft names (family, maintainers)                                                  |
 | POST   | `/profile`                                                                                                 | `view`    | their own Minecraft names (`PROFILES_DIR`), then 303 to `/profile`                                                               |
 | GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                  |
@@ -496,6 +503,8 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `PROFILES_DIR`            | (none: not kept)                   | the people's own Minecraft names, `profiles.json` (`view` writes, `control` reads)                               |
 | `POLICY_FILE`             | (none: no grants)                  | the policy snapshot, Casbin's grant lines (`view` writes, every mode reads; [Roles](#roles-and-permissions))     |
 | `PORTAL_DB`               | (none: no grants)                  | `view` alone: the portal's SQLite database of the grants (needs `POLICY_FILE`)                                   |
+| `LOCAL_ACCOUNTS`          | `0`                                | `1`: the portal's own accounts with passkeys, beside `oidc` ([Local accounts](#local-accounts))                  |
+| `OIDC_NAME`               | (the issuer's host)                | `LOCAL_ACCOUNTS=1`: the issuer's name on the sign-in page's button                                               |
 | `MODS_DIR`                | (none: no mods pages)              | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
 | `MODRINTH_API`            | `https://api.modrinth.com/v2`      | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`        | (none)                             | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
@@ -635,8 +644,8 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `servers.create`         | admin (global) | a new server                                       |
 | `servers.undelete`       | admin (global) | the deleted servers, an undeletion                 |
 | `roles.manage`           | admin (global) | the global roles (`/roles`)                        |
-| `accounts.invite`        | admin (global) | (reserved for the portal's own accounts)           |
-| `accounts.manage`        | admin (global) | (reserved for the portal's own accounts)           |
+| `accounts.invite`        | admin (global) | a local account made or invited again              |
+| `accounts.manage`        | admin (global) | local accounts renamed, disabled, removed          |
 
 Each role holds the permissions of the roles below it. The rules Casbin's model cannot say stay in
 the portal's own code around it:
@@ -653,7 +662,8 @@ the portal's own code around it:
 - **Granting**: an admin grants owner, manager, player and viewer on a server and player or viewer
   globally; a server's owner grants manager, player and viewer on it. The same rule takes a grant
   back. A grant names a person of `people.json`.
-- **Local accounts** (a later release) are never admins and never hold a global role.
+- **Local accounts** ([Local accounts](#local-accounts)) are never admins and never hold a global
+  role: only per-server ones (a global grant to one is refused, and ignored if found).
 
 **Where the grants live.** Three pieces, each with one writer:
 
@@ -754,6 +764,54 @@ environment:
   ADMIN_GROUPS: admins
   PLAYER_GROUPS: family,friends
 ```
+
+### Local accounts
+
+For people without an account at the identity provider (friends of the group), the portal keeps
+accounts of its own, signed in with a **passkey** (WebAuthn): `LOCAL_ACCOUNTS=1`, with
+`AUTH_MODE=oidc` only (never with the proxy's headers, which another sign-in sets), `PORTAL_DB` in
+`view` and `POLICY_FILE` everywhere ([Roles and permissions](#roles-and-permissions)). The portal
+then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OIDC_NAME`,
+`/signin/oidc`) for the members and "Sign in with a passkey" for the friends.
+
+- **Accounts** (`/accounts`, the admins: `accounts.invite`, `accounts.manage`): a friend is made
+  with a name and the servers they play on (the player's role there, in the same transaction), and
+  gets an id `local.<name>-<32 hex>` that is never given again and that no name of the issuer may
+  take (such a sign-in is refused). The page lists every account with who made it, its passkeys,
+  its invite and its last sign-in; it renames, disables or enables, removes (with its roles), and
+  revokes its passkeys. Local accounts hold per-server roles alone (given here or on a server's
+  Access page, by its owners too) and never an admin's or a global one.
+- **Invites**: a random token of 256 bits, shown once as a link (`/invite?t=…`; the admin sends it
+  themselves: no mail), kept as its SHA-256 alone, valid seven days, used up by one registration,
+  revocable, replaced by a new one; disabling the account or revoking its passkeys takes it too. A
+  new invite is also how a lost passkey is replaced: the passkey made through it replaces the
+  account's others and ends its sessions.
+- **Passkeys only, no passwords**: nothing to guess, phish or reuse, nothing secret kept by the
+  portal (only public keys), no password hashing library to add. The registration asks for a
+  discoverable credential with user verification (a fingerprint, a face, a PIN), ES256 or RS256,
+  attestation `none` (the invite vouches for the person, not the authenticator's make).
+- **The checks** (`webauthn.py`, standard library only, tested with a fake authenticator and RFC
+  6979's known answers): the challenge from a signed cookie of five minutes, each taken once; the
+  client data's type, the exact origin (`PUBLIC_URL`) and no cross-origin; the RP ID hash of
+  `PUBLIC_URL`'s host; user presence and verification; the signature by the stored key; the
+  signature counter (one that does not grow, unless both are 0, is refused as a clone); the user
+  handle the account's; credential ids unique. At most ten passkey sign-ins and thirty invite pages
+  a minute per client; five failed sign-ins from one client lock the account there for a quarter
+  of an hour (with the same answer as any failure). The challenges taken are kept in the database.
+- **Sessions**: the same signed `__Host-` cookie, marked as a local account's, with the account's id
+  and generation alone, `SESSION_HOURS` long; sign-out ends it at the portal. A disabling, a
+  revocation of its passkeys or a new passkey counts the generation up: `view` reads the database
+  on every request, and the other containers (which never see the database) find the account's
+  grants in the policy snapshot under `<id>:<generation>` only, and none for a disabled or removed
+  account, so an older session is refused everywhere at once.
+- **The script**: WebAuthn needs JavaScript; the sign-in and invite pages load the portal's own
+  `/static/passkey.js` (no inline script; the CSP is unchanged), which runs the ceremony and posts
+  the answer in a normal form.
+
+**What the deployment needs**: an OpenID Connect client as for `oidc` (above); `AUTH_MODE=oidc`,
+`LOCAL_ACCOUNTS=1`, `PUBLIC_URL` (its host is the passkeys' RP ID: moving the portal to another
+address later invalidates them); the portal and policy folders ([Mounts](#mounts)) with `PORTAL_DB`
+(in `view`) and `POLICY_FILE` (in every container); no new proxy route (every new path is `view`'s).
 
 ## Docker backend
 
@@ -1287,6 +1345,10 @@ maintainers alone), else other.
   to its SQLite database and the policy snapshot every other container reads (the snapshot holds
   Casbin's lines alone, each checked before Casbin reads it); admins come from `ADMIN_GROUPS` alone,
   host-managed servers take no owner or manager, a grant counts for one server instance.
+- **Local accounts** ([Local accounts](#local-accounts)): passkeys only, checked whole by the
+  portal (origin, RP ID, challenge once, user verification, signature, counter, user handle);
+  invites stored hashed, single use, seven days; rate limits and a lockout; never an admin nor a
+  global role; their sessions end everywhere when the account is disabled or its passkeys revoked.
 - **Forms**: a token per form, person and hour (HMAC-SHA256 with the secret file, valid for the hour
   it was made and the 11 after); a POST with `Sec-Fetch-Site` other than `same-origin`/`none`, or an
   `Origin` other than the `Host`, is refused; forms must be `application/x-www-form-urlencoded`

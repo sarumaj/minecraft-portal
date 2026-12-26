@@ -142,6 +142,11 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # view alone); None: the roles come from the groups and the host's servers-status alone.
     policy_file: Path | None = None
     portal_db: Path | None = None
+    # The portal's own accounts (LOCAL_ACCOUNTS=1, with AUTH_MODE=oidc): friends without an account
+    # at the issuer, signed in with a passkey (view keeps them in PORTAL_DB); the issuer's name on
+    # the sign-in page's button (OIDC_NAME, else its host).
+    local_accounts: bool = False
+    oidc_name: str = ""
     # SERVER_BACKEND, and the docker backend's engine (MODE=engine): the Docker API (DOCKER_URL, a
     # docker-socket-proxy's address), the image, the engine's data folder and the same folder as
     # the Docker host sees it (its containers' worlds), the tiers (name to MB), the containers'
@@ -236,6 +241,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             raise ConfigError(f"SERVERS holds server ids ([a-z0-9][a-z0-9-]{{0,31}}), not {servers!r}")
         applied = environ.get("APPLIED_DIR", "")
         policy_file, portal_db = access_settings(environ, mode)
+        local = local_settings(environ, mode, auth, policy_file, portal_db)
         user_domain = environ.get("USER_DOMAIN", "")
         if user_domain and not DOMAIN.fullmatch(user_domain):
             raise ConfigError(f"USER_DOMAIN is no domain name: {user_domain!r}")
@@ -249,6 +255,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             applied_dir=Path(applied) if applied else None,
             policy_file=policy_file,
             portal_db=portal_db,
+            **local,
             branding_dir=Path(environ.get("BRANDING_DIR", "/branding")),
             imports_dir=Path(environ.get("IMPORTS_DIR", "/data/imports")),
             import_status_dir=Path(environ.get("IMPORT_STATUS_DIR", "/data/import-status")),
@@ -366,6 +373,32 @@ def access_settings(environ: Mapping[str, str], mode: str) -> tuple[Path | None,
         if not portal_db.parent.is_dir():
             raise ConfigError(f"PORTAL_DB {portal_db}: its folder is not there")
     return policy_file, portal_db
+
+
+def local_settings(
+    environ: Mapping[str, str], mode: str, auth: dict[str, object], policy_file: Path | None, portal_db: Path | None
+) -> dict[str, Any]:
+    """LOCAL_ACCOUNTS (0 or 1) and, with 1, OIDC_NAME (the issuer's name on the sign-in page, at most
+    40 printable characters; else the issuer's host). Local accounts need the portal's own sign-in
+    (AUTH_MODE=oidc: never the proxy's headers, which another sign-in sets) but in MODE=engine (it
+    signs nobody in), POLICY_FILE in every mode (their roles) and PORTAL_DB in view (the accounts).
+    ConfigError otherwise."""
+    switch = environ.get("LOCAL_ACCOUNTS", "0") or "0"
+    if switch not in ("0", "1"):
+        raise ConfigError(f"LOCAL_ACCOUNTS is 0 or 1, not {switch!r}")
+    if switch == "0":
+        return {}
+    if mode != "engine" and auth["auth_mode"] != "oidc":
+        raise ConfigError("LOCAL_ACCOUNTS=1 needs AUTH_MODE=oidc (the portal's own sign-in)")
+    if policy_file is None:
+        raise ConfigError("LOCAL_ACCOUNTS=1 needs POLICY_FILE (the local accounts' roles)")
+    if mode == "view" and portal_db is None:
+        raise ConfigError("LOCAL_ACCOUNTS=1 needs PORTAL_DB in view (the accounts)")
+    issuer = str(auth["oidc_issuer"])
+    name = " ".join(environ.get("OIDC_NAME", "").split()) or (urllib.parse.urlsplit(issuer).hostname or "")
+    if len(name) > NOUN_MAX or not name.isprintable():
+        raise ConfigError(f"OIDC_NAME is at most {NOUN_MAX} printable characters, not {name!r}")
+    return {"local_accounts": True, "oidc_name": name}
 
 
 def client_secret(environ: Mapping[str, str], algorithm: str) -> str:

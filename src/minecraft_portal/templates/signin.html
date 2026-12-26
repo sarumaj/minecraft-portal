@@ -1,0 +1,25 @@
+{#- The sign-in page with local accounts (app.Portal.signin, LOCAL_ACCOUNTS=1): the issuer's
+    sign-in (issuer: its name; /signin/oidc) for the members, and a passkey's for the friends with a
+    local account (passkey.js runs the ceremony with challenge and rp_id, then posts the assertion
+    to /signin/passkey; without WebAuthn or the script, a note says so). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("signin_title") %}
+{% block cards %}
+<section class="card" aria-labelledby="h-signin">
+<div class="card-head">{{ icon("key") }}<h1 id="h-signin">{{ t("signin_title") }}</h1></div>
+<p>{{ t("signin_issuer_intro") }}</p>
+<p><a class="button go big" href="/signin/oidc">{{ icon("key") }} {{ t("signin_issuer", issuer=issuer) }}</a></p>
+</section>
+<section class="card" aria-labelledby="h-passkey">
+<div class="card-head">{{ icon("person") }}<h2 id="h-passkey">{{ t("signin_passkey_heading") }}</h2></div>
+<p>{{ t("signin_passkey_intro") }}</p>
+<form method="post" action="/signin/passkey" data-passkey="sign-in" data-challenge="{{ challenge }}" data-rp-id="{{ rp_id }}">
+<input type="hidden" name="credential"><input type="hidden" name="client_data"><input type="hidden" name="authenticator_data">
+<input type="hidden" name="signature"><input type="hidden" name="user_handle">
+<button type="button" class="go big" data-passkey-start hidden>{{ icon("key") }} {{ t("signin_passkey_button") }}</button>
+<p class="callout danger" data-passkey-error hidden>{{ icon("cross") }}<span>{{ t("passkey_not_done") }}</span></p>
+<noscript><p class="hint">{{ t("passkey_noscript") }}</p></noscript>
+</form>
+</section>
+{% endblock %}

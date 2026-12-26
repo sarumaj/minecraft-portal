@@ -39,6 +39,9 @@ from .security import groups_of, remote_user
 
 SESSION_COOKIE = "__Host-portal-session"
 LOGIN_COOKIE = "__Host-portal-login"
+# A passkey ceremony's challenge (local accounts), for at most PASSKEY_SECONDS.
+PASSKEY_COOKIE = "__Host-portal-passkey"
+PASSKEY_SECONDS = 300
 # A sign-in from /signin to the issuer's answer at most.
 LOGIN_SECONDS = 600
 # The issuer's answers: within FETCH_SECONDS, at most ANSWER_MAX bytes; its configuration and keys
@@ -466,13 +469,16 @@ def new_login() -> dict[str, str]:
 
 
 class Sessions:
-    """The session and sign-in cookies' values: signed with a key made of the form secret for this
-    purpose alone, each kind with its own salt, read back only within its time."""
+    """The session, sign-in and passkey cookies' values: signed with a key made of the form secret
+    for this purpose alone, each kind with its own salt, read back only within its time. A session
+    names its source: the issuer's sign-in (no "s", as before local accounts) or a local account
+    ("s": "local", its id and generation, nothing else: the rest is the database's)."""
 
     def __init__(self, secret: bytes, hours: int) -> None:
         key = hmac.new(secret, b"minecraft-portal session", hashlib.sha256).hexdigest()
         self.session = URLSafeTimedSerializer(key, salt="session")
         self.login = URLSafeTimedSerializer(key, salt="login")
+        self.passkey = URLSafeTimedSerializer(key, salt="passkey")
         self.seconds = hours * 3600
 
     def dump_session(self, person: Person, id_token: str) -> str:
@@ -485,7 +491,7 @@ class Sessions:
     def load_session(self, value: str) -> tuple[Person, str] | None:
         """The person and ID token of a session cookie still valid, None for any other value."""
         data = self.loaded(self.session, value, self.seconds)
-        if data is None:
+        if data is None or "s" in data:
             return None
         user, groups, email, name, token = (data.get(key) for key in ("u", "g", "e", "n", "t"))
         if not (isinstance(user, str) and isinstance(groups, list) and isinstance(email, str)):
@@ -494,6 +500,33 @@ class Sessions:
         return Person(user, names, email, name if isinstance(name, str) else ""), (
             token if isinstance(token, str) else ""
         )
+
+    def dump_local(self, account_id: str, generation: int) -> str:
+        """A session's cookie value for a local account (its id and generation)."""
+        return str(self.session.dumps({"s": "local", "u": account_id, "v": generation}))
+
+    def load_local(self, value: str) -> tuple[str, int] | None:
+        """The local account's id and generation of a session cookie still valid, None for any other
+        value (an issuer's session among them)."""
+        data = self.loaded(self.session, value, self.seconds)
+        if data is None or data.get("s") != "local":
+            return None
+        account_id, generation = data.get("u"), data.get("v")
+        if not isinstance(account_id, str) or not isinstance(generation, int) or isinstance(generation, bool):
+            return None
+        return account_id, generation
+
+    def dump_passkey(self, ceremony: dict[str, str]) -> str:
+        """A passkey ceremony's cookie value: its challenge, its kind and (a registration) the
+        invite's hash."""
+        return str(self.passkey.dumps(ceremony))
+
+    def load_passkey(self, value: str) -> dict[str, str] | None:
+        """A passkey ceremony of the last PASSKEY_SECONDS, None for any other value."""
+        data = self.loaded(self.passkey, value, PASSKEY_SECONDS)
+        if data is None or not all(isinstance(data.get(key), str) for key in ("challenge", "kind", "invite")):
+            return None
+        return {key: str(data[key]) for key in ("challenge", "kind", "invite")}
 
     def dump_login(self, login: dict[str, str]) -> str:
         """A sign-in's cookie value."""

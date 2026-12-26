@@ -1,0 +1,68 @@
+{#- The local accounts (app.Portal.accounts_page, the admins', LOCAL_ACCOUNTS=1): an invite's link
+    just made (link, for the account made; shown once: only its hash is kept), the form for a new
+    friend (with the servers they play on: the player's role there), and every account (entries:
+    store.Account) with its name, id, state, passkeys, invite, who made it and its last sign-in,
+    and its forms (token; "" while the portal is read-only): rename, a new invite, the invite
+    revoked, disable or enable, the passkeys revoked and the removal (each behind a confirmation).
+    now: the time an invite's expiry is compared with. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = t("accounts_title") %}
+{% set current = "nav_accounts" %}
+{% block cards %}
+{% if link %}
+<section class="card msg" role="status" aria-labelledby="h-link">{{ icon("check") }}<div>
+<h2 id="h-link">{{ t("accounts_link_heading") }}</h2>
+<p>{{ t("accounts_link_intro", days=invite_days) }}</p>
+<label for="invite-link">{{ t("accounts_link_label") }}</label>
+<input type="text" id="invite-link" value="{{ link }}" readonly autocomplete="off" spellcheck="false">
+</div></section>
+{% endif %}
+<section class="card" aria-labelledby="h-accounts">
+<div class="card-head">{{ icon("friends") }}<h1 id="h-accounts">{{ t("accounts_title") }}</h1></div>
+<p>{{ t("accounts_intro") }}</p>
+{% if token %}
+<form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="create">
+<label for="new-name">{{ t("accounts_new_label") }}<small>{{ t("accounts_new_hint") }}</small></label>
+<input type="text" id="new-name" name="name" required minlength="1" maxlength="64" autocomplete="off">
+{% if servers %}<fieldset><legend>{{ t("accounts_new_servers") }}</legend>
+{% for server in servers %}<label><input type="checkbox" name="server" value="{{ server.id }}"> {{ server.title }}</label>
+{% endfor %}</fieldset>{% endif %}
+<div class="form-actions"><button class="go">{{ icon("plus") }} {{ t("accounts_new_button") }}</button></div></form>
+{% endif %}
+</section>
+<section class="card" aria-labelledby="h-list">
+<div class="card-head">{{ icon("person") }}<h2 id="h-list">{{ t("accounts_list_heading") }}</h2></div>
+{% if entries %}<ul class="items">
+{% for entry in entries %}
+<li><span class="what"><strong>{{ entry.name }}</strong><small><code>{{ entry.id }}</code></small>
+<small>{{ t("accounts_made", by=entry.created_by, at=when(entry.created_at)) }}</small>
+<small>{% if entry.last_sign_in %}{{ t("accounts_last", at=when(entry.last_sign_in)) }}{% else %}{{ t("accounts_never") }}{% endif %}</small>
+<small>
+{%- if entry.disabled %}<span class="badge off">{{ icon("lock") }}<span>{{ t("accounts_disabled") }}</span></span> {% endif -%}
+<span class="badge {{ 'ok' if entry.passkeys else 'off' }}">{{ icon("key") }}<span>{{ t("accounts_passkeys", count=entry.passkeys) }}</span></span>
+{%- if entry.invite_expires %} <span class="badge {{ 'pending' if entry.invite_expires > now else 'off' }}">{{ icon("clock") }}<span>{{ t("accounts_invite_until" if entry.invite_expires > now else "accounts_invite_expired", at=when(entry.invite_expires)) }}</span></span>{% endif -%}
+</small></span>
+{% if token %}<span class="actions">
+<form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
+<button name="action" value="invite" class="quiet small">{{ t("accounts_invite") }}</button>
+{%- if entry.invite_expires %}<button name="action" value="revoke_invite" class="quiet small">{{ t("accounts_revoke_invite") }}</button>{% endif -%}
+<button name="action" value="{{ 'enable' if entry.disabled else 'disable' }}" class="quiet small">{{ t("accounts_enable" if entry.disabled else "accounts_disable") }}</button></form>
+<details class="confirm"><summary><span class="when-closed">{{ t("accounts_rename") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
+<div class="confirm-body"><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
+<label for="rename-{{ loop.index }}">{{ t("accounts_new_name") }}</label>
+<input type="text" id="rename-{{ loop.index }}" name="name" required maxlength="64" value="{{ entry.name }}" autocomplete="off">
+<button name="action" value="rename" class="go">{{ t("accounts_rename") }}</button></form></div></details>
+{% if entry.passkeys %}<details class="confirm"><summary><span class="when-closed">{{ t("accounts_revoke_passkeys") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("accounts_revoke_passkeys_what", name=entry.name) }}</p><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
+<button name="action" value="revoke_passkeys" class="danger">{{ t("accounts_revoke_passkeys") }}</button></form></div></details>{% endif %}
+<details class="confirm"><summary><span class="when-closed">{{ t("accounts_remove") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("accounts_remove_what", name=entry.name) }}</p><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
+<button name="action" value="remove" class="danger">{{ t("accounts_remove_confirm", name=entry.name) }}</button></form></div></details>
+</span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("accounts_none") }}</p>
+{% endif %}
+</section>
+{% endblock %}

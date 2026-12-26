@@ -462,6 +462,18 @@ TEXTS: dict[str, str] = {
     "player_ban_confirm": "Ban this player",
     "player_pardon": "Lift the ban",
     "ops_heading": "Operators",
+    "ops_hint": (
+        "Operators use the game's commands in Minecraft itself (such as /gamemode or /tp). Running the server"
+        " here (starting, stopping, its settings) is given on its Access page."
+    ),
+    "player_op_manager": "Make operator and manager",
+    "op_why_unknown": "Nobody here is known to play as {name}: operator only.",
+    "op_why_host_managed": "The maintainers alone run this server: operator only.",
+    "op_why_no_roles": "Managers are given by the host on this portal: operator only.",
+    "op_why_not_allowed": "Only the server's owners and the maintainers make managers.",
+    "op_why_already": "{person} manages it already.",
+    "op_suggestions_heading": "Operators who could manage it",
+    "op_suggestion": "{person} plays as {name}",
     "op_inventory": "set by the administrator",
     "bans_heading": "Banned",
     "nobody_banned": "Nobody is banned.",
@@ -827,4 +839,82 @@ TEXTS: dict[str, str] = {
     "m_profile_full": "The profiles are full: nothing was changed; tell a maintainer.",
     # The portal's own sign-in (AUTH_MODE=oidc).
     "signin_failed": "The sign-in did not work. Please try again from the front page.",
+    # The local accounts (LOCAL_ACCOUNTS=1): the sign-in page, an invite's page, the passkeys.
+    "signin_title": "Sign in",
+    "signin_issuer_intro": "Members sign in with their usual account.",
+    "signin_issuer": "Sign in with {issuer}",
+    "signin_passkey_heading": "Invited by a maintainer?",
+    "signin_passkey_intro": "Sign in with the passkey you made from your invite: your phone, computer or security key.",
+    "signin_passkey_button": "Sign in with a passkey",
+    "passkey_not_done": (
+        "The passkey did not work here: it was cancelled, or this browser cannot use passkeys. Please try again,"
+        " or ask a maintainer for a new invite."
+    ),
+    "passkey_noscript": "Passkeys need JavaScript: please turn it on for this page.",
+    "invite_title": "Your invite",
+    "invite_hello": "Welcome, {name}",
+    "invite_intro": (
+        "A maintainer invited you to {site}. Make a passkey to sign in from now on: no password, your device"
+        " checks it is you (a fingerprint, your face or its PIN)."
+    ),
+    "invite_how": "This link works once and for a few days. Keep the passkey: with it you sign in on the sign-in page.",
+    "invite_again": "The passkey you make now replaces the ones you had.",
+    "invite_button": "Make my passkey",
+    "invite_invalid": (
+        "This invite does not work: it was used, has expired or was revoked. Ask a maintainer for a new one."
+    ),
+    "m_passkey_failed": "The passkey was not taken. Please try again.",
+    "m_passkey_expired": "That took too long, or the page was old. Please try again.",
+    "m_passkey_taken": "That passkey belongs to another account already.",
+    "m_passkey_ready": "Your passkey is made and you are signed in. Add your Minecraft name below.",
+    # The local accounts' page (the admins').
+    "nav_accounts": "Accounts",
+    "accounts_title": "Accounts",
+    "accounts_intro": (
+        "Friends without an account of their own get one here: make it, then send them the invite's link. They"
+        " make a passkey with it. Such an account is never a maintainer and has roles on single servers alone:"
+        " choose them here, or on a server's Access page."
+    ),
+    "accounts_new_label": "A friend's name",
+    "accounts_new_hint": "As the pages show it; it can be changed later.",
+    "accounts_new_servers": "Plays on",
+    "accounts_new_button": "Make the account and its invite",
+    "accounts_link_heading": "The invite's link",
+    "accounts_link_intro": (
+        "Send it to the friend yourself; it works once, for {days} days, and is shown only now. A new invite"
+        " replaces it."
+    ),
+    "accounts_link_label": "Link",
+    "accounts_list_heading": "The accounts",
+    "accounts_none": "No account yet.",
+    "accounts_made": "made by {by}, {at}",
+    "accounts_last": "last signed in {at}",
+    "accounts_never": "never signed in",
+    "accounts_disabled": "disabled",
+    "accounts_passkeys": "passkeys: {count}",
+    "accounts_invite_until": "invite until {at}",
+    "accounts_invite_expired": "invite expired {at}",
+    "accounts_invite": "New invite",
+    "accounts_revoke_invite": "Revoke the invite",
+    "accounts_disable": "Disable",
+    "accounts_enable": "Enable",
+    "accounts_rename": "Rename",
+    "accounts_new_name": "New name",
+    "accounts_keep": "Keep it",
+    "accounts_revoke_passkeys": "Revoke the passkeys",
+    "accounts_revoke_passkeys_what": "{name} is signed out and cannot sign in until they use a new invite.",
+    "accounts_remove": "Remove",
+    "accounts_remove_what": (
+        "{name}'s account is removed for good with its roles, and they are signed out. Their sign-ups stay."
+    ),
+    "accounts_remove_confirm": "Remove {name}",
+    "m_account_name": "That name cannot be used: 1 to 64 characters.",
+    "m_account_unknown": "That account is not there (any more).",
+    "m_accounts_full": "There are as many accounts as there may be.",
+    "m_account_revoke_invite": "The invite no longer works.",
+    "m_account_rename": "The account is renamed.",
+    "m_account_disable": "The account is disabled and signed out.",
+    "m_account_enable": "The account is enabled.",
+    "m_account_remove": "The account is removed.",
+    "m_account_revoke_passkeys": "The passkeys are revoked; a new invite lets the friend make another.",
 }
