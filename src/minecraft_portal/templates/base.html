@@ -58,17 +58,19 @@
 </nav>
 {% endif %}
 {% if running is not none %}
-{%- set active = running | rejectattr("failed") | list -%}
+{%- set active = running | rejectattr("failed") | rejectattr("paused") | list -%}
+{%- set paused = running | selectattr("paused") | list -%}
 {%- set ended = running | selectattr("failed") | list -%}
-<details class="running{% if ended %} has-failed{% endif %}" data-running data-one="{{ t('running_summary_one') }}" data-many="{{ t('running_summary', count='{count}') }}" data-failed-one="{{ t('running_failed_one') }}" data-failed-many="{{ t('running_failed', count='{count}') }}"{% if not running %} hidden{% endif %}>
+<details class="running{% if ended %} has-failed{% endif %}" data-running data-one="{{ t('running_summary_one') }}" data-many="{{ t('running_summary', count='{count}') }}" data-failed-one="{{ t('running_failed_one') }}" data-failed-many="{{ t('running_failed', count='{count}') }}" data-paused-one="{{ t('running_paused_summary_one') }}" data-paused-many="{{ t('running_paused_summary', count='{count}') }}"{% if not running %} hidden{% endif %}>
 <summary>{{ icon("cross" if ended and not active else "clock") }}<span class="running-count">
 {%- if active %}{{ t("running_summary_one") if active | length == 1 else t("running_summary", count=active | length) }}{% endif -%}
-{%- if active and ended %}, {% endif -%}
+{%- if paused %}{% if active %}, {% endif %}{{ t("running_paused_summary_one") if paused | length == 1 else t("running_paused_summary", count=paused | length) }}{% endif -%}
+{%- if (active or paused) and ended %}, {% endif -%}
 {%- if ended %}{{ t("running_failed_one") if ended | length == 1 else t("running_failed", count=ended | length) }}{% endif -%}
 </span></summary>
 <div class="running-body"><p class="running-hint">{{ t("running_hint") }}</p>
 <ul class="running-list">
-{%- for op in running %}<li data-key="{{ op.key }}"{% if op.failed %} class="failed"{% endif %}><a href="{{ op.href }}"><strong>{{ op.label }}</strong> <span>{{ op.stage }}{% if op.percent is not none %} · {{ op.percent }} %{% endif %}</span></a></li>{% endfor -%}
+{%- for op in running %}<li data-key="{{ op.key }}"{% if op.failed %} class="failed"{% elif op.paused %} class="paused"{% endif %}><a href="{{ op.href }}"><strong>{{ op.label }}</strong> <span>{{ op.stage }}{% if op.percent is not none %} · {{ op.percent }} %{% endif %}</span></a></li>{% endfor -%}
 </ul></div></details>
 {% endif %}
 {% if public %}

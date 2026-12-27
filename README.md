@@ -195,9 +195,9 @@ still answer).
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
 | POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                   |
-| POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`                                                                             |
+| POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`; with `&step=…` a resumable upload's step (JSON; Resumable uploads)         |
 | POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                                            |
-| POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`                                                                    |
+| POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`; with `&step=…` a resumable upload's step (JSON)                   |
 | POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                          |
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
 | POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                     |
@@ -404,9 +404,50 @@ it, `stale` no news within the step's time, `failed` an outcome, not under way),
 (its state the registry's and the game's, `active/online`), `import-<id>` (whoever may see the
 server's import page), `request-<id>` (the maintainers'), `failed-<id>-…` (what ended badly),
 nobody's name, `no-store`. A page that showed nothing under way still notes the states it shows:
-when its tab is shown again, it compares them once and reloads if one changed. The script also
-sends the pack and world upload forms itself to show the upload's percent, then follows the
-portal's answer as the form would; without it the form posts as before (the browser shows its own progress).
+when its tab is shown again, it compares them once and reloads if one changed.
+
+### Resumable uploads
+
+An upload is the one long action that runs in the browser, so the script makes it resumable:
+it sends the pack or world file in chunks of 8 MiB to the same writer address with a `step` in its
+query (no other proxy rule needed), each chunk with its SHA-256, and the writer keeps it on its
+disk. Leaving the page, reloading it, a lost connection or a tab the browser discarded loses what
+the writer has not acknowledged yet (at most the chunk under way):
+
+- **While it runs** the page's other links and forms open in a new tab (a note says so), so
+  moving around the panel does not stop it; the top bar of every page, in any tab, lists it
+  with its percent ("Uploading"), from the writer's folder.
+- **A lost connection** pauses it ("Upload paused at 42 %") and it goes on by itself when the
+  connection is back (it gives up after a while of server errors; the upload stays to go on with).
+- **After a reload, another page or a closed tab** the upload's page says "An upload of
+  `Family.mrpack` stopped at 42 %" with a Discard button, and the top bar lists it as paused.
+  Choosing the same file and uploading goes on from where it stopped: the browser kept the
+  upload's ticket (`localStorage`), and checks that the file is the same (its name, its size, the
+  SHA-256 of its first MiB, which the ticket names, and of the last MiB the writer has: samples,
+  not the whole file) and, for a world, that the parts and player chosen are the same. Another
+  file or other choices discard the unfinished upload and start anew; a check that cannot be made
+  (no connection, the upload busy in another tab) keeps it. Browsers cannot keep a chosen file
+  across a reload, so choosing it again is the one thing asked.
+
+![The modpack page after a reload: the top bar's "1 paused" open on the modpack upload at 42
+percent, and above the upload form "An upload of Family 2.0.mrpack stopped at 42 %" with Discard
+it](docs/screenshots/upload-resume.png)
+
+The steps (POST, JSON answers): `start` (the form's token, the file's name, size and first MiB's
+SHA-256, an import's parts and player: all checked as a one-form upload's; at most three unfinished
+uploads per server and writer; the room for the whole file kept with every unfinished one's rest,
+and never while a one-form upload runs in the same writer) gives a signed **ticket**; `chunk`
+(`X-Upload-Ticket`, `X-Upload-Offset`, `X-Chunk-Sha256`) is written only at the offset the writer's
+file has and kept only when its SHA-256 matches, else the answer names the offset to go on from;
+`status` names the offset and the SHA-256 of the last MiB; `finish` checks the whole file (its size,
+its first MiB against the ticket, the person still allowed) and places it exactly as a one-form
+upload is placed; `abort` removes it. One step of an upload at a time (a lock on its file; a removal
+never takes a file a step holds). The ticket (HMAC-SHA256 with the form secret) binds every step to
+the person, the server, its instance and the writer, and holds for a day; an unfinished upload not
+written to for a day is removed at the writer's next upload. The room is kept per writer: when
+`packs` and `imports` share a disk, `MIN_FREE_MB` is the headroom between them, as for one-form
+uploads. Without the script, or in a browser without `crypto.subtle`, the form posts in one body as
+before (the browser shows its own progress).
 
 ## Mods
 
@@ -1271,6 +1312,8 @@ writes (`The server runs <name>` or `The server has no modpack yet`); the server
 valid pack by modification time. An upload is written as `.incoming-<16 hex>.mrpack` (hidden, so the
 pack job passes over it, and `.mrpack`, so its tidy-up leaves it), checked whole, then linked to its
 name (never over another file, nor one differing only in case) and so appears at once and complete.
+A resumable upload's unfinished file is `.resume-<32 hex>-<size>.mrpack` (hidden and `.mrpack` for
+the same reasons) until it is placed the same way; removed after a day without a chunk.
 Leftovers of a broken-off upload are removed after a day. **`applied/<id>/.failed`** (optional): the
 server's copy's name of the pack it did not become healthy with; shown as *failed* when readable.
 
@@ -1278,9 +1321,10 @@ server's copy's name of the pack it did not become healthy with; shown as *faile
 the import job, files 0640): per import, with `<id>` its UTC time and 8 random hex digits
 (`20261224T101500Z-0123abcd`):
 
-- `<id>.zip` or `<id>.tar.gz`: the archive as uploaded. Written as `.incoming-<16 hex>` (hidden:
-  the host passes over it), its first bytes checked to be a zip's (`PK\x03\x04`) or a gzip's
-  (`\x1f\x8b\x08`) as its name says, then linked to its name (never over another file).
+- `<id>.zip` or `<id>.tar.gz`: the archive as uploaded. Written as `.incoming-<16 hex>` (a
+  resumable upload's as `.resume-<32 hex>-<size>`; hidden: the host passes over them), its first
+  bytes checked to be a zip's (`PK\x03\x04`) or a gzip's (`\x1f\x8b\x08`) as its name says, then
+  linked to its name (never over another file).
 - `<id>.json`: the request, written once the archive is in place (the host takes an import only
   with both; a request that cannot be written takes its archive away):
 
@@ -1303,8 +1347,10 @@ the import job, files 0640): per import, with `<id>` its UTC time and 8 random h
 At most three imports of a server may be unfinished (no state, `queued` or `running`) when another
 is uploaded. Leftovers of a broken-off upload are removed after a day (incoming files, and an
 archive whose request was never written); everything else in the folder is the host's to remove (it
-keeps the last few). Each writer serialises its own uploads only: when `packs` and `imports` share a
-disk, `MIN_FREE_MB` is headroom for one upload of each at once.
+keeps the last few). Each writer admits one upload at a time (a one-form upload, or a resumable
+upload's start) and keeps the room every unfinished resumable upload of any of its servers still
+needs; the chunks of resumable uploads arrive side by side. When `packs` and `imports` share a disk,
+`MIN_FREE_MB` is the headroom between the two writers.
 
 **`import-status/<id>/status.json`** (the host's, read only, at most 1 MB):
 `{"imports": {"<id>": {"state": "queued|running|done|failed|cancelled", "message": "<key>",
@@ -1509,6 +1555,13 @@ maintainers alone), else other.
   capped while reading and before (`Content-Length`), the disk's free space kept; then checked
   whole: a zip with `modrinth.index.json` (at most 16 MB) for the game `minecraft`, and every
   path in the zip and the index relative and inside it (no `..`, `/`, `\`, drive).
+- **Resumable uploads** ([Resumable uploads](#resumable-uploads)): the same checks as a
+  one-form upload's at the start and at the end; every step's ticket signed by the writer and
+  bound to the person, the server, its instance and the writer (a day at most); a chunk at most
+  8 MiB, written only at the file's end and kept only with its SHA-256; a step's body refused by
+  its length before it is read; at most three unfinished uploads per server and writer, their
+  remaining room kept from the writer's other uploads, each removed after a day unused; the
+  partial files hidden, named by a random id and the size alone, removed only under their lock.
 - **World uploads**: as packs' (streamed, the token before the file, the name from an allowlist,
   the size capped, the free space kept), at most `MAX_IMPORT_MB`; the parts chosen are kept only
   from the known ones (each field at most 64 bytes). The archive is never opened beyond its first

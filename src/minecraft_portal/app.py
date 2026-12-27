@@ -71,6 +71,7 @@ value) on stderr.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import hashlib
@@ -110,6 +111,7 @@ from . import (
     policy,
     profiles,
     progress,
+    resumable,
     servers,
     signup,
     store,
@@ -300,6 +302,11 @@ LOCK_SECONDS = 900
 INVITE_TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
+# A resumable upload's steps (resumable.py), and the refusals that leave its partial file (they
+# may pass: another step under way, a chunk not as it should be, the portal read-only for a while,
+# the disk or the imports full).
+RESUME_STEPS = frozenset({"start", "status", "chunk", "finish", "abort"})
+RESUME_KEEP = frozenset({"resume_busy", "resume_chunk", "read_only", "space", "import_waiting", "server_unavailable"})
 # The permission an upload's page needs (its form's checks before the body is read).
 UPLOAD_PERMISSIONS = {"packs": "server.packs.upload", "import": "server.import"}
 # The permissions that make the server page's "For the maintainers" part.
@@ -2188,6 +2195,29 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             )
         return found
 
+    def uploads_under_way(self, server: servers.Server, now: float) -> list[ui.Op]:
+        """The resumable uploads not finished in the server's packs and imports folders, for whoever
+        may upload there (resumable.py: their partial files, nobody's name): uploading while one
+        was written within resumable.ACTIVE_SECONDS, else paused until the file is chosen again."""
+        files = paths_of(self.config, server.id)
+        found: list[ui.Op] = []
+        for page, folder in (("packs", files.packs), ("import", files.imports)):
+            if not self.allowed(UPLOAD_PERMISSIONS[page], server):
+                continue
+            for item in resumable.list_partials(folder):
+                paused = now - item.mtime > resumable.ACTIVE_SECONDS
+                found.append(
+                    ui.Op(
+                        f"upload-{item.id}",
+                        self.words.plain("running_paused" if paused else "running_uploading"),
+                        item.percent,
+                        label=self.words.plain(f"running_upload_{page}", server=server.title),
+                        href=server.href(page),
+                        paused=paused,
+                    )
+                )
+        return found
+
     def import_op(self, item: imports.Import, now: float, server: servers.Server) -> ui.Op | None:
         """An import's operation under way (waiting or running), None for a finished one."""
         if item.state not in ("queued", "running"):
@@ -2236,6 +2266,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             found.extend(failures)
             states[f"server-{server.id}"] = f"{server.state}/{status.state}"
             states[f"failures-{server.id}"] = failure_state(failures)
+            found.extend(self.uploads_under_way(server, now))
             if self.allowed("server.import", server):
                 files = paths_of(self.config, server.id)
                 try:
@@ -3136,12 +3167,232 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.lifecycle_request(fields, server.href("access"), f"{server.href('access')}?m=title_asked")
 
     def post_upload(self) -> Response:
-        """A maintainer's upload of a pack for a server (packs)."""
+        """A maintainer's upload of a pack for a server (packs): one form, or a resumable upload's
+        step (?step=, resumable.py)."""
+        if "step" in request.args:
+            return self.resumable("packs", self.config.max_upload)
         return self.multipart("packs", self.config.max_upload, self.upload)
 
     def post_import(self) -> Response:
-        """A maintainer's upload of a world's archive for a server (imports)."""
+        """A maintainer's upload of a world's archive for a server (imports): one form, or a
+        resumable upload's step."""
+        if "step" in request.args:
+            return self.resumable("import", self.config.max_import)
         return self.multipart("import", self.config.max_import, self.import_upload)
+
+    # A resumable upload (resumable.py): its steps, each answered as JSON for portal.js.
+
+    def resumable(  # pylint: disable=too-many-return-statements,too-many-branches,too-many-locals  # per step
+        self, page: str, limit: int
+    ) -> Response:
+        """A resumable upload's step for a server (its address's query: server, instance, step),
+        after the same checks as a form's: who, from where, the server and the permission; the
+        ticket (start: the form's token) binds every step to the person, the server, its
+        instance and the writer. Refusals answer {"error": key, "next": the page with the message}
+        (the ticket's partial file removed unless the refusal may pass: RESUME_KEEP)."""
+        step = request.args.get("step", "")
+        # Never more read than a step's body may hold, whatever comes next: a chunk, else a small
+        # form (an oversized one refused unread).
+        if (request.content_length or 0) > (resumable.CHUNK_BYTES if step == "chunk" else BODY_MAX):
+            return answer_json(413, {"error": "large"})
+        if not self.member():
+            drain()
+            return answer_json(403, {"error": "forbidden"})
+        if not same_site(browser()):
+            drain()
+            return plain(403, "refused\n")
+        if step not in RESUME_STEPS:
+            drain()
+            return answer_json(400, {"error": "step"})
+        here = self.target(request.args.to_dict(), page, UPLOAD_PERMISSIONS[page])
+        if isinstance(here, Response):
+            drain()
+            if here.status_code == 303:
+                location = here.headers["Location"]
+                key = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query).get("m", ["refused"])[0]
+                return answer_json(409, {"error": key, "next": location})
+            return answer_json(here.status_code, {"error": "forbidden"})
+        files = self.paths(here)
+        folder, suffix = (files.packs, packs.SUFFIX) if page == "packs" else (files.imports, "")
+        now = self.clock()
+        ticket: resumable.Ticket | None = None
+        try:
+            if step == "start":
+                return self.resume_start(here, page, folder, suffix, limit)
+            scope = (here.user, here.server.id, here.server.instance, page)
+            ticket = resumable.verify(self.config.secret, request.headers.get("X-Upload-Ticket", ""), scope, now)
+            if step == "chunk":
+                return self.resume_chunk(page, folder, suffix, ticket)
+            drain()
+            if step == "status":
+                with resumable.opened(folder, ticket, suffix) as file:
+                    return answer_json(200, {"offset": resumable.offset_of(file), "tail": resumable.tail_of(file)})
+            if step == "abort":
+                resumable.remove(folder, ticket, suffix)
+                return answer_json(200, {"next": f"{here.server.href(page)}?m=resume_aborted"})
+            return self.resume_finish(here, page, folder, suffix, ticket)
+        except resumable.ResumeOffset as behind:
+            return answer_json(409, {"error": "resume_offset", "offset": behind.offset})
+        except (packs.PackRefused, resumable.ResumeRefused) as refusal:
+            drain()
+            key = str(refusal)
+            if isinstance(refusal, resumable.ResumeExpired):
+                ticket = refusal.ticket
+            if ticket is not None and key not in RESUME_KEEP:
+                # Under its lock: a step of another tab that holds it keeps it.
+                with contextlib.suppress(resumable.ResumeRefused):
+                    resumable.remove(folder, ticket, suffix)
+            return answer_json(409, {"error": key, "next": f"{here.server.href(page)}?m={key}"})
+        except BodyError:
+            return answer_json(400, {"error": "body"})
+
+    def resume_start(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
+        self, here: Here, page: str, folder: Path, suffix: str, limit: int
+    ) -> Response:
+        """A resumable upload begun: its form (JSON: the form's token, the file's name, size and
+        the SHA-256 of its first bytes; an import's parts and player) checked as an upload's is,
+        room kept for it (with every partial upload's rest), its empty partial file made and its
+        ticket given. At most resumable.OPEN_MAX partial uploads in the folder at once."""
+        fields = read_json_body()
+        now = self.clock()
+        purpose = PURPOSE_PACKS if page == "packs" else PURPOSE_IMPORT
+        token, name, size, head = fields.get("token"), fields.get("name"), fields.get("size"), fields.get("head")
+        if not (isinstance(token, str) and token_valid(self.config.secret, purpose, here.user, token, now)):
+            raise packs.PackRefused("token")
+        pattern = packs.UPLOAD_NAME if page == "packs" else imports.UPLOAD_NAME
+        if not (isinstance(name, str) and pattern.fullmatch(name)):
+            raise packs.PackRefused("filename" if page == "packs" else "import_filename")
+        if not (isinstance(size, int) and not isinstance(size, bool) and 0 < size):
+            raise packs.PackRefused("nofile" if page == "packs" else "import_nofile")
+        if size > limit:
+            raise packs.PackRefused("large")
+        # A pack's name taken already (in any case): refused before a byte is sent.
+        if page == "packs" and any(pack.name.casefold() == name.casefold() for pack in packs.list_packs(folder)):
+            raise packs.PackRefused("exists")
+        if not (isinstance(head, str) and resumable.HEX64.fullmatch(head)):
+            raise resumable.ResumeRefused("resume_ticket")
+        parts: tuple[str, ...] = ()
+        player = ""
+        if page == "import":
+            chosen: Any = fields.get("parts", [])
+            chosen_list = cast(list[Any], chosen) if isinstance(chosen, list) else []
+            parts = tuple(part for part in imports.PARTS if part in chosen_list)
+            player_value: Any = fields.get("player", "")
+            player = player_value.strip() if isinstance(player_value, str) else ""
+            if not imports.PLAYER.fullmatch(player):
+                raise packs.PackRefused("import_player")
+            imports.remove_stale(folder, now)
+            if imports.waiting(folder, self.paths(here).import_status) >= imports.WAITING_MAX:
+                raise packs.PackRefused("import_waiting")
+        else:
+            packs.remove_stale(folder, now)
+        resumable.remove_stale(folder, now, suffix)
+        ticket = resumable.Ticket(
+            resumable.new_id(),
+            here.user,
+            here.server.id,
+            here.server.instance,
+            page,
+            name,
+            size,
+            head,
+            now,
+            parts,
+            player,
+        )
+        # One start at a time, and none while a one-form upload runs (the same lock): the room and
+        # the count are checked for it alone, with the room every unfinished upload still needs.
+        if not self.uploading.acquire(blocking=False):  # pylint: disable=consider-using-with  # released below
+            raise packs.PackRefused("busy")
+        try:
+            if len(resumable.list_partials(folder)) >= resumable.OPEN_MAX:
+                raise packs.PackRefused("resume_limit")
+            if packs.free_bytes(folder) - self.room_kept(page) - size < self.config.min_free:
+                raise packs.PackRefused("space")
+            resumable.create(folder, ticket, suffix)
+        finally:
+            self.uploading.release()
+        ticket_text = resumable.sign(self.config.secret, ticket)
+        return answer_json(200, {"ticket": ticket_text, "offset": 0, "chunk": resumable.CHUNK_BYTES})
+
+    def room_kept(self, page: str) -> int:
+        """The room every unfinished resumable upload of the writer still needs, on every server's
+        folder of it (they share its disk)."""
+        total = 0
+        for server in self.servers().servers:
+            files = paths_of(self.config, server.id)
+            total += resumable.reserved(files.packs if page == "packs" else files.imports)
+        return total
+
+    def resume_chunk(self, page: str, folder: Path, suffix: str, ticket: resumable.Ticket) -> Response:
+        """A chunk at its offset (X-Upload-Offset, the bytes the partial file has: else its offset),
+        at most resumable.CHUNK_BYTES and never beyond the file's size, kept only when its SHA-256
+        is X-Chunk-Sha256's, while the disk keeps its room."""
+        length = request.content_length or 0
+        offset_text, expected = request.headers.get("X-Upload-Offset", ""), request.headers.get("X-Chunk-Sha256", "")
+        kind = request.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if kind != "application/octet-stream" or not 0 < length <= resumable.CHUNK_BYTES:
+            raise resumable.ResumeRefused("resume_chunk")
+        if not (re.fullmatch(r"[0-9]{1,15}", offset_text) and resumable.HEX64.fullmatch(expected)):
+            raise resumable.ResumeRefused("resume_chunk")
+        with resumable.opened(folder, ticket, suffix) as file:
+            offset = resumable.offset_of(file)
+            if int(offset_text) != offset:
+                drain()
+                raise resumable.ResumeOffset(offset)
+            if offset + length > ticket.size:
+                raise resumable.ResumeRefused("resume_chunk")
+            if packs.free_bytes(folder) - self.room_kept(page) < self.config.min_free:
+                raise packs.PackRefused("space")
+            try:
+                done = resumable.append(file, length, expected, read)
+            except resumable.ResumeRefused:
+                drain()
+                raise resumable.ResumeOffset(offset)  # pylint: disable=raise-missing-from  # the answer is the offset
+        return answer_json(200, {"offset": done})
+
+    def resume_finish(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self, here: Here, page: str, folder: Path, suffix: str, ticket: resumable.Ticket
+    ) -> Response:
+        """The whole file: its size the ticket's, its first bytes the ticket's head (the file
+        begun is the one finished), the person still allowed, then placed as a one-form upload is
+        (packs.place_file, imports.place_file with its request)."""
+        with resumable.opened(folder, ticket, suffix) as file:
+            offset = resumable.offset_of(file)
+            if offset != ticket.size:
+                raise resumable.ResumeOffset(offset)
+            if resumable.digest_range(file, 0, min(ticket.size, resumable.HEAD_BYTES)) != ticket.head:
+                raise resumable.ResumeRefused("resume_mismatch")
+            self.still_open(here, UPLOAD_PERMISSIONS[page])
+            path = resumable.path_of(folder, ticket, suffix)
+            if page == "packs":
+                packs.place_file(folder, path, ticket.name)
+                return answer_json(200, {"next": f"{here.server.href(page)}?m=uploaded"})
+            kind = imports.kind_of(ticket.name)
+            if not imports.sniffed_kind(path, kind):
+                raise packs.PackRefused("import_archive")
+            now = self.clock()
+            import_id = imports.new_id(now)
+            request_data = {
+                "id": import_id,
+                "server": here.server.id,
+                "instance": here.server.instance,
+                "archive": import_id + imports.SUFFIXES[kind],
+                "format": kind,
+                "name": ticket.name,
+                "size": ticket.size,
+                "parts": ["map", *ticket.parts],
+                "player": ticket.player,
+                "by": here.user,
+                "created": imports.stamp(now),
+            }
+            # The imports not finished counted and this one placed under the folder's lock: two
+            # uploads finished at once never make more than WAITING_MAX.
+            with packs.locked(folder):
+                if imports.waiting(folder, self.paths(here).import_status) >= imports.WAITING_MAX:
+                    raise packs.PackRefused("import_waiting")
+                imports.place_file(folder, path, import_id, request_data)
+        return answer_json(200, {"next": f"{here.server.href(page)}?m=import_uploaded"})
 
     def multipart(  # pylint: disable=too-many-return-statements  # one per check
         self, page: str, limit: int, work: Callable[[Here, bytes], Response]
@@ -3178,7 +3429,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         now = self.clock()
         folder = self.paths(here).packs
         packs.remove_stale(folder, now)
-        if packs.free_bytes(folder) - (request.content_length or 0) < self.config.min_free:
+        resumable.remove_stale(folder, now, packs.SUFFIX)
+        if packs.free_bytes(folder) - self.room_kept("packs") - (request.content_length or 0) < self.config.min_free:
             drain()
             return back(here, "packs", "space")
 
@@ -3201,7 +3453,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         files = self.paths(here)
         folder, status_file = files.imports, files.import_status
         imports.remove_stale(folder, now)
-        if not imports.has_room(folder, request.content_length or 0, self.config.min_free):
+        resumable.remove_stale(folder, now, "")
+        if not imports.has_room(
+            folder, (request.content_length or 0) + resumable.reserved(folder), self.config.min_free
+        ):
             drain()
             return back(here, "import", "space")
         if imports.waiting(folder, status_file) >= imports.WAITING_MAX:
@@ -3235,7 +3490,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 "by": here.user,
                 "created": imports.stamp(now),
             }
-            archive.place(import_id, request_data)
+            with packs.locked(folder):
+                if imports.waiting(folder, status_file) >= imports.WAITING_MAX:
+                    raise imports.ImportRefused("import_waiting")
+                archive.place(import_id, request_data)
 
         return self.received(here, "import", boundary, now, form, place)
 
@@ -3377,6 +3635,33 @@ def failure_state(failures: list[ui.Op]) -> str:
     """What ended badly on a server as a watched state (the server page and /progress): its keys,
     so a failure that came between two polls reloads the page that would show it."""
     return ",".join(sorted(item.key for item in failures)) or "none"
+
+
+def answer_json(status: int, body: dict[str, Any]) -> Response:
+    """A resumable upload's answer (portal.js reads it)."""
+    return Response(json.dumps(body, separators=(",", ":")), status, content_type="application/json")
+
+
+def read_json_body() -> dict[str, Any]:
+    """A small JSON object as a body (a resumable upload's start, at most BODY_MAX bytes, its
+    Content-Type application/json); BodyError otherwise."""
+    kind = request.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    length = request.content_length or 0
+    if kind != "application/json" or not 0 < length <= BODY_MAX:
+        raise BodyError("no JSON form")
+    data = b""
+    while len(data) < length:
+        chunk = read(length - len(data))
+        if not chunk:
+            raise BodyError("cut short")
+        data += chunk
+    try:
+        found: Any = json.loads(data)
+    except ValueError as error:
+        raise BodyError("no JSON") from error
+    if not isinstance(found, dict):
+        raise BodyError("no JSON object")
+    return cast(dict[str, Any], found)
 
 
 def upload_query(server: servers.Server) -> str:

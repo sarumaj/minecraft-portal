@@ -237,6 +237,7 @@ def test_progress_reports_every_operation_the_person_may_see(site: Portal) -> No
             "href": "/s/main/",
             "stale": False,
             "failed": False,
+            "paused": False,
         },
         f"import-{IMPORT_ID}": {
             "stage": "Checking the archive",
@@ -247,6 +248,7 @@ def test_progress_reports_every_operation_the_person_may_see(site: Portal) -> No
             "href": "/s/main/import",
             "stale": False,
             "failed": False,
+            "paused": False,
         },
         f"request-{REQUEST_ID}": {
             "stage": "Waiting for the server to take it.",
@@ -257,6 +259,7 @@ def test_progress_reports_every_operation_the_person_may_see(site: Portal) -> No
             "href": "/servers",
             "stale": False,
             "failed": False,
+            "paused": False,
         },
     }
     # The family: the servers alone (the imports and requests are the maintainers').

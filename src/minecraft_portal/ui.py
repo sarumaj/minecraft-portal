@@ -31,6 +31,7 @@ DONE = frozenset(
         "uploaded",
         "deleted",
         "import_uploaded",
+        "resume_aborted",
         "import_cancelled",
         "profile_saved",
         "mod_added",
@@ -392,6 +393,8 @@ class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the 
     stale: bool = False
     # Not under way but ended badly (a failure: stage its text), shown until dismissed.
     failed: bool = False
+    # Waiting for the person: an upload stopped, which goes on when they choose its file again.
+    paused: bool = False
 
     def as_json(self) -> dict[str, object]:
         """What /progress reports of it (the texts already made)."""
@@ -404,6 +407,7 @@ class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the 
             "href": self.href,
             "stale": self.stale,
             "failed": self.failed,
+            "paused": self.paused,
         }
 
 

@@ -1,7 +1,8 @@
 {#- An operation under way (op: ui.Op, or None for nothing): its stage, a bar (its percent, or
     an indeterminate one), the percent, how long it has taken and a detail; data-op its key, which
     portal.js updates from /progress. upload_box: an upload's own bar, hidden until portal.js
-    sends the form (data-upload) and shows its percent. failures: what ended badly (ui.Op with
+    sends the form (data-upload) and shows its percent, the note of an unfinished upload to go on
+    with (resumable: chosen again) and the note that links open in a new tab meanwhile. failures: what ended badly (ui.Op with
     failed: its text the stage, the time it ended the detail, which a host's result has and the
     pack job's marker has not: the result's advice comes with it), each with its dismissal for
     portal.js (hidden without it). Imported with context (t). -#}
@@ -18,10 +19,12 @@
 {% endif %}
 {% endmacro %}
 {% macro upload_box() %}
-<div class="op upload-progress" aria-live="polite" hidden data-uploading="{{ t('upload_percent', percent='{percent}') }}" data-failed="{{ t('upload_failed') }}">
+<div class="op upload-progress" aria-live="polite" hidden data-uploading="{{ t('upload_percent', percent='{percent}') }}" data-failed="{{ t('upload_failed') }}" data-paused="{{ t('upload_paused', percent='{percent}') }}" data-hashing="{{ t('upload_hashing') }}" data-resume="{{ t('upload_resume', name='{name}', percent='{percent}') }}" data-other="{{ t('upload_resume_other') }}">
 <span class="upload-text op-stage">{{ t("upload_started") }}</span>
 <progress max="100" value="0"></progress>
 </div>
+<div class="callout upload-resume" hidden><span class="upload-resume-text"></span> <button type="button" class="quiet small upload-discard">{{ t("upload_discard") }}</button></div>
+<p class="muted upload-tabs" hidden>{{ t("upload_new_tab") }}</p>
 {% endmacro %}
 {% macro failures(items) %}
 {% for item in items %}

@@ -298,27 +298,14 @@ class Incoming:
         return any(self.head.startswith(magic) and kind == self.kind for magic, kind in MAGIC.items())
 
     def place(self, import_id: str, request: dict[str, Any]) -> None:
-        """Puts the archive at <id>.<kind> and then its request at <id>.json, each whole and in
-        one step, never over another file; ImportRefused when the file is no archive."""
+        """Puts the archive at <id>.<kind> and then its request at <id>.json (place_file);
+        ImportRefused when the file is no archive."""
         self.file.flush()
         os.fsync(self.file.fileno())
         self.file.close()
         if not self.sniffed():
             raise ImportRefused("import_archive")
-        folder = os.open(self.imports_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-        try:
-            os.link(self.path.name, request["archive"], src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
-            os.unlink(self.path.name, dir_fd=folder)
-            try:
-                write_json(self.imports_dir, folder, f"{import_id}.json", request)
-            except BaseException:
-                # No request without its archive, nor an archive without its request.
-                with contextlib.suppress(OSError):
-                    os.unlink(request["archive"], dir_fd=folder)
-                raise
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        place_file(self.imports_dir, self.path, import_id, request)
 
     def discard(self) -> None:
         """Removes the file (when it was not placed)."""
@@ -326,6 +313,32 @@ class Incoming:
             self.file.close()
         with contextlib.suppress(FileNotFoundError):
             os.unlink(self.path)
+
+
+def sniffed_kind(path: Path, kind: str) -> bool:
+    """Whether a whole file written starts as an archive of the kind does (a resumable upload's)."""
+    with open(path, "rb") as file:
+        head = file.read(SNIFF)
+    return any(head.startswith(magic) and found == kind for magic, found in MAGIC.items())
+
+
+def place_file(imports_dir: Path, path: Path, import_id: str, request: dict[str, Any]) -> None:
+    """Puts a whole archive written beside its place (path, a hidden file of the folder) at its
+    request's archive name and then the request at <id>.json, each whole and in one step, never
+    over another file: no request without its archive, nor an archive without its request."""
+    folder = os.open(imports_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.link(path.name, request["archive"], src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+        os.unlink(path.name, dir_fd=folder)
+        try:
+            write_json(imports_dir, folder, f"{import_id}.json", request)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(request["archive"], dir_fd=folder)
+            raise
+        os.fsync(folder)
+    finally:
+        os.close(folder)
 
 
 def has_room(imports_dir: Path, size: int, min_free: int) -> bool:
