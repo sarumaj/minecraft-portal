@@ -215,6 +215,21 @@ TEXTS: dict[str, str] = {
     "upload_started": "Uploading…",
     "upload_percent": "Uploading: {percent} %",
     "upload_failed": "The upload did not go through. Try again.",
+    "upload_paused": "Upload paused at {percent} %: it goes on by itself when the connection is back.",
+    "upload_hashing": "Checking the file…",
+    "upload_resume": (
+        "An upload of {name} stopped at {percent} %. Choose the same file below and upload again: it"
+        " goes on from there."
+    ),
+    "upload_resume_other": "That is not the same file: its upload starts anew (the unfinished one is discarded).",
+    "upload_discard": "Discard it",
+    "upload_new_tab": "While the upload runs, links open in a new tab, so this page and its upload stay.",
+    "running_upload_packs": "{server}: modpack upload",
+    "running_upload_import": "{server}: world upload",
+    "running_uploading": "Uploading",
+    "running_paused": "Paused: open its page and choose the file again to go on",
+    "running_paused_summary": "{count} paused",
+    "running_paused_summary_one": "1 paused",
     # The host's notes on an import.
     "in_offline_players": (
         "The old server ran in offline mode: its players' data does not match their accounts here and was" " left out."
@@ -309,6 +324,14 @@ TEXTS: dict[str, str] = {
     "m_exists": "A modpack of that name is there already; rename the file or delete the old one.",
     "m_filename": "The file's name: letters, digits, spaces, . _ + - and ending in .mrpack.",
     "m_busy": "Another upload is under way; try again when it is done.",
+    "m_resume_ticket": "This upload cannot be continued here: start it again.",
+    "m_resume_expired": "This upload was begun more than a day ago: start it again.",
+    "m_resume_gone": "The part already uploaded is gone (unused for a day, or discarded): start again.",
+    "m_resume_busy": "This upload is being continued elsewhere (another tab?).",
+    "m_resume_chunk": "A part of the upload did not arrive right; try again.",
+    "m_resume_mismatch": "The file is not the one this upload began with: nothing was kept.",
+    "m_resume_limit": "Three uploads are unfinished here: finish or discard one first.",
+    "m_resume_aborted": "The unfinished upload was discarded.",
     "m_upload_refused": "You may no longer upload here: nothing was kept.",
     "m_nofile": "Choose a .mrpack file first.",
     "m_missing": "There is no such modpack.",

@@ -11,8 +11,14 @@
 //   anyway); when it is shown again (visibilitychange, or a page restored from the back-forward
 //   cache) it asks at once and starts counting its rounds anew, so a page left for a while shows
 //   what happened meanwhile.
-// - Uploads: a form[data-upload] is sent by XMLHttpRequest to show the upload's percent, then
-//   the browser goes where the portal's answer led (its 303), as without the script.
+// - Uploads: a form[data-upload] is sent in chunks the portal keeps (resumable.py), each with its
+//   SHA-256, so a page left, reloaded or discarded loses at most the chunk under way: the upload's
+//   ticket is kept in localStorage, the page offers to go on, and the same file chosen again (its
+//   name, size, first and last bytes checked) goes on from where it stopped. A lost connection
+//   pauses it and it goes on by itself. While it runs, the page's other links and forms open in a
+//   new tab, so moving around the panel does not stop it. At the end the browser goes where the
+//   portal's answer leads, as without the script. A browser without what this needs (crypto.subtle,
+//   fetch) sends the form by XMLHttpRequest with its percent, as before.
 "use strict";
 
 (function () {
@@ -100,11 +106,14 @@
     }
   }
 
-  function summary(header, active, ended) {
+  function summary(header, active, ended, paused) {
     const text = (count, one, many) => (count === 1 ? one : many.replace("{count}", String(count)));
     const parts = [];
     if (active) {
       parts.push(text(active, header.dataset.one, header.dataset.many));
+    }
+    if (paused) {
+      parts.push(text(paused, header.dataset.pausedOne, header.dataset.pausedMany));
     }
     if (ended) {
       parts.push(text(ended, header.dataset.failedOne, header.dataset.failedMany));
@@ -112,7 +121,7 @@
     header.querySelector(".running-count").textContent = parts.join(", ");
     header.dataset.active = String(active);
     header.classList.toggle("has-failed", ended > 0);
-    header.hidden = active + ended === 0;
+    header.hidden = active + ended + paused === 0;
   }
 
   function runningList(header, ops) {
@@ -128,16 +137,23 @@
         const stage = document.createElement("span");
         item.dataset.key = key;
         item.classList.toggle("failed", Boolean(op.failed));
+        item.classList.toggle("paused", Boolean(op.paused));
         link.href = typeof op.href === "string" && op.href.startsWith("/") ? op.href : "/servers";
         label.textContent = op.label || "";
         stage.textContent = (op.stage || "") + (typeof op.percent === "number" ? " · " + op.percent + " %" : "");
         link.append(label, " ", stage);
+        if (uploading) {
+          // An upload runs on this page: the header's links open in a new tab too (keepPage).
+          link.target = "_blank";
+          link.rel = "noopener";
+        }
         item.append(link);
         return item;
       })
     );
     const ended = keys.filter((key) => ops[key].failed).length;
-    summary(header, keys.length - ended, ended);
+    const paused = keys.filter((key) => ops[key].paused).length;
+    summary(header, keys.length - ended - paused, ended, paused);
   }
 
   // A failure's card (data-failure) and its line in the header: hidden once dismissed.
@@ -151,7 +167,8 @@
       items.forEach((item) => item.classList.contains("failed") && gone.includes(item.dataset.key) && item.remove());
       const left = [...header.querySelectorAll(".running-list li")];
       const ended = left.filter((item) => item.classList.contains("failed")).length;
-      summary(header, left.length - ended, ended);
+      const paused = left.filter((item) => item.classList.contains("paused")).length;
+      summary(header, left.length - ended - paused, ended, paused);
     }
   }
 
@@ -237,9 +254,332 @@
     }
   }
 
+  // Resumable uploads (resumable.py on the portal).
+  const HEAD_BYTES = 1 << 20;
+  const TAIL_BYTES = 1 << 20;
+  const RETRY_MS = 1000;
+  const RETRY_MAX_MS = 30000;
+  const TRIES_MAX = 8;
+  // Refusals that leave the unfinished upload (as RESUME_KEEP on the portal): it may go on later.
+  const KEEP = ["resume_busy", "resume_chunk", "read_only", "space", "import_waiting", "server_unavailable"];
+
+  function resumableSupported() {
+    return Boolean(window.fetch && window.crypto && window.crypto.subtle && window.File && Blob.prototype.slice);
+  }
+
+  function storeKey(form) {
+    const address = new URL(form.action, window.location.href);
+    return "portal-upload:" + address.pathname + address.search;
+  }
+
+  function stored(form) {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(storeKey(form)) || "null");
+      return value && typeof value.ticket === "string" ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Forgets the kept upload only when it is still this one (another tab may have begun another).
+  function forget(form, ticket) {
+    const saved = stored(form);
+    if (saved && saved.ticket === ticket) {
+      store(form, null);
+    }
+  }
+
+  // A refusal after which the kept upload cannot go on (gone, too old, not this person's).
+  const FINAL = ["resume_gone", "resume_expired", "resume_ticket"];
+
+  function store(form, value) {
+    try {
+      if (value) {
+        window.localStorage.setItem(storeKey(form), JSON.stringify(value));
+      } else {
+        window.localStorage.removeItem(storeKey(form));
+      }
+    } catch (error) {
+      // No storage: the upload still goes on while the page is open.
+    }
+  }
+
+  // The ticket's fields (the part before its signature): its name, size and first bytes' digest.
+  function ticketFields(ticket) {
+    try {
+      const part = ticket.split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(window.atob(part + "===".slice((part.length + 3) % 4)));
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function sha256(blob) {
+    const digest = await window.crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function step(form, name, headers, body) {
+    const address = new URL(form.action, window.location.href);
+    address.searchParams.set("step", name);
+    const answer = await fetch(address.href, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: headers,
+      body: body,
+    });
+    let data = {};
+    try {
+      data = await answer.json();
+    } catch (error) {
+      data = {};
+    }
+    return { status: answer.status, body: data && typeof data === "object" ? data : {} };
+  }
+
+  function wait(ms) {
+    return new Promise((done) => window.setTimeout(done, ms));
+  }
+
+  function online() {
+    return navigator.onLine === false
+      ? new Promise((done) => window.addEventListener("online", () => done(), { once: true }))
+      : Promise.resolve();
+  }
+
+  // While an upload runs, every other link and form of the page opens in a new tab.
+  function keepPage(form, on) {
+    const note = form.querySelector(".upload-tabs");
+    if (note) {
+      note.hidden = !on;
+    }
+    document.querySelectorAll("a[href], form").forEach(function (element) {
+      if (element === form || form.contains(element)) {
+        return;
+      }
+      if (on && !element.hasAttribute("target")) {
+        element.setAttribute("target", "_blank");
+        element.dataset.uploadTarget = element.getAttribute("rel") || "";
+        if (element.tagName === "A") {
+          element.setAttribute("rel", ((element.getAttribute("rel") || "") + " noopener").trim());
+        }
+      } else if (!on && element.dataset.uploadTarget !== undefined) {
+        element.removeAttribute("target");
+        if (element.tagName === "A") {
+          if (element.dataset.uploadTarget) {
+            element.setAttribute("rel", element.dataset.uploadTarget);
+          } else {
+            element.removeAttribute("rel");
+          }
+        }
+        delete element.dataset.uploadTarget;
+      }
+    });
+  }
+
+  function showUpload(box, text) {
+    box.hidden = false;
+    box.querySelector(".upload-text").textContent = text;
+  }
+
+  function uploadFailed(form, box) {
+    uploading = false;
+    keepPage(form, false);
+    showUpload(box, box.dataset.failed);
+    form.querySelectorAll("button").forEach((button) => (button.disabled = false));
+  }
+
+  // The portal's answer that ends an upload (done, or refused): go to the page it names.
+  function follow(form, data, ticket) {
+    if (typeof data.next === "string" && data.next.startsWith("/")) {
+      if (!KEEP.includes(data.error)) {
+        forget(form, ticket);
+      }
+      uploading = false;
+      keepPage(form, false);
+      window.location.assign(data.next);
+      return true;
+    }
+    return false;
+  }
+
+  // The unfinished upload kept for this form, when the portal still has it and the file is the
+  // same: its ticket and offset; else null (an unfinished one of another file is discarded).
+  // The unfinished upload kept for this form, when the portal still has it and the file and the
+  // choices are the same: its ticket and offset; null to start anew (one of another file, or with
+  // other choices, discarded; one the portal no longer has forgotten). A step that could not tell
+  // (busy elsewhere, no connection, a server error) throws: the kept upload stays.
+  async function resumeFrom(form, box, file, head) {
+    const saved = stored(form);
+    if (!saved) {
+      return null;
+    }
+    const fields = ticketFields(saved.ticket);
+    const ticket = { "X-Upload-Ticket": saved.ticket };
+    const chosen = new FormData(form);
+    const same =
+      fields &&
+      fields.name === file.name &&
+      fields.size === file.size &&
+      fields.head === head &&
+      JSON.stringify([...(fields.parts || [])].sort()) === JSON.stringify(chosen.getAll("part").map(String).sort()) &&
+      String(fields.player || "") === String(chosen.get("player") || "").trim();
+    if (same) {
+      const status = await step(form, "status", ticket);
+      if (status.status === 200 && typeof status.body.offset === "number") {
+        const end = status.body.offset;
+        if ((await sha256(file.slice(Math.max(0, end - TAIL_BYTES), end))) === status.body.tail) {
+          return { ticket: saved.ticket, offset: end };
+        }
+      } else if (FINAL.includes(status.body.error)) {
+        forget(form, saved.ticket);
+        return null;
+      } else {
+        throw new Error("status " + status.status);
+      }
+    }
+    showUpload(box, box.dataset.other);
+    // Forgotten only once discarded (or already gone): else it stays, and this upload stops.
+    const discarded = await step(form, "abort", ticket);
+    if (discarded.status !== 200 && !FINAL.includes(discarded.body.error)) {
+      throw new Error("abort " + discarded.status);
+    }
+    forget(form, saved.ticket);
+    return null;
+  }
+
+  async function resumableUpload(form, box) {
+    const input = form.querySelector('input[type="file"]');
+    const file = input && input.files ? input.files[0] : null;
+    if (!file) {
+      return;
+    }
+    const bar = box.querySelector("progress");
+    const resume = form.querySelector(".upload-resume");
+    if (resume) {
+      resume.hidden = true;
+    }
+    uploading = true;
+    form.querySelectorAll("button").forEach((button) => (button.disabled = true));
+    showUpload(box, box.dataset.hashing);
+    const head = await sha256(file.slice(0, HEAD_BYTES));
+    let going = await resumeFrom(form, box, file, head);
+    let chunk = 8 << 20;
+    if (!going) {
+      const fields = new FormData(form);
+      const body = {
+        token: fields.get("token"),
+        name: file.name,
+        size: file.size,
+        head: head,
+        parts: fields.getAll("part"),
+        player: fields.get("player") || "",
+      };
+      const started = await step(form, "start", { "Content-Type": "application/json" }, JSON.stringify(body));
+      if (started.status !== 200 || typeof started.body.ticket !== "string") {
+        if (!follow(form, started.body, "")) {
+          uploadFailed(form, box);
+        }
+        return;
+      }
+      going = { ticket: started.body.ticket, offset: 0 };
+      chunk = Number(started.body.chunk) || chunk;
+      store(form, { ticket: going.ticket, name: file.name, size: file.size });
+    }
+    keepPage(form, true);
+    const ticket = going.ticket;
+    let offset = going.offset;
+    let delay = RETRY_MS;
+    let tries = 0;
+    for (;;) {
+      const percent = Math.floor((offset * 100) / file.size);
+      setBar(bar, percent);
+      showUpload(box, box.dataset.uploading.replace("{percent}", String(percent)));
+      await online();
+      // The file's own bytes first: a file that cannot be read is no reason to wait (it throws).
+      const blob = offset < file.size ? file.slice(offset, Math.min(offset + chunk, file.size)) : null;
+      const headers = blob
+        ? {
+            "X-Upload-Ticket": ticket,
+            "X-Upload-Offset": String(offset),
+            "X-Chunk-Sha256": await sha256(blob),
+            "Content-Type": "application/octet-stream",
+          }
+        : { "X-Upload-Ticket": ticket };
+      let answer;
+      try {
+        answer = await step(form, blob ? "chunk" : "finish", headers, blob || undefined);
+      } catch (error) {
+        // No connection (or the page frozen and woken): paused, then on again, a while at most.
+        answer = null;
+      }
+      if (answer && answer.status === 200 && typeof answer.body.offset === "number") {
+        offset = answer.body.offset;
+        tries = 0;
+        delay = RETRY_MS;
+      } else if (answer && follow(form, answer.body, ticket)) {
+        return;
+      } else if (answer && answer.status === 409 && typeof answer.body.offset === "number" && tries < TRIES_MAX) {
+        // Not where the portal is (a chunk cut short, sent twice, or not right): from its offset.
+        offset = answer.body.offset;
+        tries += 1;
+      } else if ((!answer || answer.status >= 500) && tries < TRIES_MAX * 4) {
+        tries += 1;
+        showUpload(box, box.dataset.paused.replace("{percent}", String(percent)));
+        await wait(delay);
+        delay = Math.min(delay * 2, RETRY_MAX_MS);
+      } else {
+        // Stopped: the upload stays kept, to go on with later from this page.
+        uploadFailed(form, box);
+        return;
+      }
+    }
+  }
+
+  // An unfinished upload kept for this form: say how far it is and offer to discard it.
+  function offerResume(form) {
+    const saved = stored(form);
+    const resume = form.querySelector(".upload-resume");
+    const box = form.querySelector(".upload-progress");
+    if (!saved || !resume || !box) {
+      return;
+    }
+    step(form, "status", { "X-Upload-Ticket": saved.ticket })
+      .then(function (status) {
+        if (status.status !== 200 || typeof status.body.offset !== "number") {
+          if (FINAL.includes(status.body.error)) {
+            forget(form, saved.ticket);
+          }
+          return;
+        }
+        const percent = Math.floor((status.body.offset * 100) / Math.max(1, Number(saved.size) || 1));
+        resume.querySelector(".upload-resume-text").textContent = box.dataset.resume
+          .replace("{name}", String(saved.name || ""))
+          .replace("{percent}", String(percent));
+        resume.hidden = false;
+        resume.querySelector(".upload-discard").addEventListener("click", function () {
+          step(form, "abort", { "X-Upload-Ticket": saved.ticket })
+            .then(function (answer) {
+              if (answer.status === 200 || FINAL.includes(answer.body.error)) {
+                forget(form, saved.ticket);
+                resume.hidden = true;
+              }
+            })
+            .catch(() => undefined);
+        });
+      })
+      .catch(() => undefined);
+  }
+
   function upload(event) {
     const form = event.currentTarget;
     const box = form.querySelector(".upload-progress");
+    if (box && resumableSupported()) {
+      event.preventDefault();
+      resumableUpload(form, box).catch(() => uploadFailed(form, box));
+      return;
+    }
     if (!box || !window.FormData || !window.XMLHttpRequest) {
       return;
     }
@@ -277,7 +617,12 @@
     request.send(new FormData(form));
   }
 
-  document.querySelectorAll("form[data-upload]").forEach((form) => form.addEventListener("submit", upload));
+  document.querySelectorAll("form[data-upload]").forEach(function (form) {
+    form.addEventListener("submit", upload);
+    if (resumableSupported()) {
+      offerResume(form);
+    }
+  });
   document.querySelectorAll("[data-failure] [data-dismiss]").forEach(function (button) {
     button.hidden = false;
     button.addEventListener("click", function () {

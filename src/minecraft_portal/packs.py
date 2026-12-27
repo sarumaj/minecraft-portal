@@ -211,28 +211,11 @@ class Incoming:
         self.file.write(chunk)
 
     def place(self, name: str) -> None:
-        """Checks the whole file and puts it at name, in one step and never over another file
-        (also none whose name differs only in case); PackRefused otherwise."""
+        """Checks the whole file and puts it at name (place_file); PackRefused otherwise."""
         self.file.flush()
         os.fsync(self.file.fileno())
         self.file.close()
-        problem = check_modpack(self.path)
-        if problem:
-            raise PackRefused(problem)
-        os.chmod(self.path, 0o640)
-        with locked(self.packs_dir) as folder:
-            if any(pack.name.casefold() == name.casefold() for pack in list_packs(self.packs_dir)):
-                raise PackRefused("exists")
-            # Its time is the upload's end: the pack job takes the newest.
-            os.utime(self.path)
-            try:
-                os.link(self.path.name, name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
-            except FileExistsError as error:
-                raise PackRefused("exists") from error
-            # Placed: what follows is tidying, which must not report the upload as failed.
-            with contextlib.suppress(OSError):
-                os.unlink(self.path.name, dir_fd=folder)
-                os.fsync(folder)
+        place_file(self.packs_dir, self.path, name)
 
     def discard(self) -> None:
         """Removes the file (when it was not placed)."""
@@ -240,6 +223,29 @@ class Incoming:
             self.file.close()
         with contextlib.suppress(FileNotFoundError):
             os.unlink(self.path)
+
+
+def place_file(packs_dir: Path, path: Path, name: str) -> None:
+    """Checks a whole upload written beside its place (path, a hidden file of the folder: an
+    upload's, a resumable upload's) and puts it at name, in one step and never over another file
+    (also none whose name differs only in case); PackRefused otherwise (path then stays)."""
+    problem = check_modpack(path)
+    if problem:
+        raise PackRefused(problem)
+    os.chmod(path, 0o640)
+    with locked(packs_dir) as folder:
+        if any(pack.name.casefold() == name.casefold() for pack in list_packs(packs_dir)):
+            raise PackRefused("exists")
+        # Its time is the upload's end: the pack job takes the newest.
+        os.utime(path)
+        try:
+            os.link(path.name, name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+        except FileExistsError as error:
+            raise PackRefused("exists") from error
+        # Placed: what follows is tidying, which must not report the upload as failed.
+        with contextlib.suppress(OSError):
+            os.unlink(path.name, dir_fd=folder)
+            os.fsync(folder)
 
 
 def delete_pack(packs_dir: Path, name: str) -> None:
