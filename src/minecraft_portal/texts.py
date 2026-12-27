@@ -942,6 +942,7 @@ TEXTS: dict[str, str] = {
     "m_password_simple": "That password repeats too little: choose another.",
     "m_password_mismatch": "The two passwords were not the same.",
     "m_password_wrong": "Your password now was not right.",
+    "m_sign_in_again": "To set a first password, sign out and sign in again, then set it within ten minutes.",
     "m_totp_added": "The authenticator app is added: a password sign-in asks for its code from now on.",
     "m_totp_removed": "The authenticator app is removed.",
     "m_totp_wrong": "That code was not right; try the next one.",

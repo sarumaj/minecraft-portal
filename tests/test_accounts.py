@@ -26,6 +26,7 @@ from typing import Any, cast
 
 import pytest
 from conftest import INSTANCES, NOW, SECRET, Portal, Reply, handle, make_config, routes_of, text
+from test_lifecycle import running
 from test_oidc import KEY_D, KEY_N, OIDC, PUBLIC, Issuer, client_of, cookies_of, session
 from test_oidc import sign_in as oidc_sign_in
 
@@ -541,7 +542,7 @@ def test_a_stale_session_is_refused_in_every_mode(site: Portal, issuer: Issuer) 
     assert sessions is not None
     forged = oidc.Sessions(b"another-secret-0123456789abcdef!!", 12).dump_local(account_id, 2)
     assert handle(site.view, "GET", "/servers", session(forged)).headers["location"] == "/signin"
-    assert sessions.load_session(cookie) is None and sessions.load_local(cookie) == (account_id, 1)
+    assert sessions.load_session(cookie) is None and sessions.load_local(cookie) == (account_id, 1, NOW)
 
 
 @pytest.mark.parametrize(
@@ -728,6 +729,41 @@ def test_roles_for_local_accounts_are_per_server_alone(site: Portal, issuer: Iss
     assert handle(site.view, "GET", "/s/main/", session(friend)).status == 403
     database_of(site).set_disabled(account_id, True)
     assert f'<option value="{account_id}"' not in text(handle(site.view, "GET", "/s/creative/access", session(cookie)))
+
+
+def test_a_local_owner_grants_and_revokes_on_their_server(site: Portal, issuer: Issuer) -> None:
+    account_id, friend, _ = friend_session(site, issuer)
+    cookie = admin(site, issuer)
+    role = {"token": make_token(SECRET, "roles", "oscar", NOW), "person": account_id}
+    reply = post(site.view, "/roles/grant", role | CREATIVE | {"role": "owner"}, {oidc.SESSION_COOKIE: cookie})
+    assert reply.headers["location"] == "/s/creative/access?m=role_granted"
+    # The owner's right is read again in the change's transaction by the account's id (the grants'
+    # subject in the database), not the session's "<id>:<generation>" (the snapshot's).
+    own = {"token": make_token(SECRET, "roles", account_id, NOW), "person": "milo", "role": "viewer"}
+    reply = post(site.view, "/roles/grant", own | CREATIVE, {oidc.SESSION_COOKIE: friend})
+    assert reply.headers["location"] == "/s/creative/access?m=role_granted"
+    reply = post(site.view, "/roles/revoke", own | CREATIVE, {oidc.SESSION_COOKIE: friend})
+    assert reply.headers["location"] == "/s/creative/access?m=role_revoked"
+    # Not on a server they do not own.
+    main = {"server": "main", "instance": INSTANCES["main"]}
+    reply = post(site.view, "/roles/grant", own | main, {oidc.SESSION_COOKIE: friend})
+    assert reply.status == 403 or reply.headers["location"].endswith("m=role_refused")
+
+
+def test_a_local_account_never_stops_the_host_managed_server(site: Portal, issuer: Issuer) -> None:
+    account_id, friend, _ = friend_session(site, issuer)
+    cookie = admin(site, issuer)
+    role = {"token": make_token(SECRET, "roles", "oscar", NOW), "person": account_id, "role": "manager"}
+    assert post(site.view, "/roles/grant", role | CREATIVE, {oidc.SESSION_COOKIE: cookie}).status == 303
+    # main runs, empty for long: anyone of the family may stop it for another, never a friend.
+    running(site, 0, 30)
+    replace = CREATIVE | {"replace_server": "main", "replace_instance": INSTANCES["main"]}
+    shown = text(handle(site.view, "GET", "/s/creative/", session(friend)))
+    assert "Stop Minecraft and start this one" not in shown
+    start = replace | {"token": make_token(SECRET, "start", account_id, NOW)}
+    reply = post(site.control, "/server/start", start, {oidc.SESSION_COOKIE: friend})
+    assert reply.headers["location"].endswith("m=replace_refused")
+    assert "Stop Minecraft and start this one" in text(handle(site.view, "GET", "/s/creative/", session(cookie)))
 
 
 # The database, the engine, the settings.

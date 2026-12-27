@@ -501,20 +501,23 @@ class Sessions:
             token if isinstance(token, str) else ""
         )
 
-    def dump_local(self, account_id: str, generation: int) -> str:
-        """A session's cookie value for a local account (its id and generation)."""
-        return str(self.session.dumps({"s": "local", "u": account_id, "v": generation}))
+    def dump_local(self, account_id: str, generation: int, signed_in: float = 0.0) -> str:
+        """A session's cookie value for a local account (its id and generation, and when it signed
+        in: a session made again after a change keeps the sign-in's time)."""
+        return str(self.session.dumps({"s": "local", "u": account_id, "v": generation, "a": int(signed_in)}))
 
-    def load_local(self, value: str) -> tuple[str, int] | None:
-        """The local account's id and generation of a session cookie still valid, None for any other
-        value (an issuer's session among them)."""
+    def load_local(self, value: str) -> tuple[str, int, float] | None:
+        """The local account's id, generation and sign-in time (0 when the cookie has none) of a
+        session cookie still valid, None for any other value (an issuer's session among them)."""
         data = self.loaded(self.session, value, self.seconds)
         if data is None or data.get("s") != "local":
             return None
-        account_id, generation = data.get("u"), data.get("v")
+        account_id, generation, signed_in = data.get("u"), data.get("v"), data.get("a", 0)
         if not isinstance(account_id, str) or not isinstance(generation, int) or isinstance(generation, bool):
             return None
-        return account_id, generation
+        if not isinstance(signed_in, int) or isinstance(signed_in, bool):
+            signed_in = 0
+        return account_id, generation, float(signed_in)
 
     def dump_oauth(self, flow: dict[str, str]) -> str:
         """An OAuth2 provider's sign-in in progress (its state, PKCE verifier, purpose and target)."""
