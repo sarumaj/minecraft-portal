@@ -1,6 +1,6 @@
-# The portal runs on Flask, gunicorn, pycasbin and argon2-cffi (requirements.txt pins them and theirs, as the image
-# installs them); the dev group holds the tools for its tests, type checks and formatting (pinned,
-# `pip install -r requirements.txt --group dev`, pip >= 25.1; Renovate proposes updates).
+# The portal runs on Flask, gunicorn, pycasbin and argon2-cffi (requirements.in names them, requirements.txt, compiled
+# from it by pip-compile, pins and hashes them and theirs, as the image installs them); the dev group holds the tools
+# for its tests, type checks and formatting (pinned, `pip install --group dev`, pip >= 25.1; Renovate proposes updates).
 
 [project]
 name = "minecraft-portal"
@@ -10,7 +10,7 @@ description = "The web portal of a group's Minecraft servers: their pages, modpa
 requires-python = ">=3.14"
 license = "MIT"
 license-files = ["LICENSE"]
-# Pinned in requirements.txt.
+# Pinned in requirements.txt (compiled from requirements.in).
 dependencies = ["argon2-cffi", "flask", "gunicorn", "pycasbin"]
 
 [dependency-groups]

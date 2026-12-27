@@ -625,7 +625,7 @@ the host's people.json gives the person](docs/screenshots/profile.png)
 
 Every page and every writer (and the docker backend's engine) asks one question, `allowed(person,
 permission, server)` (`policy.py`), answered by [Casbin](https://casbin.org/) (`pycasbin`,
-Apache-2.0, pinned with its dependencies in `requirements.txt`). Casbin is a small, well-known
+Apache-2.0, pinned with its dependencies in `requirements.txt`, Dependencies). Casbin is a small, well-known
 authorization library; the portal uses its standard model **RBAC with domains**: a domain is a
 server of one instance (`<id>:<instance>`, so a server made again under an old name starts with
 no grants) or `*` for the portal as a whole. The model (`rbac_model.conf`) and the roles'
@@ -1696,7 +1696,8 @@ What the host provides, in the [File contracts](#file-contracts)' forms:
 ## Development
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt --group dev
+python3 -m venv .venv && .venv/bin/pip install --require-hashes --no-deps -r requirements.txt
+.venv/bin/pip install --group dev
 .venv/bin/black --check src tests && .venv/bin/pylint src tests && .venv/bin/pyright
 .venv/bin/coverage run -m pytest && .venv/bin/coverage report
 npx --yes markdownlint-cli2@0.25.0
@@ -1704,11 +1705,33 @@ docker build -t minecraft-portal .
 ```
 
 The tests use Flask's test client, and start `python -m minecraft_portal` (gunicorn) on a free local
-port for what only the server does. `requirements.txt` pins what the image installs. The Markdown
+port for what only the server does. `requirements.txt` pins what the image installs (below). The
+Markdown
 follows `.markdownlint-cli2.yaml` (lines of at most 100 characters, tables exempt). CI
 (`.forgejo/workflows/ci.yml`, Forgejo Actions) runs the same, builds the image, starts each mode
 once, and pushes it to the Forgejo instance's container registry as `:main` and `:sha-<12>` from
 main (`:<version>` and `:latest` from a tag `v<version>`), weekly too on a fresh base image.
+
+### Dependencies
+
+`requirements.in` names the packages the portal imports itself; `requirements.txt` is compiled from
+it by [pip-tools](https://pip-tools.readthedocs.io/)' `pip-compile`, with every package the image
+installs (theirs too) at an exact version and with its hashes. The image and CI install it with
+`pip install --require-hashes --no-deps`, so nothing else gets in, and CI fails when
+`requirements.txt` no longer matches `requirements.in`. To add, remove or update a dependency, edit
+`requirements.in` (a bound such as `flask>=3.1` where one is needed) and compile again, with
+Python 3.14 (the image's) and the pip-tools that CI pins (`.forgejo/workflows/ci.yml`):
+
+```sh
+python3.14 -m venv /tmp/pip-tools && /tmp/pip-tools/bin/pip install pip==26.3 pip-tools==7.7.0
+/tmp/pip-tools/bin/pip-compile --generate-hashes --strip-extras --allow-unsafe \
+  --output-file=requirements.txt requirements.in
+```
+
+pip-compile keeps the versions already in `requirements.txt`; `--upgrade-package <name>` raises
+one (with what it needs), `--upgrade` all. Commit both files. Renovate does the same in its pull
+requests (its `pip-compile` manager), so a dependency's dependencies move with it. The tools of the
+dev group stay pinned in `pyproject.toml`.
 
 ## Releases
 
