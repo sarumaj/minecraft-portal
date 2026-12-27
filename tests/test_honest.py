@@ -120,7 +120,10 @@ def test_a_failures_detail_says_what_happened_and_what_to_do(site: Portal) -> No
     failed_start(site, detail="java_version")
     assert "needs another Java version" in failure(site)
     failed_start(site, detail="missing_dependency", mod="lithium")
-    assert "The mod lithium needs another mod that is missing" in failure(site)
+    assert "A mod dependency is missing (lithium: the missing mod" in failure(site)
+    # The host names the missing mod itself too (a modpack without the Fabric API).
+    failed_start(site, detail="missing_dependency", mod="fabric-api")
+    assert "(fabric-api: the missing mod, or the one that needs it)" in failure(site)
     failed_start(site, reason="version_mismatch", detail="incompatible_mod", mod="sodium")
     assert "The mod sodium does not work with this Minecraft version" in failure(site)
     failed_start(site, detail="incompatible_mod")

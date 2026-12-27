@@ -158,7 +158,8 @@ TEXTS: dict[str, str] = {
     ),
     "result_detail_missing_dependency": "A mod needs another mod that is missing: add that one, or remove the mod.",
     "result_detail_missing_dependency_mod": (
-        "The mod {mod} needs another mod that is missing: add that one (its Modrinth page names it), or remove {mod}."
+        "A mod dependency is missing ({mod}: the missing mod, or the one that needs it): add what is missing"
+        " (a mod's Modrinth page names what it needs), or remove the mod that needs it."
     ),
     "result_detail_incompatible_mod": (
         "Some mods do not work together or with this Minecraft version: remove the one added last, or choose"
