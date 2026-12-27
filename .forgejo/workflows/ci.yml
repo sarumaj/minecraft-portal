@@ -45,12 +45,25 @@ jobs:
           git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 origin "${{ github.sha }}"
           git checkout -q FETCH_HEAD
 
-      # pyproject.toml's pyright settings expect the tools in .venv.
+      # requirements.txt is pip-compile's output from requirements.in (README.md, Dependencies):
+      # compiled again, by the same pip-tools, it must not change. pip-compile keeps the pins of the
+      # existing file, so this fails only where requirements.in and requirements.txt disagree.
+      - name: requirements.txt is up to date
+        run: |
+          python -m venv /tmp/pip-tools
+          /tmp/pip-tools/bin/pip install -q pip==26.3 pip-tools==7.7.0
+          /tmp/pip-tools/bin/pip-compile -q --generate-hashes --strip-extras --allow-unsafe \
+            --output-file=requirements.txt requirements.in
+          git diff --exit-code requirements.txt
+
+      # pyproject.toml's pyright settings expect the tools in .venv. The app's packages as the image
+      # installs them (hashed, nothing else), then the tools: pip checks hashes for all or none.
       - name: Install the tools
         run: |
           python -m venv .venv
           .venv/bin/pip install -q --upgrade pip
-          .venv/bin/pip install -q -r requirements.txt --group dev
+          .venv/bin/pip install -q --require-hashes --no-deps -r requirements.txt
+          .venv/bin/pip install -q --group dev
 
       - name: black
         run: .venv/bin/black --check src tests
