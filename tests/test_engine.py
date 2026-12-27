@@ -143,7 +143,7 @@ def test_a_start_runs_the_container_with_the_whitelist_and_the_tier(docker: Site
     docker.post("/join", family("alice"), server="survival", name="Alice_1", kind="self")
     [state] = docker.site.states("survival")
     docker.post("/join/decide", maintainer(), server="survival", id=state["id"], name="Alice_1", action="approve")
-    assert docker.post("/server/start", maintainer(), server="survival") == "/s/survival/?m=start_asked"
+    assert docker.post("/server/start", maintainer(), server="survival").startswith("/s/survival/?m=start_asked&c=")
     docker.tick()
     spec = docker.runtime.specs["mc-survival"]
     assert spec.image == "docker.io/itzg/minecraft-server:stable" and spec.world == f"{HOST_DATA}/worlds/{instance}"
@@ -172,7 +172,7 @@ def test_one_server_runs_at_a_time(docker: Site) -> None:
         replace_server="survival",
         replace_instance=docker.instance("survival"),
     )
-    assert location.endswith("m=replace_asked")
+    assert "m=replace_asked&c=" in location
     docker.tick()
     assert docker.runtime.containers == {"mc-survival": "stopped", "mc-creative2": "starting"}
     assert docker.status()["running"]["server"] == "creative2"

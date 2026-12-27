@@ -9,7 +9,7 @@
 {% from "icons.html" import icon %}
 {% macro bar(op) %}
 {% if op %}
-<div class="op{% if op.stale %} stale{% endif %}" data-op="{{ op.key }}" aria-live="polite">
+<div class="op{% if op.stale %} stale{% endif %}" data-op="{{ op.key }}"{% if op.refresh is not none %} data-refresh="{{ op.refresh }}"{% endif %} aria-live="polite">
 <span class="op-stage">{{ op.stage }}</span>
 <progress max="100"{% if op.percent is not none %} value="{{ op.percent }}"{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</progress>
 <span class="op-meta"><span class="op-percent"{% if op.percent is none %} hidden{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</span>

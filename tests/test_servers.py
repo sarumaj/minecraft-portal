@@ -164,9 +164,9 @@ def test_imports_are_per_server_with_the_server_and_instance(site: Portal, serve
 def test_control_requests_name_their_server_and_instance(site: Portal, server: str) -> None:
     control_status(site)
     response = site.post("/server/start", maintainer(), server=server)
-    assert response.headers["location"] == f"/s/{server}/?m=start_asked"
+    assert response.headers["location"].split("&c=")[0] == f"/s/{server}/?m=start_asked"
     response = site.post("/backups/create", maintainer(), server=server)
-    assert response.headers["location"] == f"/s/{server}/backups?m=backup_asked"
+    assert response.headers["location"].split("&c=")[0] == f"/s/{server}/backups?m=backup_asked"
     assert sorted((r["server"], r["instance"], r["action"]) for r in control_requests(site)) == [
         (server, INSTANCES[server], "backup"),
         (server, INSTANCES[server], "start"),
@@ -213,7 +213,7 @@ def test_a_manager_runs_their_server_and_no_other(site: Portal) -> None:
         assert f'action="{action}"' in shown
     assert 'action="/server/stop"' not in page(site, "/s/main/", family("milo"))
     response = site.post("/server/stop", family("milo"), server="creative")
-    assert response.headers["location"] == "/s/creative/?m=stop_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/creative/?m=stop_asked"
     assert site.post("/server/stop", family("milo"), server="main").status == 403
     assert site.post("/server/players", family("milo"), server="creative", action="kick", player="Alex_1").status == 303
     assert [r["server"] for r in control_requests(site)] == ["creative", "creative"]
@@ -262,7 +262,7 @@ def test_a_manager_sees_and_restores_backups_but_not_a_final_one(site: Portal) -
     )
     assert response.status == 403
     response = site.post("/backups/restore", maintainer(), server="creative", backup="2026-12-13T100000Z-manual.tar.gz")
-    assert response.headers["location"] == "/s/creative/backups?m=restore_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/creative/?m=restore_asked"
     assert site.post("/backups/restore", maintainer(), server="creative", backup=final).status == 303
     assert site.get("/s/main/backups", family("milo")).status == 403
     assert "managers and the maintainers" in text(site.get("/s/main/backups", family("milo")))
@@ -308,7 +308,10 @@ def test_only_a_servers_whitelisted_players_its_managers_and_the_maintainers_sta
     assert not control_requests(site)
     # Her own sign-up approved there: she starts it.
     approve_self(site, "creative", "alice", "Alice_C")
-    assert site.post("/server/start", family(), server="creative").headers["location"] == "/s/creative/?m=start_asked"
+    assert (
+        site.post("/server/start", family(), server="creative").headers["location"].split("&c=")[0]
+        == "/s/creative/?m=start_asked"
+    )
     # Its manager and a maintainer, without a sign-up.
     control_status(site)
     for headers, server in ((family("milo"), "creative"), (maintainer(), "main")):
@@ -333,7 +336,7 @@ def test_a_minecraft_name_of_people_json_approved_on_a_server_lets_its_person_st
     site.post("/join", family("alice"), server="creative", name="Lena_1", kind="friend")
     [state] = site.states("creative")
     site.post("/join/decide", maintainer(), server="creative", id=state["id"], name="Lena_1", action="approve")
-    assert site.post("/server/start", family("lena"), server="creative").headers["location"].endswith("start_asked")
+    assert "start_asked&c=" in site.post("/server/start", family("lena"), server="creative").headers["location"]
 
 
 def test_the_reserved_names_are_mains_alone(site: Portal) -> None:
@@ -550,7 +553,7 @@ def test_finished_requests_of_one_server_do_not_block_another(site: Portal) -> N
         finished[request_id] = {"action": "stop", "state": "done", "message": "done"}
     control_status(site, main={"server": {"state": "online", "updated": STAMP}, "requests": finished})
     response = site.post("/server/stop", maintainer(), server="creative")
-    assert response.headers["location"] == "/s/creative/?m=stop_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/creative/?m=stop_asked"
 
 
 def test_sign_ups_of_an_older_instance_let_nobody_start(site: Portal) -> None:

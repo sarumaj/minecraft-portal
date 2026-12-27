@@ -86,7 +86,7 @@ def test_the_combined_form_grants_then_goes_on_to_the_operator(roles: Portal) ->
     assert policy.Grant("alice", "manager", "creative", INSTANCES["creative"]) in [g for g, _, _ in database.grants()]
     # The browser sends the same form to the control mode, which checks it by its own token.
     answer = handle(roles.control, "POST", "/server/players", headers, body)
-    assert answer.headers["location"] == "/s/creative/?m=player_asked"
+    assert answer.headers["location"].split("&c=")[0] == "/s/creative/?m=player_asked"
     [request] = control.list_requests(roles.root / "control")
     assert (request["action"], request["player"], request["by"]) == ("op", "Steve", "oscar")
     # The roles' token alone is no players' token.

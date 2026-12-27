@@ -75,7 +75,8 @@ LIFECYCLE_ASKED = re.compile(r"\?m=(create|delete|undelete|grant|revoke|transfer
 
 
 def location(response: Any) -> str:
-    target = str(response.headers.get("location", ""))
+    # A control request's id (&c=) too: the form's answer names it after the message.
+    target = re.sub(r"&c=\d{8}T\d{6}Z-[0-9a-f]{8}$", "", str(response.headers.get("location", "")))
     assert bool(LIFECYCLE_ASKED.search(target)) == bool(ASKED.search(target)), target
     return ASKED.sub("", target)
 

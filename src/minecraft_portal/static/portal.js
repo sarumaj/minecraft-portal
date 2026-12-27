@@ -3,8 +3,15 @@
 //   was asked for (main[data-poll]; the operations' elements [data-op]), asks /progress every few
 //   seconds and updates each bar. It reloads itself, so it shows the outcome, when an operation it
 //   watches (main[data-watch]: key=state as shown) begins or ends, or its state changes; never
-//   while an upload runs. It polls about half an hour while busy (main[data-busy]), else two
-//   minutes.
+//   while an upload runs. It asks every few seconds for about half an hour while busy
+//   (main[data-busy]), else two minutes, then less and less often, once a minute at last: it
+//   never stops by itself. A page that watches something but shows nothing under way looks again
+//   every minute, so what changed elsewhere (a start by someone else, players joining) shows.
+// - No lost work: while the person types in a field, has changed one or has a confirmation open,
+//   a change shows the news line (main [data-news]) with a button to show it instead of a reload.
+//   An ended sign-in (/progress answers 401 or 403) says so there and stops asking.
+// - Sending: a form sent shows "Sending…" on its button and is not sent again (a double click
+//   would ask twice) until the page is left, or after a while when nothing happened.
 // - Under way: the header's list (details[data-running], on every page of the signed-in) shows
 //   what is under way for the person, whatever page they are on; it is kept up to date from the
 //   same /progress while it lists something. A hidden tab asks nothing (browsers slow its timers
@@ -23,8 +30,11 @@
 
 (function () {
   const POLL_MS = 4000;
-  const ROUNDS_BUSY = 450; // about half an hour; then a reload by hand
-  const ROUNDS_ASKED = 30; // two minutes after a form's answer
+  const ROUNDS_BUSY = 450; // about half an hour at POLL_MS; then less often
+  const ROUNDS_ASKED = 30; // two minutes after a form's answer; then less often
+  const SLOWEST_MS = 60000; // the longest wait between two asks, also of a page with nothing under way
+  const SLOWER = 1.5;
+  const SENDING_MS = 15000; // a form sent and still here after this: it may be sent again
   let uploading = false;
 
   function setBar(bar, percent) {
@@ -76,7 +86,10 @@
     const states = data && typeof data.states === "object" && data.states ? data.states : {};
     const watched = watchedStates(main);
     const now = new Set([...watched.keys()].filter((key) => has(ops, key)));
-    const shown = new Set([...document.querySelectorAll("[data-op]")].map((element) => element.dataset.op));
+    // The bars of watched keys alone: a request just sent (sent-<id>) is none /progress knows.
+    const shown = new Set(
+      [...document.querySelectorAll("[data-op]")].map((element) => element.dataset.op).filter((key) => watched.has(key))
+    );
     // A state the page showed and /progress reports otherwise (a key it does not report: not known).
     const moved = [...watched].some(([key, state]) => has(states, key) && String(states[key]) !== state);
     return { ops, reload: moved || !sameKeys(now, shown) };
@@ -174,47 +187,132 @@
 
   const main = document.getElementById("main");
   const header = document.querySelector("[data-running]");
+  const news = document.querySelector("[data-news]");
   let round = 0;
   let timer = 0;
+  let delay = POLL_MS;
+  let failures = 0; // asks in a row without an answer: each waits longer
+  let signedOut = false;
 
-  function watching() {
-    return Boolean(main && main.dataset.poll) && round < (main.hasAttribute("data-busy") ? ROUNDS_BUSY : ROUNDS_ASKED);
+  // Whether the page has something to ask about: what it shows under way (data-poll), what it
+  // watches (data-watch), or the header's list while it lists something under way.
+  function asking() {
+    if (signedOut || !main) {
+      return false;
+    }
+    return Boolean(main.dataset.poll) || main.dataset.watch !== undefined || listing();
   }
 
-  // The header asks while something is under way (a failure alone changes nothing by waiting).
   function listing() {
-    return Boolean(header && Number(header.dataset.active || "0") > 0) && round < ROUNDS_BUSY;
+    return Boolean(header && Number(header.dataset.active || "0") > 0);
   }
 
-  function schedule(delay) {
+  // The wait before the next ask: POLL_MS within the page's window (busy, just asked, or the
+  // header listing something under way), then longer each time up to SLOWEST_MS; a page that
+  // only watches asks every SLOWEST_MS.
+  function nextDelay() {
+    if (failures > 0) {
+      return Math.min(POLL_MS * Math.pow(SLOWER, failures), SLOWEST_MS);
+    }
+    const busy = Boolean(main && main.dataset.poll) || listing();
+    const rounds = main && main.hasAttribute("data-busy") ? ROUNDS_BUSY : listing() ? ROUNDS_BUSY : ROUNDS_ASKED;
+    if (!busy) {
+      return SLOWEST_MS;
+    }
+    if (round < rounds) {
+      return POLL_MS;
+    }
+    delay = Math.min(Math.max(delay, POLL_MS) * SLOWER, SLOWEST_MS);
+    return delay;
+  }
+
+  function schedule(wait) {
     window.clearTimeout(timer);
-    if (!document.hidden && (watching() || listing())) {
-      timer = window.setTimeout(() => poll(false), delay);
+    if (!document.hidden && asking()) {
+      timer = window.setTimeout(() => poll(), wait);
     }
   }
+
+  // Whether a reload would lose the person's work: a field they are in or have changed, or a
+  // confirmation they opened.
+  let edited = false;
+  document.addEventListener("input", (event) => event.target.closest && event.target.closest("form") && (edited = true));
+  document.addEventListener("change", (event) => event.target.closest && event.target.closest("form") && (edited = true));
+
+  function busyHere() {
+    const active = document.activeElement;
+    const typing = active && active.closest && active.closest("form") && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
+    return Boolean(edited || typing || document.querySelector("details.confirm[open]"));
+  }
+
+  function showNews(text, button) {
+    if (!news) {
+      return;
+    }
+    if (text) {
+      news.querySelector(".news-text").textContent = text;
+    }
+    news.querySelector("[data-news-show]").hidden = !button;
+    news.hidden = false;
+  }
+
+  if (news) {
+    news.querySelector("[data-news-show]").addEventListener("click", () => window.location.reload());
+  }
+
+  // What the page shows otherwise after a while (data-refresh, seconds: a sent request becoming
+  // late, then too old to show) is made again then, as news when the person works.
+  function refreshed() {
+    if (uploading) {
+      return;
+    }
+    if (busyHere()) {
+      showNews("", true);
+    } else {
+      window.location.reload();
+    }
+  }
+  document.querySelectorAll("[data-refresh]").forEach(function (element) {
+    const seconds = Number(element.dataset.refresh);
+    if (seconds > 0 && seconds < 86400) {
+      window.setTimeout(refreshed, seconds * 1000);
+    }
+  });
 
   // One answer counts at a time: a newer poll (a tab shown again) or a hidden tab discards the
   // one still under way (generation), so an older answer never overwrites a newer one.
   let generation = 0;
 
-  function poll(resumed) {
-    if (document.hidden) {
+  function poll() {
+    if (document.hidden || signedOut) {
       return;
     }
     const mine = ++generation;
     fetch("/progress", { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } })
-      .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))))
+      .then(function (answer) {
+        if (mine !== generation) {
+          return null;
+        }
+        if (answer.status === 401 || answer.status === 403) {
+          signedOut = true;
+          showNews(news ? news.dataset.signedOut : "", false);
+        }
+        return answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)));
+      })
       .then(function (data) {
         if (mine !== generation) {
           return;
         }
+        failures = 0;
         const found = changed(main, data);
-        // A page that polls compares at every answer; one that does not (nothing under way when it
-        // was made) once, when its tab is shown again: something may have begun meanwhile.
-        if (main && main.dataset.watch !== undefined && (resumed || (main.dataset.poll && watching()))) {
+        if (main && main.dataset.watch !== undefined) {
           if (found.reload && !uploading) {
-            window.location.reload();
-            return;
+            if (busyHere()) {
+              showNews("", true);
+            } else {
+              window.location.reload();
+              return;
+            }
           }
           document.querySelectorAll("[data-op]").forEach(function (element) {
             if (found.ops[element.dataset.op]) {
@@ -226,11 +324,16 @@
           runningList(header, found.ops);
         }
       })
-      .catch(() => undefined)
+      .catch(function () {
+        // No answer (no connection, the portal restarting): ask less often, never stop.
+        if (mine === generation) {
+          failures += 1;
+        }
+      })
       .finally(function () {
         if (mine === generation) {
           round += 1;
-          schedule(POLL_MS);
+          schedule(nextDelay());
         }
       });
   }
@@ -249,10 +352,57 @@
   function back() {
     if (!document.hidden && (header || (main && (main.dataset.poll || main.dataset.watch !== undefined)))) {
       round = 0;
+      delay = POLL_MS;
       window.clearTimeout(timer);
-      poll(true);
+      poll();
     }
   }
+
+  // A form sent: its button says so, and a second submit (a double click, Enter twice) is
+  // dropped until the browser has left the page, or SENDING_MS passed without that.
+  const labels = new WeakMap(); // a sending button's own content, back when it may be sent again
+
+  function sending(event) {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-upload") || form.method.toLowerCase() !== "post") {
+      return;
+    }
+    if (form.dataset.sending) {
+      event.preventDefault();
+      return;
+    }
+    if (event.defaultPrevented) {
+      return;
+    }
+    form.dataset.sending = "1";
+    const button = event.submitter;
+    // The button stays enabled (a disabled one would not send its name and value), only marked.
+    if (button && main && main.dataset.sending) {
+      labels.set(button, [...button.childNodes]);
+      button.setAttribute("aria-disabled", "true");
+      button.classList.add("sending");
+      button.textContent = main.dataset.sending;
+    }
+    window.setTimeout(() => sent(form, button), SENDING_MS);
+  }
+
+  function sent(form, button) {
+    delete form.dataset.sending;
+    if (button && labels.has(button)) {
+      button.replaceChildren(...labels.get(button));
+      labels.delete(button);
+      button.removeAttribute("aria-disabled");
+      button.classList.remove("sending");
+    }
+  }
+
+  document.addEventListener("submit", sending);
+  // Back from the back-forward cache: every form may be sent again.
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) {
+      document.querySelectorAll("form[data-sending]").forEach((form) => sent(form, form.querySelector(".sending")));
+    }
+  });
 
   // Resumable uploads (resumable.py on the portal).
   const HEAD_BYTES = 1 << 20;
@@ -633,5 +783,5 @@
   hideDismissed(header);
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pageshow", (event) => event.persisted && back());
-  schedule(POLL_MS);
+  schedule(nextDelay());
 })();

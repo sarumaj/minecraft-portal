@@ -150,7 +150,7 @@ def test_a_header_sent_twice_alike_starts_the_server(site: Portal) -> None:
     sleeping(site)
     token = make_token(SECRET, "start", "oscar", NOW)
     response = site.post("/server/start", maintainer("oscar, oscar"), token=token)
-    assert response.headers["location"] == "/s/main/?m=start_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/main/?m=start_asked"
     assert [r["by"] for r in control.list_requests(site.root / "control")] == ["oscar"]
 
 
@@ -163,7 +163,9 @@ def test_the_owners_login_starts_the_server_with_the_user_domain(site: Portal) -
     site.control = portal.create_app(make_config(site.root, "control", user_domain="example.org"))
     site.view = portal.create_app(make_config(site.root, "view", user_domain="example.org"))
     assert "Signed in as oscar" in text(site.get("/s/main/", login))
-    assert site.post("/server/start", login, token=token).headers["location"] == "/s/main/?m=start_asked"
+    assert (
+        site.post("/server/start", login, token=token).headers["location"].split("&c=")[0] == "/s/main/?m=start_asked"
+    )
     assert [r["by"] for r in control.list_requests(site.root / "control")] == ["oscar"]
 
 

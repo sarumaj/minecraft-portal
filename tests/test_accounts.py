@@ -511,7 +511,9 @@ def test_a_passkey_signs_its_friend_in_and_every_mode_takes_the_session(site: Po
     }
     (site.root / "control-status" / "status.json").write_text(json.dumps(status))
     stop = CREATIVE | {"token": make_token(SECRET, "server", account_id, NOW)}
-    assert post(site.control, "/server/stop", stop, jar).headers["location"] == "/s/creative/?m=stop_asked"
+    assert (
+        post(site.control, "/server/stop", stop, jar).headers["location"].split("&c=")[0] == "/s/creative/?m=stop_asked"
+    )
     assert [r["by"] for r in control.list_requests(site.root / "control")] == [account_id]
     title = CREATIVE | {"token": make_token(SECRET, "servers-title", account_id, NOW), "title": "Sams"}
     assert (
