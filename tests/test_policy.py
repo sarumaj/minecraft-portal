@@ -29,11 +29,14 @@ from conftest import (
     handle,
     maintainer,
     make_config,
+    modpack,
     routes_of,
+    servers_status,
     text,
 )
 
 from minecraft_portal import engine, policy, servers, store
+from minecraft_portal.app import create_app
 from minecraft_portal.config import Config, ConfigError
 from minecraft_portal.security import Unreadable, make_token
 
@@ -331,6 +334,16 @@ def test_a_viewer_sees_the_status_alone(granting: Portal) -> None:
     for path in ("/s/creative/packs", "/s/creative/join", "/s/creative/backups", "/s/main/"):
         assert site.get(path, viewer).status == 403, path
     assert site.post("/server/start", viewer, server="creative").status == 403
+    # Nor the modpacks' downloads, nor the mods' list (server.packs: a player's), as the pages.
+    (site.root / "packs" / "creative" / "Old 1.0.mrpack").write_bytes(modpack())
+    assert site.get("/s/creative/packs/Old%201.0.mrpack", viewer).status == 403
+    assert site.get("/s/creative/packs/Old%201.0.mrpack", family()).status == 200
+    (site.root / "mods" / "creative").mkdir(parents=True)
+    extra: dict[str, Any] = {"policy_file": site.root / "policy" / "grants.csv", "mods_dir": site.root / "mods"}
+    site.view = create_app(make_config(site.root, "view", portal_db=site.root / "db" / "portal.sqlite", **extra))
+    servers_status(site.root, creative={"mods": {"loader": "fabric", "minecraft": "1.21.5"}})
+    assert site.get("/s/creative/mods", viewer).status == 403
+    assert site.get("/s/creative/mods", family()).status == 200
 
 
 def test_global_roles_on_the_roles_page(granting: Portal) -> None:

@@ -389,6 +389,7 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
         def work(db: sqlite3.Connection) -> None:
             if disabled:
                 db.execute("DELETE FROM invites WHERE account = ?", (account_id,))
+                db.execute("DELETE FROM links WHERE account = ? AND purpose = 'signin'", (account_id,))
             db.execute(
                 "UPDATE accounts SET generation = generation + (CASE WHEN ? AND disabled = 0 THEN 1 ELSE 0 END),"
                 " disabled = ? WHERE id = ?",
@@ -404,6 +405,7 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
         def work(db: sqlite3.Connection) -> None:
             db.execute("DELETE FROM credentials WHERE account = ?", (account_id,))
             db.execute("DELETE FROM invites WHERE account = ?", (account_id,))
+            db.execute("DELETE FROM links WHERE account = ? AND purpose = 'signin'", (account_id,))
             db.execute("UPDATE accounts SET generation = generation + 1 WHERE id = ?", (account_id,))
 
         self.one(account_id, work)
@@ -645,8 +647,11 @@ class Store:  # pylint: disable=too-many-public-methods  # a method per change o
 
         def work(db: sqlite3.Connection) -> None:
             db.execute(statements[method], (account_id,))
-            if method == "email":
-                db.execute("DELETE FROM links WHERE account = ?", (account_id,))
+            # A revocation ends the sign-in links waiting too (a session they would sign in counts).
+            db.execute(
+                "DELETE FROM links WHERE account = ?" + ("" if method == "email" else " AND purpose = 'signin'"),
+                (account_id,),
+            )
 
         self.one(account_id, work)
 

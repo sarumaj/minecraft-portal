@@ -34,9 +34,9 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   maintainers may start it while it does not run (sleeping, stopped, failed or its state not
   known: the Aternos model); while another server runs (one at a time) that one is named, and
   who may stop it for this one (its managers and the maintainers, anyone once it has been empty
-  three minutes) gets "Stop it and start this one", the others when it will sleep; its managers
-  and the maintainers also stop and restart it, give and take operator rights, kick, ban and
-  pardon, and change a few safe settings.
+  three minutes, never a local account a host-managed server) gets "Stop it and start this one",
+  the others when it will sleep; its managers and the maintainers also stop and restart it, give
+  and take operator rights, kick, ban and pardon, and change a few safe settings.
 - **`/s/<id>/packs` the modpack page**: the Modrinth modpack (`.mrpack`) the server runs, every
   uploaded pack with its size and date, downloads for the family; for the maintainers the upload
   of a new pack and the deletion of an old one (never the one the server runs).
@@ -388,10 +388,11 @@ there when the deployment sets `MODS_DIR` **and** the host reports a mod target 
 (`servers-status`'s `"mods": {"loader", "minecraft"}`, [File contracts](#file-contracts)): the host
 applies the list, so the portal offers it only where the host says it does.
 
-- **Everyone signed in** sees the list: each mod with its page at Modrinth, whether players need
-  it too (Modrinth's `client_side`), its version (the newest that fits, or the one chosen), and
-  whether the server runs the list yet (it takes changes at its next start or restart). The join
-  page lists the mods players need too, beside the modpack.
+- **Everyone who sees its modpacks** (`server.packs`: its players and up) sees the list: each mod
+  with its page at Modrinth, whether players need it too (Modrinth's `client_side`), its version
+  (the newest that fits, or the one chosen), and whether the server runs the list yet (it takes
+  changes at its next start or restart). The join page lists the mods players need too, beside the
+  modpack.
 - **The server's managers and the maintainers** search Modrinth (the most downloaded without
   words), only mods that fit the server's loader and Minecraft version and run on a server, with
   their icon, summary and downloads; they add one (the newest version that fits), remove one, or
@@ -806,7 +807,8 @@ then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OID
      reuse, nothing secret kept by the portal (only public keys). The registration asks for a
      discoverable credential with user verification (a fingerprint, a face, a PIN), ES256 or
      RS256, attestation `none` (the invite vouches for the person, not the authenticator's make).
-  2. **A password** (set through the invite instead, or later on the profile), with the account's
+  2. **A password** (set through the invite instead, or later on the profile: a first one within
+     ten minutes of a sign-in, so a session alone never adds a lasting way in), with the account's
      login name (shown on the invite page and the profile). It is kept as an **argon2id** hash
      (argon2-cffi: the reference implementation's maintained bindings, pinned, with musl wheels;
      its defaults, RFC 9106's second option: 64 MiB, 3 passes, 4 lanes), made again with the
@@ -829,8 +831,9 @@ then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OID
      profile with their password; a link verifies it first). A link is random (256 bits), kept as
      its SHA-256, bound to the account and its address, valid 15 minutes, used once (its page is a
      button: a mail program's preview does not use it); at most five a client and three an address
-     an hour; the answer is the same whether an account has the address or not (mail is sent apart
-     from the answer, so it takes as long); a new link leaves the earlier ones valid.
+     an hour; the answer is the same whether an account has the address or not (the link is made
+     and mailed apart from the answer, so it takes as long); a new link leaves the earlier ones
+     valid.
 
   4. **Discord** (or another OAuth2 provider; Discord is the one preset), when the deployment sets
      `OAUTH2_DISCORD_CLIENT_ID` and its secret: for invited friends alone, never an open sign-up.
@@ -857,7 +860,7 @@ then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OID
 
   The accounts page shows each account's methods and revokes each one (its passkeys, its password
   with its authenticator, its authenticator, its address, its Discord link); a revocation ends its
-  sessions.
+  sessions and the sign-in links still waiting.
 - **The checks** (`webauthn.py`, standard library only, tested with a fake authenticator and RFC
   6979's known answers): the challenge from a signed cookie of five minutes, each taken once; the
   client data's type, the exact origin (`PUBLIC_URL`) and no cross-origin; the RP ID hash of

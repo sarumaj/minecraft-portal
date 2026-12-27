@@ -18,7 +18,18 @@ from typing import Any
 import pytest
 from argon2 import PasswordHasher
 from conftest import INSTANCES, NOW, SECRET, Portal, Reply, handle, text
-from test_accounts import FORM, HOST, admin, cookies_of, database_of, local_app, make_friend, manage, post
+from test_accounts import (
+    FORM,
+    HOST,
+    admin,
+    cookies_of,
+    database_of,
+    friend_session,
+    local_app,
+    make_friend,
+    manage,
+    post,
+)
 from test_accounts import environ, fixture_issuer
 from test_oidc import Issuer, client_of, session
 
@@ -404,3 +415,66 @@ def test_verification_mails_are_limited(site: Portal, issuer: Issuer, outbox: Ou
     for count in range(portal.LINKS_PER_CLIENT_HOUR + 3):
         post(site.view, "/profile/email", form | {"address": f"sam{count}@example.org"}, {oidc.SESSION_COOKIE: cookie})
     assert len(outbox.sent) == portal.LINKS_PER_CLIENT_HOUR
+
+
+def test_a_first_password_needs_a_fresh_sign_in(site: Portal, issuer: Issuer) -> None:
+    account_id, friend, _ = friend_session(site, issuer)
+    form = {"password": GOOD, "confirm": GOOD}
+    jar = {oidc.SESSION_COOKIE: friend}
+    # The session alone (a cookie taken from the browser later) sets no password: no lasting way in.
+    later = NOW + portal.FRESH_SECONDS + 1
+    stale = form | {"token": make_token(SECRET, "methods", account_id, later)}
+    assert post(site.view, "/profile/password", stale, jar, later).headers["location"] == "/profile?m=sign_in_again"
+    account = database_of(site).account(account_id)
+    assert account is not None and not account.password
+    # Right after the sign-in (the passkey's, here the invite's): set.
+    fresh = form | {"token": make_token(SECRET, "methods", account_id, NOW)}
+    reply = post(site.view, "/profile/password", fresh, jar)
+    assert reply.headers["location"] == "/profile?m=password_changed"
+    # The session made again keeps the sign-in's time: no change makes it fresh.
+    renewed = cookies_of(reply)[oidc.SESSION_COOKIE]
+    sessions = portal.cast(portal.Portal, site.view.extensions["portal"]).sessions
+    assert sessions is not None and sessions.load_local(renewed) == (account_id, 2, float(int(NOW)))
+    # A session cookie of before (no sign-in time) is never fresh.
+    old = sessions.session.dumps({"s": "local", "u": account_id, "v": 2})
+    assert sessions.load_local(old) == (account_id, 2, 0.0)
+
+
+def test_a_sign_in_link_is_made_apart_from_the_answer(
+    site: Portal, issuer: Issuer, outbox: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cookie = admin(site, issuer)
+    manage(site, cookie, extra=[("server", "creative")], action="create", name="Kim", email="kim@example.org")
+    use(site, outbox.link())
+    held: list[Any] = []
+
+    class Held:  # pylint: disable=too-few-public-methods  # a thread that waits to be run
+        """A thread kept, not run: what the answer did without it is what it did synchronously."""
+
+        def __init__(self, target: Any, **_: Any) -> None:
+            self.target = target
+
+        def start(self) -> None:
+            held.append(self.target)
+
+    monkeypatch.setattr(portal.threading, "Thread", Held)
+    with sqlite3.connect(site.root / "db" / "portal.sqlite") as db:
+        before = db.execute("SELECT count(*) FROM links").fetchone()[0]
+        assert ask_link(site, "kim@example.org").headers["location"] == "/signin?m=email_sent"
+        # Nothing written while answering (a write takes time: it would tell the address apart).
+        assert db.execute("SELECT count(*) FROM links").fetchone()[0] == before and len(held) == 1
+    held[0]()
+    assert "/signin/link?t=" in outbox.link() and use(site, outbox.link()).headers["location"] == "/servers"
+
+
+def test_revoking_a_method_takes_the_sign_in_links_waiting(site: Portal, issuer: Issuer, outbox: Outbox) -> None:
+    cookie = admin(site, issuer)
+    manage(site, cookie, extra=[("server", "creative")], action="create", name="Kim", email="kim@example.org")
+    use(site, outbox.link())
+    account = database_of(site).accounts()[0]
+    for action in ("revoke_passkeys", "revoke_password", "disable"):
+        ask_link(site, "kim@example.org", ip=f"192.0.2.{len(outbox.sent)}")
+        link = outbox.link()
+        manage(site, admin(site, issuer), action=action, account=account.id)
+        database_of(site).set_disabled(account.id, False)
+        assert use(site, link).status == 404, action

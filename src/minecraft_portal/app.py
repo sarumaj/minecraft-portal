@@ -79,6 +79,7 @@ import json
 import pathlib
 import re
 import secrets
+import sqlite3
 import sys
 import threading
 import time
@@ -264,6 +265,8 @@ LINKS_PER_ADDRESS_HOUR = 3
 LINK_SECONDS = 900
 VERIFY_SECONDS = 86400
 PURPOSE_METHODS = "methods"
+# A first password is set only this long after the session signed in (a fresh sign-in).
+FRESH_SECONDS = 600
 # An OAuth2 provider's sign-in in progress (oauth2.py), for at most oidc.LOGIN_SECONDS.
 OAUTH_COOKIE = "__Host-portal-oauth"
 # A provider's sign-ins begun and answers a client may bring a minute.
@@ -417,6 +420,8 @@ class Who:
     # A local account's session (its generation: the grants' subject is "<id>:<generation>").
     local: bool = False
     generation: int = -1
+    # When that session signed in (the portal's clock; 0: not known): a first password needs a fresh one.
+    signed_in: float = 0.0
 
 
 def who() -> Who:
@@ -597,7 +602,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         )
         return found
 
-    def local_who(self, account_id: str, generation: int) -> Who:
+    def local_who(self, account_id: str, generation: int, signed_in: float = 0.0) -> Who:
         """A local account's session's person: in view (the database's) while its account is there,
         enabled and of the session's generation, with its name; in the other modes the session's
         id and generation alone (the policy snapshot holds that account's grants under that
@@ -605,11 +610,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if not store.ACCOUNT_ID.fullmatch(account_id):
             return Who("", "")
         if self.database is None:
-            return Who(account_id, account_id, local=True, generation=generation)
+            return Who(account_id, account_id, local=True, generation=generation, signed_in=signed_in)
         found = self.database.account(account_id)
         if found is None or found.disabled or found.generation != generation:
             return Who("", "")
-        return Who(found.id, found.name, local=True, generation=generation)
+        return Who(found.id, found.name, local=True, generation=generation, signed_in=signed_in)
 
     def people(self) -> dict[str, servers.Person] | None:
         """The host's people.json (None while it is missing)."""
@@ -704,6 +709,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         long_empty = bool(empty) and now - control.parse_time(empty) >= self.config.replace_empty_minutes * 60
         on_other = self.here(other.id, every)
         manages_other = on_other is not None and "server.stop" in on_other.can
+        # A local account never stops a host-managed server, not even an empty one.
+        long_empty = long_empty and not (self.person().local and other.host_managed)
         sleeps_at = (
             ui.when(control.parse_time(empty) + status.sleep_minutes * 60) if empty and status.sleep_minutes else ""
         )
@@ -1095,7 +1102,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         authority = None
         if server is not None and policy.ADMIN not in self.policy.roles_on(self.person(), server):
             # An owner's right, read again inside the change's transaction: a revocation meanwhile counts.
-            owner = policy.Grant(self.person().grantee, policy.OWNER, server.id, server.instance)
+            # The database names a local account by its id alone (the snapshot adds the generation,
+            # which view checked against the database for this session already).
+            owner = policy.Grant(self.person().user, policy.OWNER, server.id, server.instance)
             authority = functools.partial(store.Store.holds, found=owner)
         try:
             if action == "grant":
@@ -1226,7 +1235,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except store.StoreRefused as error:
             return self.failed(account.id, f"the account says {error}")
         response = see_other("/servers")
-        set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
+        set_cookie(
+            response,
+            oidc.SESSION_COOKIE,
+            sessions.dump_local(account.id, account.generation, self.clock()),
+            sessions.seconds,
+        )
         response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
@@ -1298,7 +1312,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 return self.page_error(404, "invite_invalid")
             return see_other(f"{back_to}&m={refusal_key}")
         response = see_other("/profile?m=passkey_ready")
-        set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
+        set_cookie(
+            response,
+            oidc.SESSION_COOKIE,
+            sessions.dump_local(account.id, account.generation, self.clock()),
+            sessions.seconds,
+        )
         response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
@@ -1367,12 +1386,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     count, since = 0, now
                 self.password_failures[key] = (count + 1, since)
 
-    def local_session(self, account: store.Account, location: str) -> Response:
-        """The local account's session (its id and generation) and 303 to location."""
+    def local_session(self, account: store.Account, location: str, renewed: bool = False) -> Response:
+        """The local account's session (its id and generation) and 303 to location: a sign-in's
+        (signed in now), or one made again after a change of the signed-in session (renewed: the
+        sign-in's time kept, so no change makes a session fresh again)."""
         sessions = self.sessions
         assert sessions is not None
         response = see_other(location)
-        set_cookie(response, oidc.SESSION_COOKIE, sessions.dump_local(account.id, account.generation), sessions.seconds)
+        signed_in = who().signed_in if renewed else self.clock()
+        set_cookie(
+            response,
+            oidc.SESSION_COOKIE,
+            sessions.dump_local(account.id, account.generation, signed_in),
+            sessions.seconds,
+        )
         response.delete_cookie(oidc.PASSKEY_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
@@ -1482,24 +1509,29 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return see_other("/signin?m=email_sent")
         account = database.account_by_email(address)
         if account is not None:
-            token = database.new_link(account.id, "signin", account.email, now, LINK_SECONDS)
-            self.mail(account.email, "mail_signin_subject", "mail_signin_body", f"/signin/link?t={token}")
+            found = account
+
+            def path() -> str:
+                return f"/signin/link?t={database.new_link(found.id, 'signin', found.email, now, LINK_SECONDS)}"
+
+            self.mail(account.email, "mail_signin_subject", "mail_signin_body", path)
         return see_other("/signin?m=email_sent")
 
-    def mail(self, to: str, subject: str, body: str, path: str) -> None:
-        """A mail with a link of the portal (its failure on stderr: the page answers the same)."""
+    def mail(self, to: str, subject: str, body: str, path: str | Callable[[], str]) -> None:
+        """A mail with a link of the portal (its failure on stderr: the page answers the same); path,
+        or what makes it (a link's token written to the database), in the mail's thread too."""
         if self.mailer is None:
             return
-        link, sender = f"{self.config.public_url}{path}", self.mailer
-        title, text_body = str(self.words(subject, site=self.config.title)), str(self.words(body, link=link))
+        sender, title = self.mailer, str(self.words(subject, site=self.config.title))
 
         def send() -> None:
             try:
-                sender.send(to, title, text_body)
-            except mailer.MailFailed as error:
-                print(f"mail not sent: {error}", file=sys.stderr, flush=True)
+                link = f"{self.config.public_url}{path() if callable(path) else path}"
+                sender.send(to, title, str(self.words(body, link=link)))
+            except (mailer.MailFailed, sqlite3.Error, OSError) as error:
+                print(f"mail not sent: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
 
-        # Sent apart from the answer: it takes as long whether a mail goes out or not.
+        # Made and sent apart from the answer: it takes as long whether a mail goes out or not.
         threading.Thread(target=send, name="mail", daemon=True).start()
 
     def link(self, purpose: str) -> Response:
@@ -1585,6 +1617,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if action == "password":
             if not current_ok:
                 return see_other("/profile?m=password_wrong")
+            # A first password needs a fresh sign-in (a passkey, a link, a provider): a session alone
+            # (a cookie taken from the browser) never adds a lasting way in, nor opens the changes
+            # that need the password.
+            if not stored and not 0 <= now - person.signed_in <= FRESH_SECONDS:
+                return see_other("/profile?m=sign_in_again")
             password = form.get("password", "")
             refused = passwords.problem(
                 password, self.config.password_min, (account.login, account.name, self.config.title)
@@ -1594,14 +1631,16 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if not hmac.compare_digest(password.encode(), form.get("confirm", "").encode()):
                 return see_other("/profile?m=password_mismatch")
             account = database.change_password(user, person.generation, passwords.make(password))
-            return self.local_session(account, "/profile?m=password_changed")
+            return self.local_session(account, "/profile?m=password_changed", renewed=True)
         # Every change but a first password needs the password now (a session alone is not enough to
         # add a factor, remove one, or move the sign-in links to another mailbox).
         if not stored or not current_ok or form.get("current") is None:
             return see_other("/profile?m=password_wrong")
         try:
             if action == "totp" and form.get("remove"):
-                return self.local_session(database.remove_totp(user, person.generation), "/profile?m=totp_removed")
+                return self.local_session(
+                    database.remove_totp(user, person.generation), "/profile?m=totp_removed", renewed=True
+                )
             if action == "totp":
                 setup = sessions.load_passkey(request.cookies.get(oidc.PASSKEY_COOKIE, ""))
                 secret, _, bound = (setup or {}).get("invite", "").partition(":")
@@ -1611,7 +1650,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 if not step or not database.consume(f"totp:{setup['challenge']}", now + oidc.PASSKEY_SECONDS, now):
                     return see_other("/profile?m=totp_wrong")
                 return self.local_session(
-                    database.set_totp(user, person.generation, secret, step), "/profile?m=totp_added"
+                    database.set_totp(user, person.generation, secret, step), "/profile?m=totp_added", renewed=True
                 )
             database.set_email(user, form.get("address", ""))
         except store.StoreRefused as refusal_key:
@@ -1767,7 +1806,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 if who().user != account_id or str(who().generation) != generation:
                     return see_other("/profile?m=passkey_expired")
                 account = database.link_identity(name, subject, now, account=(account_id, int(generation)))
-                return self.local_session(account, "/profile?m=provider_linked")
+                return self.local_session(account, "/profile?m=provider_linked", renewed=True)
         except store.StoreRefused as refusal_key:
             if str(refusal_key) == "invite_invalid":
                 return self.page_error(404, "invite_invalid")
@@ -1796,7 +1835,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             account = database.unlink_identity(user, provider_of(form), person.generation)
         except store.StoreRefused:
             return self.page_error(403, "forbidden")
-        return self.local_session(account, "/profile?m=provider_unlinked")
+        return self.local_session(account, "/profile?m=provider_unlinked", renewed=True)
 
     def accounts_page(self, link: str = "", made: str = "") -> Response:
         """The local accounts (the admins': accounts.manage): each with its name, id, who made it and
@@ -2163,10 +2202,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return offer | {"offer": mods.sign_offer(self.config.secret, here.server, target, offer, self.clock())}
 
     def mods_page(self, server_id: str) -> Response:
-        """A server's extra mods: the list for everyone signed in; for its managers and the
-        maintainers also the search at Modrinth (q, offset; the most downloaded without q), add,
-        remove and pin (each version on the mod's page)."""
-        here = self.visit(server_id)
+        """A server's extra mods: the list for those who see its modpacks (server.packs); for its
+        managers and the maintainers also the search at Modrinth (q, offset; the most downloaded
+        without q), add, remove and pin (each version on the mod's page)."""
+        here = self.visit(server_id, "server.packs")
         if isinstance(here, Response):
             return here
         target = self.mods_target(here)
@@ -2334,8 +2373,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return {str(key): str(value) for key, value in items if ACCOUNT.fullmatch(str(value))}
 
     def download(self, server_id: str, name: str) -> Response:
-        """A server's pack, as a file to save, streamed until DOWNLOAD_SECONDS are up."""
-        here = self.visit(server_id)
+        """A server's pack, as a file to save (server.packs, as its page), streamed until
+        DOWNLOAD_SECONDS are up."""
+        here = self.visit(server_id, "server.packs")
         if isinstance(here, Response):
             return here
         opened = packs.open_pack(self.paths(here).packs, name)
