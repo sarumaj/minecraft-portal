@@ -3,7 +3,7 @@
     (host: people.json names them, shown, not changed here), else their own, changed by the form
     (token; "" while the portal is read-only, or kept is false: no PROFILES_DIR). -#}
 {% extends "base.html" %}
-{% from "icons.html" import icon %}
+{% from "icons.html" import icon, provider_mark %}
 {% set title = t("profile_title") %}
 {% set current = "nav_profile" %}
 {% block cards %}
@@ -66,7 +66,7 @@
 {% elif methods.password %}<form method="post" action="/auth/{{ name }}/link"><input type="hidden" name="token" value="{{ methods_token }}">
 <label for="link-{{ name }}-current">{{ t("password_current_label") }}</label>
 <input type="password" id="link-{{ name }}-current" name="current" required maxlength="128" autocomplete="current-password">
-<div class="form-actions"><button class="quiet">{{ icon("key") }} {{ t("provider_link", provider=title) }}</button></div></form>
+<div class="form-actions"><button class="quiet provider-{{ name }}">{{ provider_mark(name) }} {{ t("provider_link", provider=title) }}</button></div></form>
 {% else %}<p class="hint">{{ t("provider_by_invite", provider=title) }}</p>{% endif %}
 {% endfor %}
 {% if mail_on %}<h3>{{ t("email_label") }}</h3>

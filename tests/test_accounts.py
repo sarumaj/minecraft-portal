@@ -474,6 +474,26 @@ def test_the_sign_in_page_offers_the_issuer_and_a_passkey(site: Portal, issuer: 
     assert start.headers["location"].startswith("https://id.example.org/authorize?")
 
 
+def signin_buttons(shown: str) -> list[str]:
+    """The sign-in page's buttons and button links (class signin-button), each as its whole element."""
+    return re.findall(r'<(?:a|button)\b[^>]*class="[^"]*\bsignin-button\b[^"]*"[^>]*>.*?</(?:a|button)>', shown, re.S)
+
+
+def test_every_way_to_sign_in_is_the_same_button_with_a_decorative_icon(site: Portal, issuer: Issuer) -> None:
+    del issuer
+    shown = text(handle(site.view, "GET", "/signin", {"host": HOST}))
+    buttons = signin_buttons(shown)
+    assert len(buttons) == 3 and 'class="button go signin-button" href="/signin/oidc"' in buttons[0]
+    assert "i-signin" in buttons[0] and "data-passkey-start" in buttons[1] and "i-lock" in buttons[2]
+    for button in buttons:
+        assert re.search(r'<svg [^>]*aria-hidden="true"', button) and re.search(r"<span>[^<]+</span>", button)
+    assert "provider-" not in shown and "mark-discord" not in shown and "/auth/" not in shown
+    assert 'action="/signin/email"' not in shown
+    site.view = local_app(site.root, "view", smtp_host="smtp.example.org", smtp_from="portal@example.org")
+    mailed = signin_buttons(text(handle(site.view, "GET", "/signin", {"host": HOST})))
+    assert len(mailed) == 4 and "i-mail" in mailed[3] and "Mail me a sign-in link" in mailed[3]
+
+
 # pylint: disable-next=too-many-locals  # a form per mode
 def test_a_passkey_signs_its_friend_in_and_every_mode_takes_the_session(site: Portal, issuer: Issuer) -> None:
     account_id, _, key = friend_session(site, issuer)

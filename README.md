@@ -787,7 +787,16 @@ accounts of its own, signed in with a passkey, a password or a mailed link: `LOC
 `AUTH_MODE=oidc` only (never with the proxy's headers, which another sign-in sets), `PORTAL_DB` in
 `view` and `POLICY_FILE` everywhere ([Roles and permissions](#roles-and-permissions)). The portal
 then does all sign-in itself: `/signin` offers "Sign in with *the issuer*" (`OIDC_NAME`,
-`/signin/oidc`) for the members and the friends' ways below.
+`/signin/oidc`) for the members and the friends' ways below, every way as the same full-width
+button in one column (Discord's with its own symbol, white on its Blurple, as Discord's brand
+guidelines have it).
+
+![The sign-in page: Sign in with Example ID for the members, then for invited friends Sign in with
+a passkey, Sign in with Discord in Discord's colour with its logo, the password form and the mailed
+link's form, every button the same size](docs/screenshots/signin.png)
+
+![The same sign-in page at phone width in dark mode: the cards fill the width, the buttons stay
+one column of equal buttons](docs/screenshots/signin-phone-dark.png)
 
 - **Accounts** (`/accounts`, the admins: `accounts.invite`, `accounts.manage`): a friend is made
   with a name and the servers they play on (the player's role there, in the same transaction), and

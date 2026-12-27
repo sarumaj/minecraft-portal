@@ -3,9 +3,10 @@
     the account's user handle, then posts the new credential to /invite with the invite's token);
     again: the account had a way to sign in, which the new one replaces; then, second, a password
     instead (/invite/password; login: its login name; password_min); third, an OAuth2 provider's
-    account linked (providers; a form posting t=<token> to /auth/<name>/start). -#}
+    account linked (providers; a form posting t=<token> to /auth/<name>/start; Discord with its own
+    mark and colour). -#}
 {% extends "base.html" %}
-{% from "icons.html" import icon %}
+{% from "icons.html" import icon, provider_mark %}
 {% set title = t("invite_title") %}
 {% block cards %}
 <section class="card" aria-labelledby="h-invite">
@@ -37,6 +38,6 @@
 <div class="card-head">{{ icon("person") }}<h2 id="h-invite-provider">{{ t("invite_provider_heading") }}</h2></div>
 <p>{{ t("invite_provider_intro") }}</p>
 {% for name, title in providers %}<form method="post" action="/auth/{{ name }}/start"><input type="hidden" name="t" value="{{ token }}">
-<div class="form-actions"><button class="quiet">{{ icon("key") }} {{ t("invite_provider_button", provider=title) }}</button></div></form>
+<div class="form-actions"><button class="quiet provider-{{ name }}">{{ provider_mark(name) }} {{ t("invite_provider_button", provider=title) }}</button></div></form>
 {% endfor %}</section>{% endif %}
 {% endblock %}

@@ -8,6 +8,14 @@ Unreleased section.
 
 ## Unreleased
 
+### Changed
+
+- **accounts:** the sign-in page shows every way to sign in (the issuer, a passkey, Discord, a password, a mailed link) as the same full-width button in one column, each with its icon (decorative; the label stays); "Sign in with Discord" (and "Link my Discord account" on the invite page and the profile) carries Discord's own symbol in white on its Blurple (#5865F2), inline from Discord's brand kit, unchanged.
+
+### Fixed
+
+- **pages:** an element marked `hidden` stays hidden whatever its class shows: the passkey button and its "did not work" note no longer appear before the script (or without one).
+
 ## 0.9.0 - 2026-12-27
 
 ### Added

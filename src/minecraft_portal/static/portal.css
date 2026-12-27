@@ -83,6 +83,8 @@ code,.addr{font-family:var(--mono);font-size:.95em}
 .muted,small{color:var(--muted)}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+/* hidden wins over every display below (the passkey button and its error until passkey.js shows them) */
+[hidden]{display:none!important}
 .px{width:1em;height:1em;flex:none;fill:currentColor;vertical-align:-.12em}
 
 /* ---------- chrome (app-chrome.md section 1) ---------- */
@@ -160,6 +162,22 @@ button .px,.button .px{font-size:1.05em}
 @media (min-width:40rem){.big{width:auto;min-width:18rem}}
 .small{min-height:2.75rem;padding:.25rem .8rem;font-size:.95rem}
 button:disabled{opacity:.55;cursor:not-allowed;filter:grayscale(.6)}
+/* An OAuth2 provider's button. Discord's: its Blurple (#5865F2) in light and dark, its white symbol
+   (icons.html provider_mark) as the brand kit has it, the darker Blurple on hover. */
+.provider-discord{--b:#5865f2;--b-hi:#7b86f6;--b-lo:#3c45a5;--b-ink:#ffffff;border-color:var(--edge)}
+.provider-discord:hover{--b:#4752c4;filter:none}
+.mark{flex:none;width:1.5em;height:1.14em}
+
+/* ---------- the sign-in page (signin.html): every way's button the same, in one column ---------- */
+main:has(.signin) > .card{max-width:32rem;margin-left:auto;margin-right:auto}
+.signin-options{display:flex;flex-direction:column;gap:.75rem;margin:1rem 0 .25rem}
+.signin-options form{margin:0;display:flex;flex-direction:column;gap:.75rem}
+.signin-options .callout{margin:0}
+.signin-button{width:100%;min-height:3.25rem;padding:.5rem 1rem;font-size:1.05rem;text-align:center}
+.signin-button .px{font-size:1.2em}
+/* A long issuer's name wraps (OIDC_NAME may be a host name without spaces) instead of overflowing. */
+.signin-button span{min-width:0;overflow-wrap:anywhere}
+.signin h3{margin-top:1.5rem}
 
 /* ---------- confirm-before (details/summary), for every destructive action ---------- */
 details.confirm{display:inline-block}

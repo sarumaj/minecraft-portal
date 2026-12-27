@@ -10,7 +10,10 @@ friend or an admin, the limits and the settings."""
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import pathlib
+import re
 import sqlite3
 import time
 import urllib.parse
@@ -31,6 +34,7 @@ from test_accounts import (
     make_friend,
     manage,
     post,
+    signin_buttons,
 )
 from test_accounts import fixture_issuer
 from test_oidc import Issuer, client_of, session
@@ -44,6 +48,7 @@ from minecraft_portal.security import make_token
 __all__ = ["fixture_issuer"]
 CLIENT, SECRET_TEXT = "1234567890", "discord-secret"
 USER_ID = "80351110224678912"
+DISCORD_SYMBOL_SHA256 = "b911b4bded2901cc6df56d51016b76c5889b643ec0a9570c267c1b7a2c081d47"
 
 
 class Discord:  # pylint: disable=too-few-public-methods  # what the provider answers
@@ -162,6 +167,30 @@ def test_the_consent_page_asks_for_identify_with_pkce_and_state(site: Portal, di
     [cookie] = [c for c in reply.headers.getlist("Set-Cookie") if c.startswith(portal.OAUTH_COOKIE)]
     assert all(part in cookie for part in ("Secure", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=600"))
     assert not discord.asked
+
+
+def test_discord_shows_its_white_symbol_on_its_blurple(site: Portal, issuer: Issuer, discord: Discord) -> None:
+    del discord
+    shown = text(handle(site.view, "GET", "/signin", {"host": HOST}))
+    buttons = signin_buttons(shown)
+    assert len(buttons) == 4 and "data-passkey-start" in buttons[1] and "i-lock" in buttons[3]
+    [button] = [b for b in buttons if "/auth/discord/start" in b]
+    assert button.startswith('<a class="button signin-button provider-discord" href="/auth/discord/start">')
+    assert '<svg class="mark mark-discord" viewBox="0 0 126.644 96" aria-hidden="true"' in button
+    # The path of Discord-Symbol-White.svg (the brand kit at discord.com/branding), byte for byte.
+    [path] = re.findall(r'<path fill="#ffffff" d="([^"]+)"/>', button)
+    assert hashlib.sha256(path.encode()).hexdigest() == DISCORD_SYMBOL_SHA256
+    assert "<span>Sign in with Discord</span>" in button and "i-key" not in button and shown.count("mark-discord") == 1
+    css = (pathlib.Path(portal.__file__).parent / "static" / "portal.css").read_text()
+    assert ".provider-discord{--b:#5865f2;" in css and "--b-ink:#ffffff;" in css
+    assert "[hidden]{display:none!important}" in css
+    _, token, _ = make_friend(site, issuer)
+    invite = text(handle(site.view, "GET", f"/invite?t={token}", {"host": HOST}))
+    assert '<button class="quiet provider-discord"><svg class="mark mark-discord"' in invite
+    assert "Link my Discord account" in invite
+    _, cookie = password_friend(site, issuer, "Kim")
+    profile = text(handle(site.view, "GET", "/profile", session(cookie)))
+    assert '<button class="quiet provider-discord"><svg class="mark mark-discord"' in profile
 
 
 def test_an_invite_links_discord_and_it_signs_in_from_then_on(site: Portal, issuer: Issuer, discord: Discord) -> None:
