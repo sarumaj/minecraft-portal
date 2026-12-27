@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-27
+
 ### Added
 
 - **accounts:** Discord as a fourth way to sign in for invited friends (generic OAuth2 providers, a Discord preset; `OAUTH2_DISCORD_CLIENT_ID`, `OAUTH2_DISCORD_CLIENT_SECRET_FILE`, optional `OAUTH2_DISCORD_REDIRECT_URI`, by default `<PUBLIC_URL>/auth/discord/callback`): linked while accepting an invite (its page's form) or from the profile (with the password), then "Sign in with Discord"; the code flow with PKCE and state (used once), the scope `identify`, the stable user id alone kept (the token used once, never stored), one id per account; unlinked by the friend or an admin; never an open sign-up.
