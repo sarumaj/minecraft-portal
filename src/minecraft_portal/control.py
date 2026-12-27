@@ -24,7 +24,7 @@ from typing import Any, cast
 from . import packs
 from .imports import stamp, write_json
 from .packs import PackRefused
-from .progress import Progress, read_progress
+from .progress import Progress, Result, read_progress, read_result
 from .security import Unreadable, read_capped, read_object
 
 # A server's id and its instance (the one creation it is): every request names both, and the
@@ -121,7 +121,7 @@ class Request:
 
 @dataclasses.dataclass(frozen=True)
 class Status:  # pylint: disable=too-many-instance-attributes  # the host's status, field by field
-    """The host's status, checked: what the server page shows."""
+    """The host's status, checked: what the server page shows (result: how its last job ended)."""
 
     state: str = ""
     server_id: str = MAIN
@@ -140,6 +140,7 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     restart_pending: bool = False
     requests: tuple[Request, ...] = ()
     progress: Progress | None = None
+    result: Result | None = None
     # The extra mods (mods.py): the list's time the server started with ("" not reported), and
     # the projects it could not install.
     mods_applied: str = ""
@@ -215,12 +216,15 @@ def every_request_state(status_file: Path) -> dict[str, str]:
     return found
 
 
-def read_status(status_file: Path, now: float, server_id: str = MAIN, instance: str = "") -> Status:
+def read_status(
+    status_file: Path, now: float, server_id: str = MAIN, instance: str = "", every: dict[str, Any] | None = None
+) -> Status:
     """The host's status of a server (servers.<id>), every field checked (anything else left
     out); an empty Status of that server while the file is missing or not as it should be, or
     its entry names another instance than the one given (the page then says the state is not
-    known)."""
-    root = section(read_servers_section(status_file), server_id)
+    known). every: the file's servers section read once already (read_servers_section), for a
+    caller that reads every server's."""
+    root = section(read_servers_section(status_file) if every is None else every, server_id)
     if instance and root.get("instance", instance) != instance:
         return Status(server_id=server_id)
     server, players, settings = section(root, "server"), section(root, "players"), section(root, "settings")
@@ -251,6 +255,7 @@ def read_status(status_file: Path, now: float, server_id: str = MAIN, instance: 
         restart_pending=settings.get("restart_pending") is True,
         requests=request_states(section(root, "requests")),
         progress=read_progress(server.get("progress")) if server.get("state") in ("starting", "busy") else None,
+        result=read_result(server.get("result")),
         mods_applied=text(mods_part.get("applied"), TIME),
         mods_failed=tuple(
             item

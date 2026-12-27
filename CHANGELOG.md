@@ -8,6 +8,18 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **progress:** what is under way follows the person: the top bar of every page of the signed-in lists the operations under way they may see (a server starting or being changed, a backup or a restore not finished; for the maintainers also the imports and lifecycle requests) with stage, percent and a link to the page that shows it, made with the page (so it is there after another page or a reload, also without script) and kept up to date by the script. The backups page shows a backup or restore under way with its bar.
+- **progress:** the host's progress object takes optional `step`/`steps`, `done`/`total` with a `unit` (`files`, `mods`, `mb`, `chunks`) and `eta` (seconds left): shown as "Step 3 of 6: …", "12 of 40 mods." and "About 2 min left."; a new stage `install` ("Downloading the modpack's files"); `done` of `total` fills the bar when the host gives no percent. Every field is checked alone; a host that writes fewer shows less (README, File contracts).
+- **progress:** a host job that failed says so: the host's optional `result` of a server's last job (`control-status`, `kind`, `state`, `stage`, `reason`, `rolled_back_to`, `finished_at`) is shown for a day, until dismissed, as an alert on the server page (a modpack switch's also on the modpack page) and in the top bar's list: what failed, at which step, why in plain words, the pack it went back to and what to do. The pack job's `.failed` marker is shown the same way (the pack that did not start), also without a `result`.
+- **progress:** no endless spinner: a progress whose `updated` is older than its step's `step_max` (default ten minutes) shows "No news from the server since …" with what to do, and its bar stops moving.
+- **pages:** a hidden tab no longer polls; when it is shown again (or a page comes back from the back-forward cache) it asks `/progress` at once and its half hour of polling starts anew, so a page left for a while catches up.
+
+### Fixed
+
+- **progress:** a stage's text with an apostrophe ("Starting the server's container") is no longer escaped twice on the pages and in `/progress`.
+
 ## 0.10.0 - 2026-12-27
 
 ### Changed

@@ -15,11 +15,12 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
-{% from "progress.html" import bar with context %}
+{% from "progress.html" import bar, failures as failure_cards with context %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
 {% set state = scene(server.state) %}
 {% block cards %}
+{{ failure_cards(failures) }}
 <section class="card status is-{{ state }}" aria-labelledby="h-status">
 <div class="scene" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
 <h1 id="h-status"><span class="eyebrow">{{ t("status_eyebrow") }}</span><span class="state-word">{{ t("state_word_" + state) }}</span></h1>

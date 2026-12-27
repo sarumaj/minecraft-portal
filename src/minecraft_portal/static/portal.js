@@ -5,6 +5,12 @@
 //   watches (main[data-watch]: key=state as shown) begins or ends, or its state changes; never
 //   while an upload runs. It polls about half an hour while busy (main[data-busy]), else two
 //   minutes.
+// - Under way: the header's list (details[data-running], on every page of the signed-in) shows
+//   what is under way for the person, whatever page they are on; it is kept up to date from the
+//   same /progress while it lists something. A hidden tab asks nothing (browsers slow its timers
+//   anyway); when it is shown again (visibilitychange, or a page restored from the back-forward
+//   cache) it asks at once and starts counting its rounds anew, so a page left for a while shows
+//   what happened meanwhile.
 // - Uploads: a form[data-upload] is sent by XMLHttpRequest to show the upload's percent, then
 //   the browser goes where the portal's answer led (its 303), as without the script.
 "use strict";
@@ -34,6 +40,7 @@
   }
 
   function update(element, op) {
+    element.classList.toggle("stale", Boolean(op.stale));
     setText(element, ".op-stage", op.stage);
     setText(element, ".op-percent", typeof op.percent === "number" ? op.percent + " %" : "");
     setText(element, ".op-elapsed", op.elapsed);
@@ -69,15 +76,125 @@
     return { ops, reload: moved || !sameKeys(now, shown) };
   }
 
-  function poll(main, round) {
-    if (round >= (main.hasAttribute("data-busy") ? ROUNDS_BUSY : ROUNDS_ASKED)) {
+  // What ended badly and was dismissed here (localStorage, per browser; without it, for the page).
+  const DISMISSED = "portal-dismissed";
+  let dismissedHere = [];
+
+  function dismissed() {
+    try {
+      const kept = JSON.parse(window.localStorage.getItem(DISMISSED) || "[]");
+      return Array.isArray(kept) ? kept.concat(dismissedHere) : dismissedHere;
+    } catch (error) {
+      return dismissedHere;
+    }
+  }
+
+  function dismiss(key) {
+    dismissedHere = dismissedHere.concat([key]);
+    try {
+      // The newest hundred: an old failure's key never comes back.
+      const kept = dismissed().filter((item, at, all) => all.indexOf(item) === at).slice(-100);
+      window.localStorage.setItem(DISMISSED, JSON.stringify(kept));
+    } catch (error) {
+      // Private mode, storage off: dismissed for this page only.
+    }
+  }
+
+  function summary(header, active, ended) {
+    const text = (count, one, many) => (count === 1 ? one : many.replace("{count}", String(count)));
+    const parts = [];
+    if (active) {
+      parts.push(text(active, header.dataset.one, header.dataset.many));
+    }
+    if (ended) {
+      parts.push(text(ended, header.dataset.failedOne, header.dataset.failedMany));
+    }
+    header.querySelector(".running-count").textContent = parts.join(", ");
+    header.dataset.active = String(active);
+    header.classList.toggle("has-failed", ended > 0);
+    header.hidden = active + ended === 0;
+  }
+
+  function runningList(header, ops) {
+    const list = header.querySelector(".running-list");
+    const gone = dismissed();
+    const keys = Object.keys(ops).filter((key) => !(ops[key].failed && gone.includes(key)));
+    list.replaceChildren(
+      ...keys.map(function (key) {
+        const op = ops[key];
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        const label = document.createElement("strong");
+        const stage = document.createElement("span");
+        item.dataset.key = key;
+        item.classList.toggle("failed", Boolean(op.failed));
+        link.href = typeof op.href === "string" && op.href.startsWith("/") ? op.href : "/servers";
+        label.textContent = op.label || "";
+        stage.textContent = (op.stage || "") + (typeof op.percent === "number" ? " · " + op.percent + " %" : "");
+        link.append(label, " ", stage);
+        item.append(link);
+        return item;
+      })
+    );
+    const ended = keys.filter((key) => ops[key].failed).length;
+    summary(header, keys.length - ended, ended);
+  }
+
+  // A failure's card (data-failure) and its line in the header: hidden once dismissed.
+  function hideDismissed(header) {
+    const gone = dismissed();
+    document.querySelectorAll("[data-failure]").forEach(function (card) {
+      card.hidden = gone.includes(card.dataset.failure);
+    });
+    if (header) {
+      const items = [...header.querySelectorAll(".running-list li")];
+      items.forEach((item) => item.classList.contains("failed") && gone.includes(item.dataset.key) && item.remove());
+      const left = [...header.querySelectorAll(".running-list li")];
+      const ended = left.filter((item) => item.classList.contains("failed")).length;
+      summary(header, left.length - ended, ended);
+    }
+  }
+
+  const main = document.getElementById("main");
+  const header = document.querySelector("[data-running]");
+  let round = 0;
+  let timer = 0;
+
+  function watching() {
+    return Boolean(main && main.dataset.poll) && round < (main.hasAttribute("data-busy") ? ROUNDS_BUSY : ROUNDS_ASKED);
+  }
+
+  // The header asks while something is under way (a failure alone changes nothing by waiting).
+  function listing() {
+    return Boolean(header && Number(header.dataset.active || "0") > 0) && round < ROUNDS_BUSY;
+  }
+
+  function schedule(delay) {
+    window.clearTimeout(timer);
+    if (!document.hidden && (watching() || listing())) {
+      timer = window.setTimeout(() => poll(false), delay);
+    }
+  }
+
+  // One answer counts at a time: a newer poll (a tab shown again) or a hidden tab discards the
+  // one still under way (generation), so an older answer never overwrites a newer one.
+  let generation = 0;
+
+  function poll(resumed) {
+    if (document.hidden) {
       return;
     }
-    window.setTimeout(function () {
-      fetch(main.dataset.poll, { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))))
-        .then(function (data) {
-          const found = changed(main, data);
+    const mine = ++generation;
+    fetch("/progress", { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))))
+      .then(function (data) {
+        if (mine !== generation) {
+          return;
+        }
+        const found = changed(main, data);
+        // A page that polls compares at every answer; one that does not (nothing under way when it
+        // was made) once, when its tab is shown again: something may have begun meanwhile.
+        if (main && main.dataset.watch !== undefined && (resumed || (main.dataset.poll && watching()))) {
           if (found.reload && !uploading) {
             window.location.reload();
             return;
@@ -87,10 +204,37 @@
               update(element, found.ops[element.dataset.op]);
             }
           });
-          poll(main, round + 1);
-        })
-        .catch(() => poll(main, round + 1));
-    }, POLL_MS);
+        }
+        if (header) {
+          runningList(header, found.ops);
+        }
+      })
+      .catch(() => undefined)
+      .finally(function () {
+        if (mine === generation) {
+          round += 1;
+          schedule(POLL_MS);
+        }
+      });
+  }
+
+  // A tab hidden: nothing asked until it is shown. Shown again, or a page back from the
+  // back-forward cache: ask at once, with a fresh count.
+  function visibility() {
+    window.clearTimeout(timer);
+    if (document.hidden) {
+      generation += 1;
+    } else {
+      back();
+    }
+  }
+
+  function back() {
+    if (!document.hidden && (header || (main && (main.dataset.poll || main.dataset.watch !== undefined)))) {
+      round = 0;
+      window.clearTimeout(timer);
+      poll(true);
+    }
   }
 
   function upload(event) {
@@ -134,8 +278,15 @@
   }
 
   document.querySelectorAll("form[data-upload]").forEach((form) => form.addEventListener("submit", upload));
-  const main = document.getElementById("main");
-  if (main && main.dataset.poll) {
-    poll(main, 0);
-  }
+  document.querySelectorAll("[data-failure] [data-dismiss]").forEach(function (button) {
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      dismiss(button.dataset.dismiss);
+      hideDismissed(header);
+    });
+  });
+  hideDismissed(header);
+  document.addEventListener("visibilitychange", visibility);
+  window.addEventListener("pageshow", (event) => event.persisted && back());
+  schedule(POLL_MS);
 })();

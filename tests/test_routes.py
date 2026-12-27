@@ -153,7 +153,8 @@ def test_the_style_is_the_portals_own_file_and_nothing_is_inline(site: Portal) -
     page = text(handle(site.view, "GET", "/s/main/packs", family()))
     assert '<link rel="stylesheet" href="/static/portal.css">' in page
     assert "<style" not in page and "style=" not in page
-    assert "<script" not in page
+    # The portal's own script alone (the header's list of what is under way), nothing inline.
+    assert page.count("<script") == page.count('<script src="/static/portal.js" defer></script>') == 1
     upload = text(handle(site.view, "GET", "/s/main/packs", maintainer()))
     assert upload.count("<script") == upload.count('<script src="/static/portal.js" defer></script>') == 1
     assert "http://" not in page and "https://" not in page

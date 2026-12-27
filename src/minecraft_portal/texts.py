@@ -136,6 +136,57 @@ TEXTS: dict[str, str] = {
     "op_creating": "Being set up.",
     "op_deleting": "Being deleted.",
     "op_elapsed": "for {time}",
+    "op_step": "Step {step} of {steps}: {stage}",
+    "op_eta": "About {time} left.",
+    "op_eta_soon": "Almost done.",
+    "op_stale": (
+        "No news from the server since {time}. It may still be working: if nothing changes, ask a"
+        " maintainer to look at the server's log."
+    ),
+    # How an operation ended badly (the host's result; progress.REASONS), until dismissed.
+    "result_kind_pack": "The modpack switch",
+    "result_kind_start": "The start",
+    "result_kind_restart": "The restart",
+    "result_kind_backup": "The backup",
+    "result_kind_restore": "The restore",
+    "result_kind_mods": "Applying the mods",
+    "result_kind_import": "The world import",
+    "result_failed": "{kind} failed.",
+    "result_failed_in": "{kind} failed at: {stage}.",
+    "result_reason_version_mismatch": "The modpack is made for another Minecraft version than the server's.",
+    "result_reason_loader_mismatch": "The modpack needs another mod loader than the server's.",
+    "result_reason_download_failed": "A file of the modpack or a mod could not be downloaded.",
+    "result_reason_unhealthy": "The server did not become ready with it.",
+    "result_reason_backup_failed": "The world could not be backed up first, so nothing was changed.",
+    "result_reason_copy_failed": "The modpack could not be put in place.",
+    "result_reason_no_space": "The server's disk is full.",
+    "result_reason_stop_failed": "The server could not be stopped.",
+    "result_reason_timeout": "It took too long and was stopped.",
+    "result_reason_error": "Something went wrong on the server.",
+    "result_rolled_back": "The server went back to {pack}.",
+    "result_what_now": (
+        "Upload a fixed modpack, or delete the one that failed on the modpack page to go back; the"
+        " maintainers find the details in the server's log."
+    ),
+    "pack_failed_marker": (
+        "The modpack {name} did not start: the server is not ready with it. Delete it on the modpack"
+        " page to go back to the one before."
+    ),
+    "failure_heading": "Something did not work",
+    "failure_dismiss": "Dismiss",
+    "running_failed": "{count} failed",
+    "running_failed_one": "1 failed",
+    "progress_unit_files": "{done} of {total} files.",
+    "progress_unit_mods": "{done} of {total} mods.",
+    "progress_unit_mb": "{done} of {total} MB.",
+    "progress_unit_chunks": "{done} of {total} chunks.",
+    # The header's list of what is under way (base.html), on every page of the signed-in.
+    "running_summary": "{count} under way",
+    "running_summary_one": "1 under way",
+    "running_heading": "Under way",
+    "running_import": "{server}: world import",
+    "running_request": "Server {server}: change",
+    "running_hint": "These go on without this page: leave it, reload it or close it, and come back.",
     "stage_working": "Working on it",
     "stage_check": "Checking the archive",
     "stage_unpack": "Unpacking the world",
@@ -144,6 +195,7 @@ TEXTS: dict[str, str] = {
     "stage_start": "Starting the server with it",
     "stage_stopping": "Stopping the server",
     "stage_pack": "Setting up the modpack",
+    "stage_install": "Downloading the modpack's files",
     "stage_mods": "Setting up the mods",
     "stage_container": "Starting the server's container",
     "stage_loading": "Minecraft is loading",

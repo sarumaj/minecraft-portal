@@ -73,6 +73,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -108,6 +109,7 @@ from . import (
     passwords,
     policy,
     profiles,
+    progress,
     servers,
     signup,
     store,
@@ -750,10 +752,21 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 if self.client is not None and who().user
                 else ""
             ),
+            running=self.running(status, bool(name) and not context["public"]),
             version=__version__,
             **context,
         )
         return Response(html, status, content_type="text/html; charset=utf-8")
+
+    def running(self, status: int, person: bool) -> list[ui.Op] | None:
+        """What is under way for the header's list on a page of the signed-in (view's pages, not
+        an error's), None on the others (no list, no script)."""
+        if self.config.mode != "view" or not person or status >= 400 or not self.member():
+            return None
+        try:
+            return self.operations()[0]
+        except Unreadable, servers.UpdatePending:
+            return []
 
     def page_error(self, status: int, key: str, here: Here | None = None) -> Response:
         """An error page with a fixed text."""
@@ -1991,9 +2004,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         )
         max_upload = ui.size(self.config.max_upload)
         token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
+        server, now = here.server, self.clock()
+        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        ended = self.ended_badly(server, status, now, packs_only=True)
         return self.page(
             "pack.html",
             here=here,
+            failures=ended,
             uploads=bool(token),
             page=content,
             token=token,
@@ -2036,7 +2053,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return here
         files = self.paths(here)
         listed = imports.list_imports(files.imports, files.import_status)
-        ops = {item.id: self.import_op(item, self.clock()) for item in listed}
+        ops = {item.id: self.import_op(item, self.clock(), here.server) for item in listed}
         token = self.token(here, PURPOSE_IMPORT)
         return self.page(
             "import.html",
@@ -2073,12 +2090,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         manages = bool(here.can & MANAGING)
         controls = manages and here.open
         op = self.server_op(here.all, server, self.clock(), status)
+        failures = self.ended_badly(server, status, self.clock())
         return self.page(
             "server.html",
             here=here,
             server=status,
             op=op,
-            **self.polling({f"server-{server.id}": f"{server.state}/{status.state}"}, [op]),
+            failures=failures,
+            **self.polling(
+                {
+                    f"server-{server.id}": f"{server.state}/{status.state}",
+                    f"failures-{server.id}": failure_state(failures),
+                },
+                [op],
+            ),
             manages=manages,
             controls=controls,
             may_start=may_start,
@@ -2110,31 +2135,74 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             running = next(
                 (item for item in every.requests if item.server == server.id and item.state == "running"), None
             )
-            return ui.make_op(self.words, key, running.progress if running else None, server.state, now)
+            reported = running.progress if running else None
+            return ui.make_op(self.words, key, reported, server.state, now, server.title, server.href())
         if status is None:
             status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
         if status.state in ("starting", "busy"):
-            return ui.make_op(self.words, key, status.progress, status.state, now)
+            return ui.make_op(self.words, key, status.progress, status.state, now, server.title, server.href())
         states = {item.state for item in status.requests}
         if states & {"queued", "running"}:
-            return ui.make_op(self.words, key, None, "running" if "running" in states else "waiting", now)
+            fallback = "running" if "running" in states else "waiting"
+            return ui.make_op(self.words, key, None, fallback, now, server.title, server.href())
         return None
 
-    def import_op(self, item: imports.Import, now: float) -> ui.Op | None:
+    def ended_badly(
+        self, server: servers.Server, status: control.Status, now: float, packs_only: bool = False
+    ) -> list[ui.Op]:
+        """What ended badly on a server, for those who see it, until dismissed (portal.js) or a
+        day after it ended: the host's result of its last job when it failed (server.view), and the
+        pack job's marker of a modpack the server did not become ready with (server.packs; shown
+        while the host keeps it, also from a host that writes no result). packs_only: the modpack
+        page's, a modpack switch's result and the marker alone."""
+        found: list[ui.Op] = []
+        result = status.result
+        shown = result is not None and result.state == "failed" and (result.kind == "pack" or not packs_only)
+        if (
+            result is not None
+            and shown
+            and self.allowed("server.view", server)
+            and now - progress.stamp_time(result.finished_at) < progress.RESULT_SHOWN
+        ):
+            key = f"failed-{server.id}-{result.finished_at.translate(str.maketrans('', '', '-:'))}"
+            text = ui.failure_text(self.words, result)
+            found.append(
+                ui.Op(
+                    key, text, detail=ui.when(result.finished_at), label=server.title, href=server.href(), failed=True
+                )
+            )
+        applied = paths_of(self.config, server.id).applied
+        marker = packs.failed_pack(applied) if self.allowed("server.packs", server) else ""
+        # The marker says the same as a result of a failed modpack switch: one of them is enough.
+        if marker and not (found and result is not None and result.kind == "pack"):
+            digest = hashlib.sha256(marker.encode()).hexdigest()[:12]
+            text = self.words.plain("pack_failed_marker", name=marker)
+            found.append(
+                ui.Op(
+                    f"failed-{server.id}-pack-{digest}",
+                    text,
+                    label=server.title,
+                    href=server.href("packs"),
+                    failed=True,
+                )
+            )
+        return found
+
+    def import_op(self, item: imports.Import, now: float, server: servers.Server) -> ui.Op | None:
         """An import's operation under way (waiting or running), None for a finished one."""
         if item.state not in ("queued", "running"):
             return None
-        return ui.make_op(
-            self.words, f"import-{item.id}", item.progress, "running" if item.state == "running" else "waiting", now
-        )
+        fallback = "running" if item.state == "running" else "waiting"
+        label = self.words.plain("running_import", server=server.title)
+        return ui.make_op(self.words, f"import-{item.id}", item.progress, fallback, now, label, server.href("import"))
 
     def request_op(self, item: servers.Lifecycle, now: float) -> ui.Op | None:
         """A lifecycle request's operation under way (waiting or running), None for a finished one."""
         if item.state not in ("queued", "running"):
             return None
-        return ui.make_op(
-            self.words, f"request-{item.id}", item.progress, "running" if item.state == "running" else "waiting", now
-        )
+        fallback = "running" if item.state == "running" else "waiting"
+        label = self.words.plain("running_request", server=item.server)
+        return ui.make_op(self.words, f"request-{item.id}", item.progress, fallback, now, label, "/servers")
 
     def polling(self, watch: dict[str, str], shown: list[ui.Op | None]) -> dict[str, Any]:
         """A page's refresh (base.html, portal.js): the keys of what it shows with their states as
@@ -2146,34 +2214,50 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         asked = self.message() in ui.DONE or bool(request.args.get("r"))
         return {"poll": bool(watch) and (busy or asked), "busy": busy, "watch": watch}
 
-    def progress(self) -> Response:
-        """Every operation under way the person may see, as JSON for portal.js: the servers' (being
-        made, deleted, started, changed), for the maintainers also the imports and lifecycle
-        requests, the texts already made (ops); and the state of each of them (states: a server's
-        registry and game state, an import's and a request's state), so a page reloads when one
-        changes; nobody's name."""
-        if not self.member():
-            return plain(403, "forbidden\n")
+    def operations(self) -> tuple[list[ui.Op], dict[str, str]]:
+        """Every operation under way the person may see: the servers' (being made, deleted,
+        started, changed, a control request such as a backup or a restore not finished), the
+        imports of the servers whose import page they may see, for the maintainers also every
+        lifecycle request not finished; and the state of each of them (a server's registry and
+        game state, an import's and a request's state). Nobody's name. The control status is read
+        once for all servers."""
         now = self.clock()
         every = self.servers()
-        maintainer = self.maintainer()
+        control_file = self.config.control_status_file
+        sections = control.read_servers_section(control_file)
         found: list[ui.Op | None] = []
         states: dict[str, str] = {}
         for server in every.servers:
             if not self.allowed("server.view", server):
                 continue
-            status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+            status = control.read_status(control_file, now, server.id, server.instance, sections)
             found.append(self.server_op(every, server, now, status))
+            failures = self.ended_badly(server, status, now)
+            found.extend(failures)
             states[f"server-{server.id}"] = f"{server.state}/{status.state}"
-            if maintainer:
+            states[f"failures-{server.id}"] = failure_state(failures)
+            if self.allowed("server.import", server):
                 files = paths_of(self.config, server.id)
-                for item in imports.list_imports(files.imports, files.import_status):
-                    found.append(self.import_op(item, now))
+                try:
+                    listed = imports.list_imports(files.imports, files.import_status)
+                except Unreadable:
+                    listed = []
+                for item in listed:
+                    found.append(self.import_op(item, now, server))
                     states[f"import-{item.id}"] = item.state
-        if maintainer:
-            found.extend(self.request_op(item, now) for item in every.requests[: control.SHOWN_MAX])
+        if self.maintainer():
+            found.extend(self.request_op(item, now) for item in every.requests)
             states |= {f"request-{item.id}": item.state for item in every.requests}
-        ops = {op.key: op.as_json() for op in found if op is not None}
+        return [op for op in found if op is not None], states
+
+    def progress(self) -> Response:
+        """Every operation under way the person may see (operations), as JSON for portal.js: the
+        texts already made, whose each is and the page that shows it (ops); and the state of each
+        of them (states), so a page reloads when one changes; nobody's name."""
+        if not self.member():
+            return plain(403, "forbidden\n")
+        found, states = self.operations()
+        ops = {op.key: op.as_json() for op in found}
         body = json.dumps({"ops": ops, "states": states}, separators=(",", ":"))
         return Response(body, 200, content_type="application/json")
 
@@ -2336,9 +2420,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         here = self.visit(server_id, "server.backups")
         if isinstance(here, Response):
             return here
+        server, now = here.server, self.clock()
+        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        # A backup or a restore asked for is the server's control request: its bar, as on the server page.
+        op = self.server_op(here.all, server, now, status)
         return self.page(
             "backups.html",
             here=here,
+            op=op,
+            **self.polling({f"server-{server.id}": f"{server.state}/{status.state}"}, [op]),
             backups=self.backups(here),
             token=self.token(here, PURPOSE_BACKUPS),
             restore=self.token(here, PURPOSE_BACKUPS, "server.backups.restore" in here.can),
@@ -3281,6 +3371,12 @@ def back(here: Here, page: str, key: str) -> Response:
     """A form's answer: 303 to the server's page with the message key (both checked: a listed
     server's id, a fixed key)."""
     return see_other(f"{here.server.href(page)}?m={key}")
+
+
+def failure_state(failures: list[ui.Op]) -> str:
+    """What ended badly on a server as a watched state (the server page and /progress): its keys,
+    so a failure that came between two polls reloads the page that would show it."""
+    return ",".join(sorted(item.key for item in failures)) or "none"
 
 
 def upload_query(server: servers.Server) -> str:

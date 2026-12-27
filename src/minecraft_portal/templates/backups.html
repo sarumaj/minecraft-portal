@@ -2,9 +2,11 @@
     (control.list_backups): every backup with its time, why it was made and its size, its
     download and its restore (behind a confirmation that names the time it goes back to; after a
     backup of the world as it is; restore: its token, for its owners and the maintainers), and a
-    backup now (token: the backups form's). -#}
+    backup now (token: the backups form's); a backup or a restore under way (op: the server's
+    operation, progress.html). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "progress.html" import bar with context %}
 {% set title = t("backups_title") %}
 {% set current = "nav_backups" %}
 {% block cards %}
@@ -12,6 +14,7 @@
 <div class="card-head">{{ icon("chest") }}<h1 id="h-backups">{{ t("backups_title") }}</h1></div>
 <p>{{ t("backups_intro") }}</p>
 <p class="callout">{{ icon("check") }}<span>{{ t("backups_safe") }}</span></p>
+{{ bar(op) }}
 {% if token %}<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
 <button class="go big">{{ icon("chest") }} {{ t("backup_now") }}</button></form>{% endif %}
 </section>

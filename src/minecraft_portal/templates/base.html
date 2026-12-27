@@ -15,7 +15,11 @@
     of what the page shows, each with its state as shown; busy: an operation shown) the page
     refreshes itself: portal.js asks /progress, without script a refresh every 15 seconds while
     busy; the script also comes with a page's uploads (uploads); a page with a passkey ceremony
-    loads passkey.js (passkey); the local accounts' page is linked for the admins (accounts_link). -#}
+    loads passkey.js (passkey); the local accounts' page is linked for the admins (accounts_link).
+    On view's pages of the signed-in, the header lists what is under way for the person (running:
+    ui.Op, app.Portal.running; None elsewhere), each to the page that shows it; portal.js keeps it
+    up to date from /progress, also after a reload, another page or a hidden tab. The page's
+    watched states are written also while it does not poll: a tab shown again compares them once. -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -28,7 +32,7 @@
 <link rel="icon" href="/icon">
 <link rel="stylesheet" href="/static/portal.css">
 {% if busy %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}
-{% if poll or uploads %}<script src="/static/portal.js" defer></script>{% endif %}
+{% if poll or uploads or running is not none %}<script src="/static/portal.js" defer></script>{% endif %}
 {% if passkey %}<script src="/static/passkey.js" defer></script>{% endif %}
 </head>
 <body>
@@ -53,6 +57,20 @@
 {%- endfor -%}
 </nav>
 {% endif %}
+{% if running is not none %}
+{%- set active = running | rejectattr("failed") | list -%}
+{%- set ended = running | selectattr("failed") | list -%}
+<details class="running{% if ended %} has-failed{% endif %}" data-running data-one="{{ t('running_summary_one') }}" data-many="{{ t('running_summary', count='{count}') }}" data-failed-one="{{ t('running_failed_one') }}" data-failed-many="{{ t('running_failed', count='{count}') }}"{% if not running %} hidden{% endif %}>
+<summary>{{ icon("cross" if ended and not active else "clock") }}<span class="running-count">
+{%- if active %}{{ t("running_summary_one") if active | length == 1 else t("running_summary", count=active | length) }}{% endif -%}
+{%- if active and ended %}, {% endif -%}
+{%- if ended %}{{ t("running_failed_one") if ended | length == 1 else t("running_failed", count=ended | length) }}{% endif -%}
+</span></summary>
+<div class="running-body"><p class="running-hint">{{ t("running_hint") }}</p>
+<ul class="running-list">
+{%- for op in running %}<li data-key="{{ op.key }}"{% if op.failed %} class="failed"{% endif %}><a href="{{ op.href }}"><strong>{{ op.label }}</strong> <span>{{ op.stage }}{% if op.percent is not none %} · {{ op.percent }} %{% endif %}</span></a></li>{% endfor -%}
+</ul></div></details>
+{% endif %}
 {% if public %}
 <div class="user"><a class="button go small" href="/signin">{{ icon("key") }} {{ t("sign_in") }}</a></div>
 {% elif person_name or sign_out_url or sign_out_token %}
@@ -63,7 +81,7 @@
 </div>
 {% endif %}
 </header>
-<main id="main"{% if poll %} data-poll="/progress" data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% if busy %} data-busy{% endif %}{% endif %}>
+<main id="main"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}>
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>
 {%- if here.server.address %}<code class="addr">{{ here.server.address }}</code>{% endif %}
