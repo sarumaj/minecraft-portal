@@ -1972,10 +1972,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         ops = {card.server.id: self.server_op(every, card.server, now) for card in cards}
         request_ops = {item.id: self.request_op(item, now) for item in changes}
         watch = {f"server-{card.server.id}": f"{card.server.state}/{card.state}" for card in cards}
+        watch |= {f"players-{card.server.id}": str(card.players) for card in cards}
         watch |= {f"request-{item.id}": item.state for item in changes}
         asked = request.args.get("r", "")
-        if maintainer and servers.REQUEST_ID.fullmatch(asked):
-            watch.setdefault(f"request-{asked}", every.request_states().get(asked, ""))
+        if maintainer and servers.REQUEST_ID.fullmatch(asked) and f"request-{asked}" not in watch:
+            # Not listed (not reported yet, or older than the list): its state alone, no bar.
+            watch[f"lifecycle-{asked}"] = every.request_states().get(asked, "")
         outcome = self.outcome(every) if maintainer else None
         return self.page(
             "servers.html",
@@ -2169,7 +2171,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         stage = self.words.plain("op_sent_behind" if behind else "op_sent")
         late = now - made > SENT_LATE
         detail = self.words.plain("op_sent_late", time=ui.when(made)) if late else ""
-        return ui.Op(f"sent-{asked}", stage, detail=detail, label=server.title, href=server.href(), stale=late)
+        # Made again when it becomes late, and once it is too old to show (portal.js).
+        refresh = int((made + (SENT_SHOWN if late else SENT_LATE)) - now) + 1
+        return ui.Op(
+            f"sent-{asked}", stage, detail=detail, label=server.title, href=server.href(), stale=late, refresh=refresh
+        )
 
     def ended_badly(
         self, server: servers.Server, status: control.Status, now: float, packs_only: bool = False
@@ -2634,7 +2640,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.page(
             "access.html",
             here=here,
-            **self.polling(lifecycle_watch(changes, here.all), [], waiting(outcome, changes)),
+            **self.polling(lifecycle_watch(changes, here.all, server.id), [], waiting(outcome, changes)),
             maintainer="server.transfer" in can,
             grantable=self.people_for(here, "grant"),
             revocable=self.people_for(here, "revoke"),
@@ -3699,13 +3705,17 @@ def waiting(outcome: ui.Outcome | None, changes: Sequence[servers.Lifecycle] = (
     return (outcome is not None and outcome.state in states) or any(item.state in states for item in changes)
 
 
-def lifecycle_watch(changes: Sequence[servers.Lifecycle], every: servers.Servers) -> dict[str, str]:
-    """The lifecycle requests a page shows (changes) and the one its form just made (?r=, not
-    reported yet: "") as watched states (/progress's lifecycle-<id>)."""
+def lifecycle_watch(
+    changes: Sequence[servers.Lifecycle], every: servers.Servers, server_id: str = ""
+) -> dict[str, str]:
+    """The lifecycle requests a page shows (changes) and the one its form just made (?r=; not
+    reported yet: "") as watched states (/progress's lifecycle-<id>); a request of another
+    server than server_id (when given) is not watched: the page tells nothing of it."""
     watch = {f"lifecycle-{item.id}": item.state for item in changes}
     asked = request.args.get("r", "")
-    if servers.REQUEST_ID.fullmatch(asked):
-        watch.setdefault(f"lifecycle-{asked}", every.request_states().get(asked, ""))
+    found = next((item for item in every.requests if item.id == asked), None)
+    if servers.REQUEST_ID.fullmatch(asked) and (found is None or not server_id or found.server == server_id):
+        watch.setdefault(f"lifecycle-{asked}", found.state if found else "")
     return watch
 
 

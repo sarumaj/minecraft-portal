@@ -191,6 +191,7 @@
   let round = 0;
   let timer = 0;
   let delay = POLL_MS;
+  let failures = 0; // asks in a row without an answer: each waits longer
   let signedOut = false;
 
   // Whether the page has something to ask about: what it shows under way (data-poll), what it
@@ -210,6 +211,9 @@
   // header listing something under way), then longer each time up to SLOWEST_MS; a page that
   // only watches asks every SLOWEST_MS.
   function nextDelay() {
+    if (failures > 0) {
+      return Math.min(POLL_MS * Math.pow(SLOWER, failures), SLOWEST_MS);
+    }
     const busy = Boolean(main && main.dataset.poll) || listing();
     const rounds = main && main.hasAttribute("data-busy") ? ROUNDS_BUSY : listing() ? ROUNDS_BUSY : ROUNDS_ASKED;
     if (!busy) {
@@ -256,6 +260,25 @@
     news.querySelector("[data-news-show]").addEventListener("click", () => window.location.reload());
   }
 
+  // What the page shows otherwise after a while (data-refresh, seconds: a sent request becoming
+  // late, then too old to show) is made again then, as news when the person works.
+  function refreshed() {
+    if (uploading) {
+      return;
+    }
+    if (busyHere()) {
+      showNews("", true);
+    } else {
+      window.location.reload();
+    }
+  }
+  document.querySelectorAll("[data-refresh]").forEach(function (element) {
+    const seconds = Number(element.dataset.refresh);
+    if (seconds > 0 && seconds < 86400) {
+      window.setTimeout(refreshed, seconds * 1000);
+    }
+  });
+
   // One answer counts at a time: a newer poll (a tab shown again) or a hidden tab discards the
   // one still under way (generation), so an older answer never overwrites a newer one.
   let generation = 0;
@@ -267,6 +290,9 @@
     const mine = ++generation;
     fetch("/progress", { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (answer) {
+        if (mine !== generation) {
+          return null;
+        }
         if (answer.status === 401 || answer.status === 403) {
           signedOut = true;
           showNews(news ? news.dataset.signedOut : "", false);
@@ -277,6 +303,7 @@
         if (mine !== generation) {
           return;
         }
+        failures = 0;
         const found = changed(main, data);
         if (main && main.dataset.watch !== undefined) {
           if (found.reload && !uploading) {
@@ -299,7 +326,9 @@
       })
       .catch(function () {
         // No answer (no connection, the portal restarting): ask less often, never stop.
-        delay = Math.min(Math.max(delay, POLL_MS) * SLOWER, SLOWEST_MS);
+        if (mine === generation) {
+          failures += 1;
+        }
       })
       .finally(function () {
         if (mine === generation) {

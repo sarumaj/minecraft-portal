@@ -212,7 +212,7 @@ def test_a_request_just_made_is_watched_before_the_host_reports_it(site: Portal)
     page = text(site.get(f"/servers?m=create_asked&r={REQUEST_ID}", maintainer()))
     watch = page.split('data-watch="')[1].split('"')[0].split()
     # Not reported yet: its state shown as none, so the host's first word on it reloads the page.
-    assert f"request-{REQUEST_ID}=" in watch and "server-main=active/" in watch
+    assert f"lifecycle-{REQUEST_ID}=" in watch and "server-main=active/" in watch
 
 
 def test_a_finished_request_shows_no_bar(site: Portal) -> None:

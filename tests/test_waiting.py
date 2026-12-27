@@ -211,3 +211,31 @@ def test_the_deleted_page_polls_until_the_host_answers(site: Portal) -> None:
     page = text(site.get(f"/deleted?m=undelete_asked&r={asked}", maintainer()))
     assert "data-busy" in page and watched(page)[f"lifecycle-{asked}"] == "running"
     assert "The host is doing it now." in page
+
+
+def test_a_sent_request_is_made_again_when_it_becomes_late_and_when_too_old(site: Portal) -> None:
+    status(site)
+    location = site.post("/server/restart", maintainer()).headers["location"]
+    assert 'data-refresh="301"' in text(site.get(location, maintainer()))
+    assert 'data-refresh="3001"' in text(site.get(location, maintainer(), now=NOW + 600))
+    assert "[data-refresh]" in SCRIPT.read_text()
+
+
+def test_another_servers_request_is_not_watched_on_an_access_page(site: Portal) -> None:
+    asked = lifecycle_request(site, "queued", server="main")
+    page = text(site.get(f"/s/creative/access?m=title_asked&r={asked}", family("milo")))
+    assert f"lifecycle-{asked}" not in page and "The host has not taken the request yet" in page
+
+
+def test_the_servers_page_watches_the_players_and_an_unlisted_request_by_its_state(site: Portal) -> None:
+    status(site)
+    page = text(site.get("/servers?m=create_asked&r=20261214T095000Z-0123abcd", maintainer()))
+    assert watched(page)["players-main"] == "1" and watched(page)["lifecycle-20261214T095000Z-0123abcd"] == ""
+    assert "request-20261214T095000Z-0123abcd" not in watched(page)
+
+
+def test_the_script_backs_off_after_failed_asks_and_ignores_old_answers() -> None:
+    script = SCRIPT.read_text()
+    assert "failures += 1" in script and "Math.pow(SLOWER, failures)" in script and "failures = 0" in script
+    answer = script.split(".then(function (answer) {")[1]
+    assert answer.index("mine !== generation") < answer.index("signedOut = true")

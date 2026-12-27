@@ -395,6 +395,9 @@ class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the 
     failed: bool = False
     # Waiting for the person: an upload stopped, which goes on when they choose its file again.
     paused: bool = False
+    # The page shows it otherwise in this many seconds (a sent request late, then too old): it
+    # is made again then (portal.js, data-refresh); None never.
+    refresh: int | None = None
 
     def as_json(self) -> dict[str, object]:
         """What /progress reports of it (the texts already made)."""
