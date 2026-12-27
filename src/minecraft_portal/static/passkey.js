@@ -3,6 +3,9 @@
 // on the sign-in page; the challenge, the RP ID and, for a registration, the site's name, the
 // account's user handle and name), puts the authenticator's answer into the form's hidden fields
 // (base64url) and posts the form. The server checks everything; nothing here is trusted.
+// The challenge lives as long as the ceremony's cookie (five minutes): a page open longer is
+// renewed (a reload: a fresh challenge) before the ceremony, and says so; while the device asks
+// and while the answer is checked, a line says what happens.
 "use strict";
 (() => {
   const form = document.querySelector("form[data-passkey]");
@@ -11,6 +14,28 @@
   }
   const start = form.querySelector("[data-passkey-start]");
   const problem = form.querySelector("[data-passkey-error]");
+  const status = form.querySelector("[data-passkey-status]");
+  const loaded = Date.now();
+  // The challenge's life (the ceremony's cookie), the time kept for the answer's post, and the
+  // least time a ceremony gets: a page older than that is renewed first.
+  const CHALLENGE_MS = 300000;
+  const POST_MS = 20000;
+  const LEAST_MS = 90000;
+  const RENEWED = "passkey-renewed";
+  const say = (text) => {
+    if (status) {
+      status.textContent = text || "";
+      status.hidden = !text;
+    }
+  };
+  try {
+    if (window.sessionStorage.getItem(RENEWED)) {
+      window.sessionStorage.removeItem(RENEWED);
+      say(status && status.dataset.renewed);
+    }
+  } catch {
+    // No storage: the page is renewed all the same, without the line.
+  }
   if (!window.PublicKeyCredential || !navigator.credentials) {
     problem.hidden = false;
     return;
@@ -31,12 +56,22 @@
     form.elements.namedItem(name).value = buffer ? encoded(buffer) : "";
   };
   const data = form.dataset;
-  // Within the ceremony's cookie (five minutes).
-  const timeout = 240000;
   start.hidden = false;
   start.addEventListener("click", async () => {
+    // What is left of the challenge's life, less the post: the ceremony's timeout.
+    const timeout = Math.min(240000, CHALLENGE_MS - POST_MS - (Date.now() - loaded));
+    if (timeout < LEAST_MS) {
+      try {
+        window.sessionStorage.setItem(RENEWED, "1");
+      } catch {
+        // See above.
+      }
+      window.location.reload();
+      return;
+    }
     start.disabled = true;
     problem.hidden = true;
+    say(status && status.dataset.waiting);
     try {
       if (data.passkey === "register") {
         const made = await navigator.credentials.create({
@@ -66,8 +101,10 @@
         set("signature", used.response.signature);
         set("user_handle", used.response.userHandle);
       }
+      say(status && status.dataset.sending);
       form.submit();
     } catch {
+      say("");
       problem.hidden = false;
       start.disabled = false;
     }

@@ -4,12 +4,14 @@
     store.Account) with its name, id, state, passkeys, invite, who made it and its last sign-in,
     and its forms (token; "" while the portal is read-only): rename, a new invite, the invite
     revoked, disable or enable, the passkeys revoked and the removal (each behind a confirmation).
-    now: the time an invite's expiry is compared with. -#}
+    now: the time an invite's expiry is compared with. mail_failed: the last mail that could not be
+    sent (when, the error's kind), shown above the rest. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = t("accounts_title") %}
 {% set current = "nav_accounts" %}
 {% block cards %}
+{% if mail_failed %}<p class="callout danger" role="alert">{{ icon("cross") }}<span>{{ t("accounts_mail_failed", when=when(mail_failed[0]), reason=mail_failed[1]) }}</span></p>{% endif %}
 {% if link %}
 <section class="card msg" role="status" aria-labelledby="h-link">{{ icon("check") }}<div>
 <h2 id="h-link">{{ t("accounts_link_heading") }}</h2>

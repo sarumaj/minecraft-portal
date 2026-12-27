@@ -459,15 +459,32 @@ class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings,
         self.limit = Limit(CALLS_PER_MINUTE, 60.0)
         self.paused_until = 0.0
 
-    def get(self, path: str, query: dict[str, str]) -> Any:
-        """The JSON of a GET of the API (kept, else asked); ModrinthFailed without one."""
-        url = f"{self.api}{path}?{urllib.parse.urlencode(query)}" if query else f"{self.api}{path}"
+    def url(self, path: str, query: dict[str, str]) -> str:
+        """A GET's address."""
+        return f"{self.api}{path}?{urllib.parse.urlencode(query)}" if query else f"{self.api}{path}"
+
+    def kept_answer(self, path: str, query: dict[str, str]) -> bool:
+        """Whether a GET's answer is kept (no call needed)."""
+        kept = self.kept.get(self.url(path, query))
+        return kept is not None and self.clock() < kept[0]
+
+    def get(self, path: str, query: dict[str, str], allow: Callable[[], bool] | None = None) -> Any:
+        """The JSON of a GET of the API (kept, else asked); ModrinthFailed without one;
+        ModrinthLimited when a call is needed and allow (the person's limit, counted only then)
+        says no."""
+        url = self.url(path, query)
         now = self.clock()
         with self.lock:
             kept = self.kept.get(url)
             if kept is not None and now < kept[0]:
                 return kept[1]
-            if now < self.paused_until or not self.limit.allow("modrinth", now):
+            # Modrinth's pause first: a call that would not be made costs the person nothing.
+            if now < self.paused_until:
+                raise ModrinthFailed("rate limited")
+        if allow is not None and not allow():
+            raise ModrinthLimited("the person's searches")
+        with self.lock:
+            if not self.limit.allow("modrinth", now):
                 raise ModrinthFailed("rate limited")
         status, headers, body = self.fetcher(url, self.headers)
         if status == 429 or headers.get("x-ratelimit-remaining") == "0":
@@ -492,23 +509,16 @@ class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings,
             self.kept[url] = (self.clock() + KEEP_SECONDS, data)
         return data
 
-    def search(self, query: str, target: ModTarget, offset: int = 0) -> SearchPage:
+    def search_kept(self, query: str, target: ModTarget, offset: int = 0) -> bool:
+        """Whether a search's answer is kept (search answers at once)."""
+        return self.kept_answer("/search", search_params(query, target, offset))
+
+    def search(
+        self, query: str, target: ModTarget, offset: int = 0, allow: Callable[[], bool] | None = None
+    ) -> SearchPage:
         """A page of mods that fit the target and run on a server: by relevance to the query, the
-        most downloaded without one."""
-        facets = [
-            ["project_type:mod"],
-            [f"categories:{target.loader}"],
-            [f"versions:{target.minecraft}"],
-            ["server_side:required", "server_side:optional"],
-        ]
-        params = {
-            "query": query[:QUERY_MAX],
-            "facets": json.dumps(facets, separators=(",", ":")),
-            "index": "relevance" if query else "downloads",
-            "limit": str(PAGE),
-            "offset": str(max(0, min(offset, OFFSET_MAX))),
-        }
-        data = self.get("/search", params)
+        most downloaded without one (allow: as get's)."""
+        data = self.get("/search", search_params(query, target, offset), allow)
         if not isinstance(data, dict):
             raise ModrinthFailed("no search answer")
         content = cast(dict[str, Any], data)
@@ -521,16 +531,16 @@ class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings,
             max(0, min(offset, OFFSET_MAX)),
         )
 
-    def project(self, project: str) -> Hit | None:
+    def project(self, project: str, allow: Callable[[], bool] | None = None) -> Hit | None:
         """A project by its id (None when Modrinth has none, or it is no mod a server runs)."""
         if not PROJECT.fullmatch(project):
             return None
-        data = self.get(f"/project/{project}", {})
+        data = self.get(f"/project/{project}", {}, allow)
         if not isinstance(data, dict) or cast(dict[str, Any], data).get("project_type") != "mod":
             return None
         return hit_of(data)
 
-    def versions(self, project: str, target: ModTarget) -> tuple[Version, ...]:
+    def versions(self, project: str, target: ModTarget, allow: Callable[[], bool] | None = None) -> tuple[Version, ...]:
         """The project's versions that fit the target, the newest first (at most VERSIONS_MAX)."""
         if not PROJECT.fullmatch(project):
             return ()
@@ -539,6 +549,28 @@ class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings,
             "game_versions": json.dumps([target.minecraft]),
             "include_changelog": "false",
         }
-        data = self.get(f"/project/{project}/version", params)
+        data = self.get(f"/project/{project}/version", params, allow)
         listed = [version_of(item, target) for item in cast(list[Any], data if isinstance(data, list) else [])]
         return tuple(version for version in listed if version is not None)[:VERSIONS_MAX]
+
+
+class ModrinthLimited(ModrinthFailed):
+    """A call refused by the person's own limit (not Modrinth's)."""
+
+
+def search_params(query: str, target: ModTarget, offset: int) -> dict[str, str]:
+    """A search's query: the mods that fit the target and run on a server, by relevance to the
+    query, the most downloaded without one."""
+    facets = [
+        ["project_type:mod"],
+        [f"categories:{target.loader}"],
+        [f"versions:{target.minecraft}"],
+        ["server_side:required", "server_side:optional"],
+    ]
+    return {
+        "query": query[:QUERY_MAX],
+        "facets": json.dumps(facets, separators=(",", ":")),
+        "index": "relevance" if query else "downloads",
+        "limit": str(PAGE),
+        "offset": str(max(0, min(offset, OFFSET_MAX))),
+    }

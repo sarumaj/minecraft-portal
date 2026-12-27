@@ -26,6 +26,7 @@
 <input type="hidden" name="signature"><input type="hidden" name="user_handle">
 <button type="button" class="go signin-button" data-passkey-start hidden>{{ icon("key") }}<span>{{ t("signin_passkey_button") }}</span></button>
 <p class="callout danger" data-passkey-error hidden>{{ icon("cross") }}<span>{{ t("passkey_not_done") }}</span></p>
+<p class="hint" data-passkey-status aria-live="polite" data-waiting="{{ t('passkey_waiting') }}" data-sending="{{ t('passkey_sending') }}" data-renewed="{{ t('passkey_renewed') }}" hidden></p>
 <noscript><p class="hint">{{ t("passkey_noscript") }}</p></noscript>
 </form>
 {% for name, title in providers %}<a class="button signin-button provider-{{ name }}" href="/auth/{{ name }}/start">{{ provider_mark(name) }}<span>{{ t("signin_provider", provider=title) }}</span></a>

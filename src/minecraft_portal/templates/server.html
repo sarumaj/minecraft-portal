@@ -17,6 +17,7 @@
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
 {% from "progress.html" import bar, failures as failure_cards with context %}
+{% from "restart.html" import restart_now with context %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
 {% set state = scene(server.state) %}
@@ -158,7 +159,8 @@
 <section class="card" aria-labelledby="h-settings">
 <div class="card-head">{{ icon("gear") }}<h2 id="h-settings">{{ t("settings_heading") }}</h2></div>
 <p class="muted">{{ t("settings_hint") }}</p>
-{% if server.restart_pending %}<p><span class="badge pending">{{ icon("clock") }}<span>{{ t("settings_pending") }}</span></span></p>{% endif %}
+{% if server.restart_pending %}<p><span class="badge pending">{{ icon("clock") }}<span>{{ t("settings_pending") }}</span></span></p>
+{{ restart_now(server.state, server_token if "server.restart" in here.can else "") }}{% endif %}
 <form method="post" action="/server/settings"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
 <div class="settings">
 {% for key, values in settings.items() %}

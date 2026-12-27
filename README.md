@@ -484,19 +484,23 @@ applies the list, so the portal offers it only where the host says it does.
   words), only mods that fit the server's loader and Minecraft version and run on a server, with
   their icon, summary and downloads; they add one (the newest version that fits), remove one, or
   open its versions (`/s/<id>/mods/<project>`, those Modrinth lists for the loader and version)
-  to pin one or add it with that version. At most 100 mods.
+  to pin one or add it with that version. At most 100 mods. The page comes at once: the most
+  downloaded, when Modrinth's answer is not kept, come after it (the script asks for them,
+  `?results=1`; without it a link, `?wait=1`), and the search form says "Searching Modrinth…".
+  While the list waits for a restart, its managers see "Restart now to apply" (also beside the
+  settings that wait for one); while the server sleeps, that it applies when it wakes up.
 
 `view` asks Modrinth (`MODRINTH_API`, with a User-Agent naming the portal and its version, and
 `MODRINTH_CONTACT` when set; through `HTTPS_PROXY` when the environment names one): at most four
 seconds and 1 MB an answer, each answer kept ten minutes, at most 120 calls a minute (Modrinth
-allows 300 an address) and 20 searches a minute a person, none while Modrinth says its limit is
-reached (429 or `X-Ratelimit-Remaining: 0`, until its reset). Every field of an answer is
-checked; an icon is shown only from `https://cdn.modrinth.com/` (the mods pages alone allow that
-image source). `control` never calls out: each add or pin form carries the mod's fields signed
-by `view` (HMAC with the form secret over the server, its instance, its loader and Minecraft
-version, and the fields; twelve hours), so it writes only a mod `view` found fitting, with the
-title Modrinth gave. A server whose Minecraft version changed since shows a pin made for the
-old one as outdated (the host takes the newest that fits).
+allows 300 an address) and 20 calls a minute a person (a kept answer counts for nothing), none while
+Modrinth says its limit is reached (429 or `X-Ratelimit-Remaining: 0`, until its reset). Every field
+of an answer is checked; an icon is shown only from `https://cdn.modrinth.com/` (the mods pages
+alone allow that image source). `control` never calls out: each add or pin form carries the mod's
+fields signed by `view` (HMAC with the form secret over the server, its instance, its loader and
+Minecraft version, and the fields; twelve hours), so it writes only a mod `view` found fitting, with
+the title Modrinth gave. A server whose Minecraft version changed since shows a pin made for the old
+one as outdated (the host takes the newest that fits).
 
 ## Mounts
 
@@ -1194,7 +1198,7 @@ any host job's progress. While an operation runs, the host may add to its entry
 ```json
 "progress": {"stage": "<key>", "percent": 42, "started_at": "2026-12-26T10:00:00Z", "message": "<key>",
              "step": 3, "steps": 6, "done": 12, "total": 40, "unit": "mods", "eta": 130,
-             "updated": "2026-12-26T10:01:30Z", "step_max": 900}
+             "updated": "2026-12-26T10:01:30Z", "step_max": 900, "ends_at": "2026-12-26T10:02:00Z"}
 ```
 
 `stage` a key (`[a-z][a-z_]{0,31}`; without one there is no progress); the pages have texts for
@@ -1217,6 +1221,7 @@ as described is ignored alone:
 | `eta`        | the host's estimate of the seconds left, 0 to 86 400 (from its earlier runs)             | "About 2 min left."            |
 | `updated`    | when the host last wrote it (at least every minute while it works)                       | no news since, below           |
 | `step_max`   | the step's longest expected seconds, 1 to 86 400; default 600                            | (with `updated`)               |
+| `ends_at`    | when the step ends by itself (UTC): the players' countdown before a stop or restart      | "25 s left.", counted down     |
 
 **No news.** When `updated` is older than `step_max` (else ten minutes), the pages say "No news
 from the server since …", with what to do, instead of the time left, and the bar stops
@@ -1240,12 +1245,15 @@ outcome of a server's last job beside its state, replacing it with the next job'
 `state` `done` or `failed`; `finished_at` required (the time it ended); optional `stage` (the stage
 key it failed in), `reason` (`version_mismatch`, `loader_mismatch`, `download_failed`, `unhealthy`,
 `backup_failed`, `copy_failed`, `no_space`, `stop_failed`, `timeout`, `error`; another key reads as
-`error`) and `rolled_back_to` (the pack the server went back to, an upload's name). A `failed` one
-is shown for a day after it ended, to everyone who sees the server, as an alert on the server page
-(and, a modpack switch's, on the modpack page) and in the top bar's list, with a Dismiss button
-(the script; remembered by the browser): what failed and at which step, why in plain words, the
-pack it went back to, and what to do. The pack job's `applied/<id>/.failed` marker (below) is
-shown the same way, as long as the host keeps it, also from a host that writes no `result`.
+`error`), `detail` (a finer cause: `oom`, `java_version`, `missing_dependency`, `incompatible_mod`;
+another key adds nothing), `mod` (the mod it names, `[a-z0-9_.-]{1,64}`, with `missing_dependency`
+or `incompatible_mod`) and `rolled_back_to` (the pack the server went back to, an upload's name). A
+`failed` one is shown for a day after it ended, to everyone who sees the server, as an alert on the
+server page (and, a modpack switch's, on the modpack page) and in the top bar's list, with a Dismiss
+button (the script; remembered by the browser): what failed and at which step, why in plain words,
+the pack it went back to, and what to do (a detail's own advice: a bigger memory tier, the mod to
+add or remove). The pack job's `applied/<id>/.failed` marker (below) is shown the same way, as long
+as the host keeps it, also from a host that writes no `result`.
 
 **`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside
 it `.profiles.json.lock`, renamed into place, 0640, at most 1.5 MB; read by `view` and `control`): a

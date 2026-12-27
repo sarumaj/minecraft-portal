@@ -24,6 +24,7 @@ import http.client
 import json
 import math
 import secrets
+import sys
 import threading
 import urllib.error
 import urllib.parse
@@ -249,6 +250,15 @@ class Client:
         with self.lock:
             self.found = (now + CACHE_SECONDS, found)
         return found
+
+    def warm(self) -> None:
+        """The issuer's configuration and keys fetched ahead of the first sign-in (kept as a
+        sign-in keeps them); a failure only logged: the sign-in tries again."""
+        try:
+            self.provider()
+            self.signing_keys("")
+        except SignInFailed as error:
+            print(f"sign-in: not ready ahead: {error}", file=sys.stderr, flush=True)
 
     def signing_keys(self, kid: str) -> list[tuple[int, int]]:
         """The issuer's RSA keys for a key id (every one without a kid in the token), fetched again

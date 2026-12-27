@@ -478,3 +478,51 @@ def test_revoking_a_method_takes_the_sign_in_links_waiting(site: Portal, issuer:
         manage(site, admin(site, issuer), action=action, account=account.id)
         database_of(site).set_disabled(account.id, False)
         assert use(site, link).status == 404, action
+
+
+def test_a_friend_has_the_verification_link_sent_again(site: Portal, issuer: Issuer, outbox: Outbox) -> None:
+    account_id, _, cookie = friend_with_password(site, issuer)
+    form = {"token": make_token(SECRET, "methods", account_id, NOW), "address": "sam@example.org", "current": GOOD}
+    post(site.view, "/profile/email", form, {oidc.SESSION_COOKIE: cookie})
+    assert len(outbox.sent) == 1
+    shown = text(
+        handle(site.view, "GET", "/profile?m=email_check", {"host": HOST, "cookie": f"{oidc.SESSION_COOKIE}={cookie}"})
+    )
+    assert "Send the verification link again" in shown and "spam folder" in shown
+    # The address the account has, again: the session is enough (nothing changes).
+    again = post(site.view, "/profile/resend", {"token": form["token"]}, {oidc.SESSION_COOKIE: cookie})
+    assert again.headers["location"] == "/profile?m=email_resent" and len(outbox.sent) == 2
+    assert outbox.sent[-1][0] == "sam@example.org"
+    # Verified: nothing more is sent, and the button is gone.
+    use(site, outbox.link())
+    post(site.view, "/profile/resend", {"token": form["token"]}, {oidc.SESSION_COOKIE: cookie})
+    assert len(outbox.sent) == 2
+
+
+def test_the_sign_in_link_answer_says_when_it_comes_and_what_to_do(
+    site: Portal, issuer: Issuer, outbox: Outbox
+) -> None:
+    del issuer, outbox
+    shown = text(handle(site.view, "GET", "/signin?m=email_sent", {"host": HOST}))
+    assert "usually arrives within a minute" in shown and "15 minutes" in shown and "spam folder" in shown
+    assert "three links an hour" in shown
+
+
+def test_the_admins_see_that_the_last_mail_failed(
+    site: Portal, issuer: Issuer, outbox: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del outbox
+
+    class Refusing:  # pylint: disable=too-few-public-methods  # a mail server that refuses
+        """A mail server that refuses every mail."""
+
+        def send(self, to: str, subject: str, body: str) -> None:
+            raise mailer.MailFailed("SMTPAuthenticationError")
+
+    routes = portal.cast(portal.Portal, site.view.extensions["portal"])
+    monkeypatch.setattr(routes, "mailer", Refusing())
+    cookie = admin(site, issuer)
+    manage(site, cookie, extra=[("server", "creative")], action="create", name="Kim", email="kim@example.org")
+    page = text(handle(site.view, "GET", "/accounts", {"host": HOST, "cookie": f"{oidc.SESSION_COOKIE}={cookie}"}))
+    assert "The last mail could not be sent" in page and "SMTPAuthenticationError" in page
+    assert "kim@example.org" not in page.split("The last mail")[1].split("</span>")[0]

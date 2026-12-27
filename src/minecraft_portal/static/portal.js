@@ -65,7 +65,27 @@
     if (bar) {
       setBar(bar, op.percent);
     }
+    if (typeof op.ends === "number") {
+      element.dataset.ends = String(op.ends);
+      delete element.dataset.endsAt;
+    } else {
+      delete element.dataset.ends;
+      setText(element, ".op-countdown", "");
+    }
   }
+
+  // A step that ends by itself (a stop's or restart's countdown for the players): its seconds
+  // left, counted down here every second from what the page or /progress last said.
+  function countdowns() {
+    document.querySelectorAll("[data-ends][data-countdown]").forEach(function (element) {
+      if (!element.dataset.endsAt) {
+        element.dataset.endsAt = String(Date.now() + Number(element.dataset.ends) * 1000);
+      }
+      const left = Math.max(0, Math.round((Number(element.dataset.endsAt) - Date.now()) / 1000));
+      setText(element, ".op-countdown", element.dataset.countdown.replace("{seconds}", String(left)));
+    });
+  }
+  window.setInterval(countdowns, 1000);
 
   function sameKeys(left, right) {
     return left.size === right.size && [...left].every((key) => right.has(key));
@@ -364,7 +384,12 @@
 
   function sending(event) {
     const form = event.target;
-    if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-upload") || form.method.toLowerCase() !== "post") {
+    const pending = form instanceof HTMLFormElement ? form.dataset.pending : undefined;
+    if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-upload")) {
+      return;
+    }
+    // A GET form says what it waits for (data-pending: a search) or is left alone.
+    if (form.method.toLowerCase() !== "post" && !pending) {
       return;
     }
     if (form.dataset.sending) {
@@ -377,11 +402,12 @@
     form.dataset.sending = "1";
     const button = event.submitter;
     // The button stays enabled (a disabled one would not send its name and value), only marked.
-    if (button && main && main.dataset.sending) {
+    const label = pending || (main && main.dataset.sending);
+    if (button && label) {
       labels.set(button, [...button.childNodes]);
       button.setAttribute("aria-disabled", "true");
       button.classList.add("sending");
-      button.textContent = main.dataset.sending;
+      button.textContent = label;
     }
     window.setTimeout(() => sent(form, button), SENDING_MS);
   }
@@ -397,6 +423,27 @@
   }
 
   document.addEventListener("submit", sending);
+
+  // Results that come after the page (data-results: the mods page's most downloaded, asked of
+  // Modrinth only now): the portal's own HTML of them put in place, else its failure's text.
+  document.querySelectorAll("[data-results]").forEach(function (box) {
+    fetch(box.dataset.results, { credentials: "same-origin", headers: { Accept: "text/html" } })
+      .then(function (answer) {
+        // The results alone (their header), never a page a redirect led to (a sign-in).
+        const fragment = answer.ok && !answer.redirected && answer.headers.get("X-Portal-Fragment") === "mods";
+        return fragment ? answer.text() : Promise.reject(new Error(String(answer.status)));
+      })
+      .then(function (html) {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        box.replaceChildren(...parsed.body.childNodes);
+      })
+      .catch(function () {
+        const note = document.createElement("p");
+        note.className = "callout";
+        note.textContent = box.dataset.failed || "";
+        box.replaceChildren(note);
+      });
+  });
   // Back from the back-forward cache: every form may be sent again.
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) {

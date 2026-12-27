@@ -20,6 +20,7 @@
 <input type="hidden" name="credential"><input type="hidden" name="client_data"><input type="hidden" name="attestation">
 <button type="button" class="go big" data-passkey-start hidden>{{ icon("key") }} {{ t("invite_button") }}</button>
 <p class="callout danger" data-passkey-error hidden>{{ icon("cross") }}<span>{{ t("passkey_not_done") }}</span></p>
+<p class="hint" data-passkey-status aria-live="polite" data-waiting="{{ t('passkey_waiting') }}" data-sending="{{ t('passkey_sending') }}" data-renewed="{{ t('passkey_renewed') }}" hidden></p>
 <noscript><p class="hint">{{ t("passkey_noscript") }}</p></noscript>
 </form>
 </section>

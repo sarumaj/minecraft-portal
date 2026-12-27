@@ -142,9 +142,32 @@ TEXTS: dict[str, str] = {
     "op_step": "Step {step} of {steps}: {stage}",
     "op_eta": "About {time} left.",
     "op_eta_soon": "Almost done.",
+    "op_countdown": "{seconds} s left.",
     "op_stale": (
         "No news from the server since {time}. It may still be working: if nothing changes, ask a"
         " maintainer to look at the server's log."
+    ),
+    # A failure's finer cause (the host's result's detail; progress.DETAILS) and what to do.
+    "result_detail_oom": (
+        "It ran out of memory: choose a bigger memory tier on the server's Access page, or use fewer or lighter"
+        " mods."
+    ),
+    "result_detail_java_version": (
+        "A mod needs another Java version than the server has: remove it, or choose a version of it made for this"
+        " Minecraft version."
+    ),
+    "result_detail_missing_dependency": "A mod needs another mod that is missing: add that one, or remove the mod.",
+    "result_detail_missing_dependency_mod": (
+        "A mod dependency is missing ({mod}: the missing mod, or the one that needs it): add what is missing"
+        " (a mod's Modrinth page names what it needs), or remove the mod that needs it."
+    ),
+    "result_detail_incompatible_mod": (
+        "Some mods do not work together or with this Minecraft version: remove the one added last, or choose"
+        " versions that fit."
+    ),
+    "result_detail_incompatible_mod_mod": (
+        "The mod {mod} does not work with this Minecraft version or with another mod: remove it, or choose a"
+        " version of it that fits."
     ),
     # How an operation ended badly (the host's result; progress.REASONS), until dismissed.
     "result_kind_pack": "The modpack switch",
@@ -272,6 +295,8 @@ TEXTS: dict[str, str] = {
     "your_requests": "Your requests",
     "mine_self": "for you, asked {date}",
     "mine_friend": "for a friend, asked {date}",
+    "mine_pending": "A maintainer decides soon; this page shows the decision when it comes (no need to reload).",
+    "mine_approved": "Approved: the name may join now (the server's address is on its page).",
     "state_pending": "pending",
     "state_approved": "approved",
     "state_denied": "denied",
@@ -375,9 +400,16 @@ TEXTS: dict[str, str] = {
     "server_state_busy": "being changed",
     "server_state_unknown": "not known",
     "server_is_online": "The server runs: join it from Minecraft with the address above.",
-    "server_is_starting": "The server is starting; it takes a minute or two. This page shows when it is online.",
-    "server_is_sleeping": "The server sleeps, as nobody was playing. Wake it up and it is ready in a minute or two.",
-    "server_is_stopped": "The server is stopped. Start it below; it takes a minute or two.",
+    "server_is_starting": (
+        "The server is starting: a minute or two without mods, several minutes with many, longer after a mod"
+        " change (it downloads them first). This page shows each step and, when the server knows it, the time"
+        " left."
+    ),
+    "server_is_sleeping": (
+        "The server sleeps, as nobody was playing. Wake it up: it is ready in a minute or two, several minutes"
+        " with many mods."
+    ),
+    "server_is_stopped": "The server is stopped. Start it below: a minute or two, several minutes with many mods.",
     "server_is_failed": (
         "The server does not run as it should. Try starting it; if that does not help, tell a" " maintainer."
     ),
@@ -450,6 +482,8 @@ TEXTS: dict[str, str] = {
     "mods_found": "{count} mods fit this server.",
     "mods_popular": "The most downloaded of the {count} mods that fit this server.",
     "mods_no_hits": "No mod fits this search.",
+    "mods_searching": "Searching Modrinth…",
+    "mods_show_results": "Show the most downloaded mods",
     "mods_search_failed": "Modrinth cannot be reached right now; try again in a minute.",
     "mods_search_limit": "Too many searches; wait a minute.",
     "mods_previous": "Previous",
@@ -474,8 +508,17 @@ TEXTS: dict[str, str] = {
     "player_mods_intro": "Besides the {pack}, the server runs these mods; add them to your game as well.",
     "zone": "For the maintainers",
     "controls_heading": "Server controls",
-    "server_restart_what": "Everyone online is disconnected for about a minute, then can join again.",
-    "server_stop_what": "The server stops until someone starts it again.",
+    "server_restart_what": (
+        "The players are warned first and have a little while to finish; then the world is saved, the server"
+        " stops and starts again. Everyone online is disconnected meanwhile: a minute or two without mods,"
+        " several minutes with many (longer after a mod change). This page shows each step."
+    ),
+    "server_stop_what": (
+        "The players are warned first and have a little while to finish; then the world is saved and the server"
+        " stops until someone starts it again."
+    ),
+    "restart_now": "Restart now to apply",
+    "applies_at_wake": "It applies when the server wakes up or is started next.",
     "keep_running": "Keep it running",
     "online_now": "Online now",
     "player_ban_keep": "Do not ban",
@@ -611,9 +654,17 @@ TEXTS: dict[str, str] = {
     "backup_restore_players": "Players online are disconnected for a few minutes.",
     "backups_safe": "A restore never loses the world as it is: it is backed up first and shows in this list.",
     # The messages after a control form.
-    "m_start_asked": "The server starts within a minute or two; this page shows when it is online.",
-    "m_stop_asked": "The server stops shortly, after telling the players.",
-    "m_restart_asked": "The server restarts shortly, after telling the players.",
+    "m_start_asked": (
+        "The server starts: a minute or two, several minutes with many mods. This page shows each step and"
+        " when it is online."
+    ),
+    "m_stop_asked": (
+        "The server stops after warning the players; this page shows the countdown when the server reports it."
+    ),
+    "m_restart_asked": (
+        "The server restarts after warning the players: the countdown, the save, the stop and the start each"
+        " show here when the server reports them."
+    ),
     "m_settings_asked": "Sent; the recent actions below show when it is done.",
     "m_player_asked": "Sent; the recent actions below show when it is done.",
     "backup_making": "A new backup is being made",
@@ -828,7 +879,10 @@ TEXTS: dict[str, str] = {
     "m_grant_asked": "Sent; the list below shows when it is done.",
     "m_revoke_asked": "Sent; the list below shows when it is done.",
     "m_transfer_asked": "Sent; the list below shows when it is done.",
-    "m_tier_asked": "Sent; once the host has changed it, it applies at the server's next start.",
+    "m_tier_asked": (
+        "Sent; once the host has changed it, it applies at the server's next start: restart it on its page to"
+        " apply it sooner."
+    ),
     "m_host_managed": "The host manages this server itself: it is not deleted, nor its memory changed, from here.",
     "host_managed_note": (
         "The host manages this server itself (its own configuration): it cannot be deleted, nor its memory"
@@ -925,7 +979,11 @@ TEXTS: dict[str, str] = {
     "m_profile_rate": "That is enough names looked up for an hour; please try again later.",
     "m_profile_full": "The profiles are full: nothing was changed; tell a maintainer.",
     # The portal's own sign-in (AUTH_MODE=oidc).
-    "signin_failed": "The sign-in did not work. Please try again from the front page.",
+    "signin_failed": (
+        "The sign-in did not work: the sign-in service may be slow or away for a moment, or the sign-in"
+        " took too long. Please try again."
+    ),
+    "signin_again": "Sign in again",
     # The local accounts (LOCAL_ACCOUNTS=1): the sign-in page, an invite's page, the passkeys.
     "signin_title": "Sign in",
     "signin_issuer_intro": "Members sign in with their usual account.",
@@ -937,6 +995,9 @@ TEXTS: dict[str, str] = {
         "The passkey did not work here: it was cancelled, or this browser cannot use passkeys. Please try again,"
         " or ask a maintainer for a new invite."
     ),
+    "passkey_waiting": "Waiting for your passkey: confirm on your device (fingerprint, face or PIN).",
+    "passkey_sending": "Checking it…",
+    "passkey_renewed": "This page was open a while and has been renewed: press the button again.",
     "passkey_noscript": "Passkeys need JavaScript: please turn it on for this page.",
     "invite_title": "Your invite",
     "invite_hello": "Welcome, {name}",
@@ -961,7 +1022,10 @@ TEXTS: dict[str, str] = {
     "signin_password_button": "Sign in with a password",
     "signin_email_heading": "Or with a link by mail",
     "email_label": "Mail address",
-    "signin_email_hint": "If an account has this address (verified), a sign-in link is mailed to it, valid 15 minutes.",
+    "signin_email_hint": (
+        "If an account has this address (verified), a sign-in link is mailed to it. It usually arrives within a"
+        " minute and works once, for 15 minutes."
+    ),
     "signin_email_button": "Mail me a sign-in link",
     "invite_password_heading": "No passkey? Set a password",
     "invite_password_intro": (
@@ -1031,8 +1095,23 @@ TEXTS: dict[str, str] = {
     "m_totp_added": "The authenticator app is added: a password sign-in asks for its code from now on.",
     "m_totp_removed": "The authenticator app is removed.",
     "m_totp_wrong": "That code was not right; try the next one.",
-    "m_email_sent": "If an account has that address, a sign-in link is on its way.",
-    "m_email_check": "Saved: open the link mailed to the address to verify it.",
+    "m_email_sent": (
+        "If an account has that address (verified), a sign-in link is on its way: it usually arrives within a"
+        " minute and works once, for 15 minutes. Nothing after a few minutes? Look in the spam folder; at most"
+        " three links an hour are sent to an address, so wait a while before asking again, or ask an admin."
+    ),
+    "m_email_check": (
+        "Saved: open the link mailed to the address to verify it (it usually arrives within a minute; look in"
+        " the spam folder too). Nothing came? Send it again below."
+    ),
+    "m_email_resent": (
+        "If the address is not verified yet, a new link is on its way (at most a few an hour). Look in the spam"
+        " folder too."
+    ),
+    "email_resend": "Send the verification link again",
+    "accounts_mail_failed": (
+        "The last mail could not be sent ({when}: {reason}). Look at the mail settings and the log."
+    ),
     "m_email_verified": "The mail address is verified.",
     "m_email_invalid": "That is no mail address.",
     "m_email_taken": "Another account has that address verified already.",
