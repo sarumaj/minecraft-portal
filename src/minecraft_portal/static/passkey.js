@@ -3,6 +3,9 @@
 // on the sign-in page; the challenge, the RP ID and, for a registration, the site's name, the
 // account's user handle and name), puts the authenticator's answer into the form's hidden fields
 // (base64url) and posts the form. The server checks everything; nothing here is trusted.
+// The challenge lives as long as the ceremony's cookie (five minutes): a page open longer is
+// renewed (a reload: a fresh challenge) before the ceremony, and says so; while the device asks
+// and while the answer is checked, a line says what happens.
 "use strict";
 (() => {
   const form = document.querySelector("form[data-passkey]");
@@ -11,6 +14,25 @@
   }
   const start = form.querySelector("[data-passkey-start]");
   const problem = form.querySelector("[data-passkey-error]");
+  const status = form.querySelector("[data-passkey-status]");
+  const loaded = Date.now();
+  // A page older than this has a challenge that may end during the ceremony.
+  const FRESH_MS = 210000;
+  const RENEWED = "passkey-renewed";
+  const say = (text) => {
+    if (status) {
+      status.textContent = text || "";
+      status.hidden = !text;
+    }
+  };
+  try {
+    if (window.sessionStorage.getItem(RENEWED)) {
+      window.sessionStorage.removeItem(RENEWED);
+      say(status && status.dataset.renewed);
+    }
+  } catch {
+    // No storage: the page is renewed all the same, without the line.
+  }
   if (!window.PublicKeyCredential || !navigator.credentials) {
     problem.hidden = false;
     return;
@@ -35,8 +57,18 @@
   const timeout = 240000;
   start.hidden = false;
   start.addEventListener("click", async () => {
+    if (Date.now() - loaded > FRESH_MS) {
+      try {
+        window.sessionStorage.setItem(RENEWED, "1");
+      } catch {
+        // See above.
+      }
+      window.location.reload();
+      return;
+    }
     start.disabled = true;
     problem.hidden = true;
+    say(status && status.dataset.waiting);
     try {
       if (data.passkey === "register") {
         const made = await navigator.credentials.create({
@@ -66,8 +98,10 @@
         set("signature", used.response.signature);
         set("user_handle", used.response.userHandle);
       }
+      say(status && status.dataset.sending);
       form.submit();
     } catch {
+      say("");
       problem.hidden = false;
       start.disabled = false;
     }

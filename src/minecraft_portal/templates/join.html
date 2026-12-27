@@ -40,7 +40,10 @@
 <li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ s.name }}</strong><small>{{ t("mine_friend" if s.kind == "friend" else "mine_self", date=when(s.created)) }}</small></span></span>
 <span class="badge {{ state_class(s.status) }}">{{ icon(badge_icon(state_class(s.status))) }}<span>{{ t(state_text(s.status)) }}</span></span></li>
 {% endfor %}
-</ul></section>
+</ul>
+{% if mine | selectattr("status", "equalto", "approved") | list %}<p class="callout">{{ icon("check") }}<span>{{ t("mine_approved") }}</span></p>{% endif %}
+{% if mine | selectattr("status", "equalto", "pending") | list %}<p class="hint">{{ t("mine_pending") }}</p>{% endif %}
+</section>
 {% endif %}
 {% if player_mods %}
 <section class="card" aria-labelledby="h-player-mods">

@@ -76,7 +76,9 @@
 <label for="email-current">{{ t("password_current_label") }}</label>
 <input type="password" id="email-current" name="current" required maxlength="128" autocomplete="current-password">
 <div class="form-actions"><button class="quiet">{{ t("email_save") }}</button></div></form>
-{% else %}<p class="hint">{{ t("email_by_admin") }}</p>{% endif %}{% endif %}
+{% else %}<p class="hint">{{ t("email_by_admin") }}</p>{% endif %}
+{% if methods.email and not methods.email_verified %}<form method="post" action="/profile/resend"><input type="hidden" name="token" value="{{ methods_token }}">
+<div class="form-actions"><button class="quiet small">{{ t("email_resend") }}</button></div></form>{% endif %}{% endif %}
 </section>
 {% endif %}
 {% endblock %}

@@ -206,7 +206,7 @@ def test_the_family_starts_a_sleeping_server(site: Portal) -> None:
     path = site.root / "control" / f"{request['id']}.json"
     assert os.stat(path).st_mode & 0o777 == 0o640
     assert [p.name for p in (site.root / "control").iterdir()] == [path.name]
-    assert "The server starts within a minute or two" in page(site, family(), "/s/main/?m=start_asked")
+    assert "The server starts: a minute or two, several minutes" in page(site, family(), "/s/main/?m=start_asked")
 
 
 @pytest.mark.parametrize("state", ["online", "starting", "busy"])

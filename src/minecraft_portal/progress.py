@@ -4,17 +4,19 @@ lifecycle request's entry in servers-status):
 
     {"stage": "<key>", "percent": 0-100 | null, "started_at": "<UTC time>", "message": "<key>",
      "step": 1, "steps": 6, "done": 12, "total": 40, "unit": "<key>", "eta": <seconds>,
-     "updated": "<UTC time>", "step_max": <seconds>}
+     "updated": "<UTC time>", "step_max": <seconds>, "ends_at": "<UTC time>"}
 
 Every field but the stage is optional: the step among the operation's steps (step of steps), the
 units of the step done of their total (done of total unit, also its percent when the host gives
 none) and the host's estimate of the seconds left (eta: from its earlier runs or the steps' sizes).
 updated is when the host last wrote it (at least every minute while it works): when it is older
 than the step's longest expected time (step_max, else STALE_SECONDS) the pages say there has been
-no news since then instead of a bar that moves for ever.
+no news since then instead of a bar that moves for ever. ends_at: when a step ends by itself (the
+players' countdown before a stop or restart), shown as the seconds left.
 
 An operation that ended keeps its outcome beside it ("result", read_result): its kind, done or
-failed, the stage it failed in, the reason's key, the pack it went back to and when it ended.
+failed, the stage it failed in, the reason's key, a finer cause (detail) with the mod it names,
+the pack it went back to and when it ended.
 Only fixed texts are shown: a stage the pages know by its key (STAGES), another one as a generic
 "working" text, a message key of MESSAGES or none, a unit of UNITS (else the units are not shown).
 A host that reports no progress (one before it), or only some of the fields, leaves the pages as
@@ -87,6 +89,10 @@ REASONS = frozenset(
         "error",
     }
 )
+# A failed result's finer cause (result_detail_<key>; another one: nothing more said), and the
+# mod it names (a Fabric mod id as the server's log has it).
+DETAILS = frozenset({"oom", "java_version", "missing_dependency", "incompatible_mod"})
+MOD_ID = re.compile(r"^[a-z0-9_.-]{1,64}$")
 RESULT_SHOWN = 86_400
 PACK_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,95}$")
 TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -111,6 +117,8 @@ class Progress:  # pylint: disable=too-many-instance-attributes  # the contract'
     eta: int | None = None
     updated: str = ""
     step_max: int | None = None
+    # When the step ends by itself (a stop's or restart's countdown for the players: drain).
+    ends_at: str = ""
 
     def stale_since(self, now: float) -> float | None:
         """When the host last wrote it, if that is longer ago than the step may take (step_max,
@@ -122,10 +130,11 @@ class Progress:  # pylint: disable=too-many-instance-attributes  # the contract'
 
 
 @dataclasses.dataclass(frozen=True)
-class Result:
+class Result:  # pylint: disable=too-many-instance-attributes  # the contract's fields, one each
     """How an operation ended (a status entry's "result"): its kind, done or failed, the stage it
     failed in ("" not known), the reason's key ("" none; one the pages do not know: "error"), the
-    pack it went back to ("" none) and when it ended."""
+    pack it went back to ("" none) and when it ended; a finer cause (detail, a key of DETAILS, ""
+    none or not known) and the mod it names ("" none)."""
 
     kind: str
     state: str
@@ -133,6 +142,8 @@ class Result:
     reason: str = ""
     rolled_back_to: str = ""
     finished_at: str = ""
+    detail: str = ""
+    mod: str = ""
 
 
 def stamp_time(value: str) -> float:
@@ -163,6 +174,7 @@ def read_result(value: Any) -> Result | None:
     if not valid_time(finished):
         return None
     stage, reason, back = fields.get("stage"), fields.get("reason"), fields.get("rolled_back_to")
+    detail, mod = fields.get("detail"), fields.get("mod")
     return Result(
         kind=str(kind),
         state=str(state),
@@ -170,6 +182,8 @@ def read_result(value: Any) -> Result | None:
         reason=(reason if reason in REASONS else "error") if isinstance(reason, str) and reason else "",
         rolled_back_to=back if isinstance(back, str) and PACK_NAME.fullmatch(back) else "",
         finished_at=str(finished),
+        detail=detail if isinstance(detail, str) and detail in DETAILS else "",
+        mod=mod if isinstance(mod, str) and MOD_ID.fullmatch(mod) else "",
     )
 
 
@@ -209,4 +223,5 @@ def read_progress(value: Any) -> Progress | None:
         eta=number(fields.get("eta"), 0, ETA_MAX),
         updated=str(updated) if valid_time(updated) else "",
         step_max=number(fields.get("step_max"), 1, ETA_MAX),
+        ends_at=str(fields.get("ends_at")) if valid_time(fields.get("ends_at")) else "",
     )

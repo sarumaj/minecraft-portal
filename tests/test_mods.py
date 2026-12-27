@@ -183,8 +183,13 @@ def test_everyone_sees_the_list_and_the_managers_search(site: Portal, fake: Fake
     page = text(site.get("/s/creative/mods", family()))
     assert "Fabric and Minecraft 1.21.4" in page and "No extra mods yet." in page
     assert 'href="/s/creative/mods"' in page and "Find mods" not in page and not fake.calls
+    # The page at once, the most downloaded after it (portal.js asks for them: results=1).
     page = text(site.get("/s/creative/mods", family("milo")))
-    assert "Find mods" in page and "Sodium" in page and "Lithium" in page
+    assert "Find mods" in page and "Searching Modrinth…" in page and not fake.calls
+    assert 'data-results="/s/creative/mods?offset=0&amp;results=1"' in page
+    assert 'href="/s/creative/mods?offset=0&amp;wait=1"' in page
+    page = text(site.get("/s/creative/mods?offset=0&results=1", family("milo")))
+    assert "<html" not in page and "Sodium" in page and "Lithium" in page
     # A mod servers cannot run is left out; an icon from elsewhere is not shown.
     assert "zzzzzzzz" not in page and "evil.example.org" not in page
     assert 'src="https://cdn.modrinth.com/data/AANobbMI/icon.png"' in page
@@ -470,3 +475,30 @@ def test_a_pause_is_never_shortened(fake: FakeModrinth) -> None:
     with pytest.raises(mods.ModrinthFailed):
         racing.search("c", target)
     assert racing.paused_until == 220.0
+
+
+def test_a_kept_answer_costs_no_search(site: Portal, fake: FakeModrinth) -> None:
+    with_mods(site, fake)
+    site.get("/s/creative/mods?q=sodium", maintainer())
+    # The same search again and again: kept, so none of them counts toward the person's limit.
+    for _ in range(portal.SEARCHES_PER_MINUTE + 2):
+        page = text(site.get("/s/creative/mods?q=sodium", maintainer()))
+        assert "Too many searches" not in page
+    assert len(fake.calls) == 1
+    # A kept answer is shown at once, also without q.
+    site.get("/s/creative/mods?offset=0&results=1", maintainer())
+    assert "data-results=" not in text(site.get("/s/creative/mods", maintainer()))
+
+
+def test_the_results_alone_are_the_managers(site: Portal, fake: FakeModrinth) -> None:
+    with_mods(site, fake)
+    assert site.get("/s/creative/mods?results=1", family()).status == 403
+    assert not fake.calls
+
+
+def test_the_search_form_says_it_is_searching(site: Portal, fake: FakeModrinth) -> None:
+    with_mods(site, fake)
+    page = text(site.get("/s/creative/mods", maintainer()))
+    assert 'role="search" data-pending="Searching Modrinth…"' in page
+    script = (pathlib.Path(mods.__file__).parent / "static" / "portal.js").read_text()
+    assert "form.dataset.pending" in script and "[data-results]" in script and "DOMParser" in script

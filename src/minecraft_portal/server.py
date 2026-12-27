@@ -55,10 +55,14 @@ class Server(BaseApplication):  # pylint: disable=abstract-method  # gunicorn's
 
     def load(self) -> Any:
         """The WSGI application (in the worker: the docker backend's engine starts its rounds here,
-        in the process that serves its health check)."""
+        in the process that serves its health check; view fetches the issuer's keys ahead)."""
         worker = self.app.extensions.get("engine")
         if worker is not None:
             threading.Thread(target=worker.run_forever, name="engine", daemon=True).start()
+        # view's sign-in: the issuer's configuration and keys, fetched once ahead.
+        warm = self.app.extensions.get("warm")
+        if warm is not None:
+            threading.Thread(target=warm, name="oidc-warm", daemon=True).start()
         return self.app
 
 

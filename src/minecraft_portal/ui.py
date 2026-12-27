@@ -398,6 +398,8 @@ class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the 
     # The page shows it otherwise in this many seconds (a sent request late, then too old): it
     # is made again then (portal.js, data-refresh); None never.
     refresh: int | None = None
+    # The seconds left of a step that ends by itself (a countdown, counted down by portal.js).
+    ends: int | None = None
 
     def as_json(self) -> dict[str, object]:
         """What /progress reports of it (the texts already made)."""
@@ -411,6 +413,7 @@ class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the 
             "stale": self.stale,
             "failed": self.failed,
             "paused": self.paused,
+            "ends": self.ends,
         }
 
 
@@ -442,15 +445,29 @@ def make_op(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         details.append(words.plain(f"progress_message_{progress.message}"))
     if progress.unit and progress.done is not None and progress.total:
         details.append(words.plain(f"progress_unit_{progress.unit}", done=progress.done, total=progress.total))
+    ends = max(0, int(parse_time(progress.ends_at) - now)) if progress.ends_at else None
     silent = progress.stale_since(now)
-    if silent is not None:
+    if ends is not None and silent is None:
+        # A countdown: its seconds (portal.js counts them down), not an estimate besides.
+        details.append(words.plain("op_countdown", seconds=ends))
+    elif silent is not None:
         # No word for longer than the step may take: say so, not an estimate that no longer holds.
         details.append(words.plain("op_stale", time=when(silent)))
     elif progress.eta is not None:
         details.append(
             words.plain("op_eta", time=duration(progress.eta)) if progress.eta >= 60 else words.plain("op_eta_soon")
         )
-    return Op(key, stage, progress.percent, elapsed, " ".join(details), label, href, silent is not None)
+    return Op(
+        key,
+        stage,
+        progress.percent,
+        elapsed,
+        " ".join(details),
+        label,
+        href,
+        silent is not None,
+        ends=ends if silent is None else None,
+    )
 
 
 def failure_text(words: Words, result: Result) -> str:
@@ -462,6 +479,9 @@ def failure_text(words: Words, result: Result) -> str:
         parts = [words.plain("result_failed", kind=kind)]
     if result.reason:
         parts.append(words.plain(f"result_reason_{result.reason}"))
+    if result.detail:
+        named = "_mod" if result.mod and result.detail in ("missing_dependency", "incompatible_mod") else ""
+        parts.append(words.plain(f"result_detail_{result.detail}{named}", mod=result.mod))
     if result.rolled_back_to:
         parts.append(words.plain("result_rolled_back", pack=result.rolled_back_to))
     return " ".join(parts)

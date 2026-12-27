@@ -1,6 +1,7 @@
 {#- An operation under way (op: ui.Op, or None for nothing): its stage, a bar (its percent, or
     an indeterminate one), the percent, how long it has taken and a detail; data-op its key, which
-    portal.js updates from /progress. upload_box: an upload's own bar, hidden until portal.js
+    portal.js updates from /progress; a countdown's seconds left (data-ends), which it counts down
+    with data-countdown's text. upload_box: an upload's own bar, hidden until portal.js
     sends the form (data-upload) and shows its percent, the note of an unfinished upload to go on
     with (resumable: chosen again) and the note that links open in a new tab meanwhile. failures: what ended badly (ui.Op with
     failed: its text the stage, the time it ended the detail, which a host's result has and the
@@ -9,7 +10,7 @@
 {% from "icons.html" import icon %}
 {% macro bar(op) %}
 {% if op %}
-<div class="op{% if op.stale %} stale{% endif %}" data-op="{{ op.key }}"{% if op.refresh is not none %} data-refresh="{{ op.refresh }}"{% endif %} aria-live="polite">
+<div class="op{% if op.stale %} stale{% endif %}" data-op="{{ op.key }}" data-countdown="{{ t('op_countdown', seconds='{seconds}') }}"{% if op.ends is not none %} data-ends="{{ op.ends }}"{% endif %}{% if op.refresh is not none %} data-refresh="{{ op.refresh }}"{% endif %} aria-live="polite">
 <span class="op-stage">{{ op.stage }}</span>
 <progress max="100"{% if op.percent is not none %} value="{{ op.percent }}"{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</progress>
 <span class="op-meta"><span class="op-percent"{% if op.percent is none %} hidden{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</span>

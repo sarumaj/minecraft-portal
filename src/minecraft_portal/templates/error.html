@@ -1,8 +1,8 @@
 {#- A short page saying what went wrong (key: a fixed text), with the way back (the servers, or
-    the front page without a person). -#}
+    the front page without a person); a failed sign-in offers to sign in again. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = t(key) %}
 {% block cards %}
-<section class="card"><h1 class="sr-only">{{ t(key) }}</h1><p class="callout danger">{{ icon("cross") }}<span>{{ t(key) }}</span></p><p><a href="{{ '/servers' if person_name else '/' }}">{{ t("back") }}</a></p></section>
+<section class="card"><h1 class="sr-only">{{ t(key) }}</h1><p class="callout danger">{{ icon("cross") }}<span>{{ t(key) }}</span></p><p>{% if key == "signin_failed" %}<a class="button go" href="/signin">{{ icon("key") }} {{ t("signin_again") }}</a> {% endif %}<a href="{{ '/servers' if person_name else '/' }}">{{ t("back") }}</a></p></section>
 {% endblock %}

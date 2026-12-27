@@ -240,6 +240,7 @@ def test_progress_reports_every_operation_the_person_may_see(site: Portal) -> No
             "stale": False,
             "failed": False,
             "paused": False,
+            "ends": None,
         },
         f"import-{IMPORT_ID}": {
             "stage": "Checking the archive",
@@ -251,6 +252,7 @@ def test_progress_reports_every_operation_the_person_may_see(site: Portal) -> No
             "stale": False,
             "failed": False,
             "paused": False,
+            "ends": None,
         },
         f"request-{REQUEST_ID}": {
             "stage": "Waiting for the server to take it.",
@@ -262,6 +264,7 @@ def test_progress_reports_every_operation_the_person_may_see(site: Portal) -> No
             "stale": False,
             "failed": False,
             "paused": False,
+            "ends": None,
         },
     }
     # The family: the servers alone (the imports and requests are the maintainers').
@@ -304,6 +307,8 @@ def test_progress_reports_each_watched_things_state(site: Portal) -> None:
         "requests-creative": "none",
         "players-main": "0",
         "players-creative": "0",
+        "join-main": "none",
+        "join-creative": "none",
     }
     assert states(site, maintainer()) == every_server | {
         f"import-{IMPORT_ID}": "done",

@@ -1,0 +1,15 @@
+{#- "Restart now to apply": beside a change that waits for the server's next start (settings,
+    the mods list, the memory tier), the restart behind its confirmation for whoever may restart it
+    (token: the server form's, "" for others) while the server runs (state: the host's); while it
+    sleeps or is stopped, that the change applies when it wakes up or starts; else nothing.
+    Imported with context (t, here). -#}
+{% from "icons.html" import icon %}
+{% macro restart_now(state, token) %}
+{% if state in ("online", "starting") and token %}
+<details class="confirm restart-now"><summary>{{ icon("restart") }}<span class="when-closed">{{ t("restart_now") }}…</span><span class="when-open">{{ t("keep_running") }}</span></summary>
+<div class="confirm-body"><p>{{ t("server_restart_what") }}</p>
+<form method="post" action="/server/restart"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<button class="danger">{{ icon("restart") }} {{ t("server_restart_confirm") }}</button></form></div></details>
+{% elif state in ("sleeping", "stopped") %}<small class="hint">{{ t("applies_at_wake") }}</small>
+{% endif %}
+{% endmacro %}

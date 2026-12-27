@@ -23,6 +23,17 @@ Unreleased section.
 - **pages:** polling slows down (at last once a minute) instead of stopping after half an hour, also after a failed ask; a page with nothing under way looks again every minute, so a start by someone else, players joining, a request the host took or a new backup shows by itself. `/progress` reports `requests-<id>`, `players-<id>` (a number), `backups-<id>` and `lifecycle-<id>` beside the states before.
 - **pages:** a hidden tab no longer polls; when it is shown again (or a page comes back from the back-forward cache) it asks `/progress` at once and its half hour of polling starts anew, so a page left for a while catches up.
 
+### Changed
+
+- **mods:** the mods page comes at once: the most downloaded come after it from Modrinth (the script; without it a link), the search form says "Searching Modrinth…", and only a call Modrinth is asked counts toward a person's limit (a kept answer is free), also on a mod's page.
+- **servers:** "Restart now to apply" beside the settings and the mods list that wait for a restart, for whoever may restart the server, while it runs; while it sleeps, that the change applies when it wakes up.
+- **servers:** the stop, restart and start texts say what happens and how long it takes (the players' warning, the save, a minute or two, several minutes with many mods); the players' countdown (the host's `drain` step with `ends_at`) is counted down to the second.
+- **progress:** a failure's finer cause from the host's result (`detail`: `oom`, `java_version`, `missing_dependency`, `incompatible_mod`, with the `mod` it names) is said in plain words with what to do (a bigger memory tier, the mod to add or remove); another detail adds nothing.
+- **join:** the requester's own requests are watched: a decision shows without a reload, with "Approved: the name may join now".
+- **accounts:** the sign-in link's answer says when it arrives, how long it holds, the spam folder and the limit; an unverified address gets "Send the verification link again" on the profile; the accounts page shows the admins when the last mail could not be sent.
+- **accounts:** a passkey page open longer than its challenge holds is renewed before the ceremony (and says so); a line says "Waiting for your passkey" and "Checking it…"; the issuer's configuration and keys are fetched when the worker starts, and a failed sign-in offers "Sign in again".
+- **downloads:** a pack or backup download can resume (`Accept-Ranges`, `Range` and `If-Range` against its `Last-Modified`, 206/416), and its deadline grows with its size (100 kB/s at least), so a large backup is no longer cut at an hour.
+
 ### Fixed
 
 - **progress:** a stage's text with an apostrophe ("Starting the server's container") is no longer escaped twice on the pages and in `/progress`.

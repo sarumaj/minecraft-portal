@@ -78,6 +78,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import pathlib
 import re
 import secrets
@@ -92,7 +93,7 @@ from typing import Any, BinaryIO, Protocol, cast
 
 from flask import Flask, Response, current_app, g, redirect, render_template, request
 from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTooLarge
-from werkzeug.http import parse_options_header
+from werkzeug.http import http_date, parse_date, parse_options_header, parse_range_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
 from . import (
@@ -221,11 +222,13 @@ LOOKUPS_PER_HOUR = 10
 # The deleted servers' and the access page's states a server is deleted from (a failed creation too).
 DELETABLE = ("active", "failed")
 # Deadlines: a request's form within REQUEST_SECONDS, an upload within Config.upload_seconds (a
-# world's archive within Config.import_seconds), a download within DOWNLOAD_SECONDS (a slow
+# world's archive within Config.import_seconds), a download within download_seconds (a slow
 # reader gives its connection back); each read and
 # write of the socket within SOCKET_SECONDS (server.py serves; the proxy sends whole headers).
 REQUEST_SECONDS = 10
 DOWNLOAD_SECONDS = 3600
+# The slowest pace a download's deadline allows for (bytes a second): a 4 GB backup gets ~12 h.
+DOWNLOAD_RATE = 100_000
 SOCKET_SECONDS = 30
 # A control request just left is shown as sent (?c=) until the host lists it, for an hour at most
 # (an old link shows nothing); after SENT_LATE with since when.
@@ -546,6 +549,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         # Passwords and mailed links: the mail server (SMTP_HOST, view), the limits, the failed
         # password sign-ins by account and by client.
         self.mailer: mailer.Mailer | None = None
+        # The last mail that could not be sent (when, and the error's kind: no address), for the
+        # admins' accounts page.
+        self.mail_failed: tuple[float, str] | None = None
         if config.smtp_host and self.party is not None:
             self.mailer = mailer.Mailer(
                 config.smtp_host,
@@ -1554,6 +1560,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 sender.send(to, title, str(self.words(body, link=link)))
             except (mailer.MailFailed, sqlite3.Error, OSError) as error:
                 print(f"mail not sent: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+                self.mail_failed = (
+                    self.clock(),
+                    str(error) if isinstance(error, mailer.MailFailed) else type(error).__name__,
+                )
 
         # Made and sent apart from the answer: it takes as long whether a mail goes out or not.
         threading.Thread(target=send, name="mail", daemon=True).start()
@@ -1632,6 +1642,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         account = database.account(user)
         if account is None:
             return self.page_error(403, "forbidden")
+        if action == "resend":
+            # The verification link again, to the address the account has (no change: the session
+            # is enough), within the same limit as a change's.
+            if account.email and not account.email_verified and self.link_client_limit.allow(f"user:{user}", now):
+                self.verify_mail(user)
+            return see_other("/profile?m=email_resent")
         stored, _, _ = database.secrets_of(user)
         if stored and form.get("current") is not None and self.password_locked(user):
             return see_other("/profile?m=password_wrong")
@@ -1879,6 +1895,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             link=link,
             made=made,
             invite_days=store.INVITE_DAYS,
+            mail_failed=self.mail_failed,
             servers=[server for server in every.servers if server.active],
             token=(
                 "" if self.config.read_only else make_token(self.config.secret, PURPOSE_ACCOUNTS, who().user or "", now)
@@ -2042,9 +2059,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         now = self.clock()
         states = self.states(here)
         manages = "server.signups" in here.can
+        # The person's own requests watched (portal.js looks every minute): a decision shows.
+        watch = {f"join-{here.server.id}": join_state(states, here.user)}
         return self.page(
             "join.html",
             here=here,
+            **self.polling(watch, []),
             family=True,
             request_token=self.token(here, PURPOSE_REQUEST),
             decide_token=self.token(here, PURPOSE_DECIDE, manages),
@@ -2292,6 +2312,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             states |= server_watch(server, status, failures)
             states |= self.backups_state(server)
             found.extend(self.uploads_under_way(server, now))
+            states |= self.join_watch(server)
             if self.allowed("server.import", server):
                 files = paths_of(self.config, server.id)
                 try:
@@ -2310,6 +2331,18 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         access = {server.id for server in every.servers if self.allowed("server.access", server)}
         states |= {f"lifecycle-{item.id}": item.state for item in every.requests if maintainer or item.server in access}
         return [op for op in found if op is not None], states
+
+    def join_watch(self, server: servers.Server) -> dict[str, str]:
+        """The person's own sign-up requests of a server as a watched state (join-<id>), for
+        whoever may ask to join it; {} for others, or while the files cannot be read."""
+        if not self.allowed("server.join", server):
+            return {}
+        files = paths_of(self.config, server.id)
+        try:
+            listed = signup.request_states(signup.read_requests(files.requests), signup.read_decisions(files.decisions))
+        except Unreadable:
+            return {}
+        return {f"join-{server.id}": join_state(listed, who().user or "")}
 
     def backups_state(self, server: servers.Server) -> dict[str, str]:
         """How many backups of a server the person sees, as a watched state (backups-<id>), for
@@ -2359,7 +2392,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """An offer's hidden fields with its signature (mods.sign_offer)."""
         return offer | {"offer": mods.sign_offer(self.config.secret, here.server, target, offer, self.clock())}
 
-    def mods_page(self, server_id: str) -> Response:
+    def mods_page(self, server_id: str) -> Response:  # pylint: disable=too-many-locals  # the page's parts
         """A server's extra mods: the list for those who see its modpacks (server.packs); for its
         managers and the maintainers also the search at Modrinth (q, offset; the most downloaded
         without q), add, remove and pin (each version on the mod's page)."""
@@ -2377,31 +2410,53 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         offset_text = request.args.get("offset", "0")
         offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
         found, search_error = mods.SearchPage(), ""
-        if may_change:
-            if not self.search_limit.allow(here.user, now):
+        # The most downloaded (no q) not kept yet: the page at once, its results after it
+        # (portal.js asks for them, results=1; without script a link, wait=1). A search asked for
+        # (q) answers with its results: the form said it was searching.
+        fragment = request.args.get("results") == "1"
+        later = may_change and not (query or fragment or request.args.get("wait") == "1")
+        later = later and not self.modrinth.search_kept(query, target, offset)
+        if may_change and not later:
+            try:
+                found = self.modrinth.search(query, target, offset, lambda: self.search_limit.allow(here.user, now))
+            except mods.ModrinthLimited:
                 search_error = "mods_search_limit"
-            else:
-                try:
-                    found = self.modrinth.search(query, target, offset)
-                except mods.ModrinthFailed:
-                    search_error = "mods_search_failed"
+            except mods.ModrinthFailed:
+                search_error = "mods_search_failed"
         offers = {hit.project: self.offer_fields(here, target, hit.offer()) for hit in found.hits} if may_change else {}
+        results: dict[str, Any] = {
+            "here": here,
+            "listed": listed,
+            "token": self.token(here, PURPOSE_MODS, may_change),
+            "query": query,
+            "found": found,
+            "offers": offers,
+            "page_size": mods.PAGE,
+            "offset_max": mods.OFFSET_MAX,
+            "search_error": search_error,
+        }
+        if fragment:
+            if not may_change:
+                return self.page_error(403, only_for("server.mods"), here)
+            # The results alone, for portal.js to put in place (no page around them).
+            html = render_template("mods_results.html", t=self.words, **results)
+            response = Response(html, 200, content_type="text/html; charset=utf-8")
+            response.headers["Content-Security-Policy"] = MODS_CSP
+            return response
+        address = f"{here.server.href('mods')}?{urllib.parse.urlencode({'offset': offset})}"
         response = self.page(
             "mods.html",
-            here=here,
+            later=later,
+            results_href=f"{address}&results=1",
+            wait_href=f"{address}&wait=1",
             target=target,
-            listed=listed,
             may_change=may_change,
-            token=self.token(here, PURPOSE_MODS, may_change),
             waiting=bool(listed.updated) and status.mods_applied != listed.updated,
+            state=status.state,
+            restart_token=self.token(here, PURPOSE_SERVER, "server.restart" in here.can),
             reported=bool(status.mods_applied),
             failed=[mod for mod in listed.mods if mod.project in status.mods_failed],
-            query=query,
-            found=found,
-            offers=offers,
-            page_size=mods.PAGE,
-            offset_max=mods.OFFSET_MAX,
-            search_error=search_error,
+            **results,
             when=ui.when,
             message=self.message(),
         )
@@ -2420,12 +2475,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         listed = mods.read_mods(self.config.mods_dir, here.server)
         hit: mods.Hit | None = None
         versions: tuple[mods.Version, ...] = ()
-        limited = not self.search_limit.allow(here.user, self.clock())
-        failed = limited
+        limited = failed = False
+
+        def allow() -> bool:
+            # Counted only for a call Modrinth is asked (a kept answer costs nothing).
+            return self.search_limit.allow(here.user, self.clock())
+
         try:
-            if not limited:
-                hit = self.modrinth.project(project)
-                versions = self.modrinth.versions(project, target) if hit is not None else ()
+            hit = self.modrinth.project(project, allow)
+            versions = self.modrinth.versions(project, target, allow) if hit is not None else ()
+        except mods.ModrinthLimited:
+            limited = failed = True
         except mods.ModrinthFailed:
             failed = True
         if hit is None and not failed:
@@ -2527,7 +2587,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def backup_download(self, server_id: str, name: str) -> Response:
         """A world backup, as a file to save (the server's managers and the maintainers; a final
-        one the maintainers alone), streamed until DOWNLOAD_SECONDS are up."""
+        one the maintainers alone), streamed (attachment: a range of it to resume)."""
         here = self.visit(server_id, "server.backups")
         if isinstance(here, Response):
             return here
@@ -2550,8 +2610,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return {str(key): str(value) for key, value in items if ACCOUNT.fullmatch(str(value))}
 
     def download(self, server_id: str, name: str) -> Response:
-        """A server's pack, as a file to save (server.packs, as its page), streamed until
-        DOWNLOAD_SECONDS are up."""
+        """A server's pack, as a file to save (server.packs, as its page), streamed and
+        resumable (attachment)."""
         here = self.visit(server_id, "server.packs")
         if isinstance(here, Response):
             return here
@@ -3719,6 +3779,15 @@ def lifecycle_watch(
     return watch
 
 
+def join_state(states: list[signup.Json], user: str) -> str:
+    """The person's own sign-up requests of a server as a watched state (the join page,
+    /progress): a digest of their ids and states, nobody's name."""
+    listed = ",".join(
+        f"{item.get('id', '')}={item.get('status', '')}" for item in states if item.get("requested_by") == user
+    )
+    return hashlib.sha256(listed.encode()).hexdigest()[:12] if listed else "none"
+
+
 def requests_state(status: control.Status) -> str:
     """The host's list of a server's control requests as a watched state (the server and backups
     pages, /progress): a digest of their ids and states, so a request the host takes, finishes or
@@ -3779,20 +3848,56 @@ def upload_query(server: servers.Server) -> str:
 
 def attachment(opened: tuple[BinaryIO, int], name: str, kind: str) -> Response:
     """A file opened for its download (a pack, a backup): an attachment under its name (a
-    fallback of safe characters, and the name itself encoded), streamed."""
+    fallback of safe characters, and the name itself encoded), streamed; one byte range of it
+    (Range, 206) when asked for and the file is the one the range was for (If-Range: its
+    Last-Modified), so a browser resumes a download cut short; 416 for a range beyond it."""
     file, length = opened
     fallback = re.sub(r"[^A-Za-z0-9 ._+-]", "_", name)
     disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
-    headers = {"Content-Disposition": disposition, "Content-Length": str(length)}
-    return Response(stream(file), 200, headers, content_type=kind, direct_passthrough=True)
+    modified = int(os.fstat(file.fileno()).st_mtime)
+    headers = {"Content-Disposition": disposition, "Accept-Ranges": "bytes", "Last-Modified": http_date(modified)}
+    start, size, status = 0, length, 200
+    bounds = asked_range(length, modified)
+    if bounds == (-1, -1):
+        file.close()
+        return Response(b"", 416, {"Content-Range": f"bytes */{length}", "Accept-Ranges": "bytes"})
+    if bounds is not None:
+        start, size, status = bounds[0], bounds[1] - bounds[0], 206
+        headers["Content-Range"] = f"bytes {start}-{bounds[1] - 1}/{length}"
+        file.seek(start)
+    headers["Content-Length"] = str(size)
+    return Response(stream(file, size), status, headers, content_type=kind, direct_passthrough=True)
 
 
-def stream(file: BinaryIO) -> Iterator[bytes]:
-    """A file's content in chunks, closed at the end, until DOWNLOAD_SECONDS are up."""
-    deadline = time.monotonic() + DOWNLOAD_SECONDS
+def asked_range(length: int, modified: int) -> tuple[int, int] | None:
+    """The one byte range a download asks for (Range: bytes, a single range) as (start, end), when
+    it is for this file (If-Range none, or the file's Last-Modified, modified); None for the whole
+    file; (-1, -1) for a range beyond its length."""
+    wanted = parse_range_header(request.headers.get("Range"))
+    condition = request.headers.get("If-Range")
+    stamp_of = parse_date(condition) if condition else None
+    same = condition is None or (stamp_of is not None and int(stamp_of.timestamp()) == modified)
+    if wanted is None or wanted.units != "bytes" or len(wanted.ranges) != 1 or not same:
+        return None
+    bounds = wanted.range_for_length(length)
+    return (-1, -1) if bounds is None else bounds
+
+
+def stream(file: BinaryIO, size: int) -> Iterator[bytes]:
+    """size bytes of a file in chunks, closed at the end, within a deadline the size's (at least
+    DOWNLOAD_SECONDS, else the time it takes at DOWNLOAD_RATE): a slow reader of a large backup
+    is not cut off, one that stalls gives its connection back (SOCKET_SECONDS)."""
+    deadline = time.monotonic() + download_seconds(size)
+    left = size
     with file:
-        while (chunk := file.read(CHUNK)) and time.monotonic() < deadline:
+        while left > 0 and (chunk := file.read(min(CHUNK, left))) and time.monotonic() < deadline:
+            left -= len(chunk)
             yield chunk
+
+
+def download_seconds(size: int) -> float:
+    """The time a download of size bytes may take (README, Downloads)."""
+    return max(float(DOWNLOAD_SECONDS), size / DOWNLOAD_RATE)
 
 
 def moved(location: str) -> Response:
@@ -3820,7 +3925,7 @@ def legacy_file(page: str) -> Callable[..., Response]:
     return answer
 
 
-def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the handlers are its locals
+def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-branches  # its handlers
     config: Config, clock: Callable[[], float] = time.time
 ) -> Flask:
     """The portal in the configured mode: its routes alone, every answer with the security
@@ -3868,6 +3973,10 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
         route("/healthz", "healthz", lambda: plain(200, "ok\n"))
     for path in (*WRITER_PATHS, *LIFECYCLE_PATHS):
         route(path, path, functools.partial(portal.writer, path), ("GET", "POST"))
+    if view and portal.client is not None:
+        # The issuer's configuration and keys fetched once the worker serves (server.py), so the
+        # first sign-in after a start does not wait for them.
+        app.extensions["warm"] = portal.client.warm
     if view:
         route("/", "front_page", portal.front_page)
         route("/servers", "servers_page", portal.servers_page)
@@ -3898,7 +4007,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements  # the ha
                     f"/auth/{name}/callback", f"oauth_callback_{name}", functools.partial(portal.oauth_callback, name)
                 )
                 route(f"/auth/{name}/link", f"oauth_link_{name}", functools.partial(portal.oauth_link, name), ("POST",))
-            for action in ("password", "totp", "email"):
+            for action in ("password", "totp", "email", "resend"):
                 route(
                     f"/profile/{action}", f"profile_{action}", functools.partial(portal.post_methods, action), ("POST",)
                 )
