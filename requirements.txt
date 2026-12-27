@@ -8,7 +8,7 @@ gunicorn==27.0.1
 pycasbin==2.8.0
 simpleeval==1.0.8
 wcmatch==13.0.2
-bracex==3.2.4
+bracex==3.4
 # The local accounts' passwords (passwords.py): argon2id by argon2-cffi (MIT; the reference
 # implementation's bindings, wheels for musl), and its own dependencies.
 argon2-cffi==25.1.0
