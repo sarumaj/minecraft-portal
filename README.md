@@ -358,27 +358,55 @@ Long operations show how far they are when the host reports it (a `progress` obj
 files, [File contracts](#file-contracts)): a world import (checking, unpacking, backing up, putting
 it in place, starting), a start or wake-up (the modpack, the container, Minecraft loading, the
 spawn area), a modpack switch, a creation and a deletion. The pages show the stage's fixed text, a
-bar (its percent, or a moving bar while the host gives none) and how long it has taken: the server
-page and the servers' cards a server's, the import page each import's, the servers page each
-lifecycle request's. A host that reports no progress (one written before it) leaves the pages as
-they were: the states alone, and a bar without stage while something waits or runs.
+bar (its percent, or a moving bar while the host gives none), how long it has taken and, when the
+host says, the step of all steps ("Step 3 of 6"), the units done ("12 of 40 mods") and the time
+left ("About 2 min left"): the server page, the backups page and the servers' cards a server's,
+the import page each import's, the servers page each lifecycle request's. A host that reports no
+progress (one written before it) leaves the pages as they were: the states alone, and a bar
+without stage while something waits or runs.
 
 ![A server's status while it starts: Starting, the stage Minecraft is loading with its bar at
 62 percent for 1 minute, then the players, version and modpack](docs/screenshots/server-starting.png)
 
+**What runs where.** Everything that takes long runs on the host, never in the page: a world
+import, a start or restart, a modpack switch, a backup, a restore, a creation or deletion. The forms
+only ask for it (a request file, [File contracts](#file-contracts)) and the host's job does it, so
+leaving the page, reloading it, hiding or closing the tab never stops it; its state and progress
+are read from the host's status files on every page. Only an upload is the browser's: it runs as
+long as its page is open (below).
+
+**Under way, on every page.** The top bar of every page of the signed-in lists what is under way
+for the person (a server starting or being changed, a control request such as a backup or a
+restore not finished; for the maintainers also the imports and lifecycle requests), each with its
+stage and percent and a link to the page that shows it; a `<details>` element, so it opens without
+the script too; what failed is listed there too (How it ended, [File contracts](#file-contracts))
+until dismissed. After another page, a reload or a new tab the list is there at once (it is made
+with the page), and the script keeps it up to date (without the script it is as of the page's
+load: only a page that shows an operation's bar refreshes itself).
+
+![The join page with the top bar's "1 under way" open: the server Minecraft at Step 6 of 8,
+Downloading the modpack's files, 30 percent, and the note that it goes on without the
+page](docs/screenshots/running.png)
+
 While a page shows something under way (or a form just asked for something), it refreshes
 itself: the portal's script (`/static/portal.js`, the only one, never inline) asks `GET /progress`
-every four seconds, updates the bars, and reloads the page when an operation it shows ends, one
-it would show begins or the state of what it shows changes (so a start that ends before the
-first poll still shows its outcome), never while an upload runs; it stops after half an hour
-(two minutes when only a form's answer started it). Without the script a page showing an
-operation reloads every 15 seconds (`<noscript>` refresh). `/progress` answers the signed-in alone
-(403 otherwise) with `{"ops": {"<key>": {"stage", "percent", "elapsed", "detail"}}, "states":
-{"<key>": "<state>"}}`: the texts made by the portal, keys `server-<id>` (its state the registry's
-and the game's, `active/online`), `import-<id>` and `request-<id>` (both the maintainers'),
-nobody's name, `no-store`. The script also sends the pack and world
-upload forms itself to show the upload's percent, then follows the portal's answer as the form
-would; without it the form posts as before (the browser shows its own progress).
+every four seconds, updates the bars and the top bar's list, and reloads the page when an
+operation it shows ends, one it would show begins or the state of what it shows changes (so a start
+that ends before the first poll still shows its outcome), never while an upload runs; it stops
+after half an hour (two minutes when only a form's answer started it). A hidden tab asks nothing;
+when it is shown again (or a page comes back from the browser's back-forward cache) the script
+asks at once and counts its half hour anew, so a page left for a while catches up at once. Without
+the script a page showing an operation reloads every 15 seconds (`<noscript>` refresh).
+`/progress` answers the signed-in alone (403 otherwise) with `{"ops": {"<key>": {"stage",
+"percent", "elapsed", "detail", "label", "href", "stale", "failed"}}, "states": {"<key>":
+"<state>"}}`: the texts made by the portal (`label` the server's title, `href` the page that shows
+it, `stale` no news within the step's time, `failed` an outcome, not under way), keys `server-<id>`
+(its state the registry's and the game's, `active/online`), `import-<id>` (whoever may see the
+server's import page), `request-<id>` (the maintainers'), `failed-<id>-…` (what ended badly),
+nobody's name, `no-store`. A page that showed nothing under way still notes the states it shows:
+when its tab is shown again, it compares them once and reloads if one changed. The script also
+sends the pack and world upload forms itself to show the upload's percent, then follows the
+portal's answer as the form would; without it the form posts as before (the browser shows its own progress).
 
 ## Mods
 
@@ -1101,23 +1129,64 @@ the file holds no grant. `minecraft` (optional, at most 20) are the person's Min
 approved on a server's whitelist (or, on main, one of `RESERVED`) lets them start it. Where it
 names any for a person, their profile's names do not count (the host's file wins).
 
-**Progress (optional, every status file below that has a place for it):** while an operation
-runs, the host may add to its entry
+**Progress (optional, every status file below that has a place for it):** the one interface for
+any host job's progress. While an operation runs, the host may add to its entry
 
 ```json
-"progress": {"stage": "<key>", "percent": 42, "started_at": "2026-12-26T10:00:00Z", "message": "<key>"}
+"progress": {"stage": "<key>", "percent": 42, "started_at": "2026-12-26T10:00:00Z", "message": "<key>",
+             "step": 3, "steps": 6, "done": 12, "total": 40, "unit": "mods", "eta": 130,
+             "updated": "2026-12-26T10:01:30Z", "step_max": 900}
 ```
 
 `stage` a key (`[a-z][a-z_]{0,31}`; without one there is no progress); the pages have texts for
-`check`, `unpack`, `backup`, `place`, `start` (an import), `stopping`, `pack`, `mods`,
+`check`, `unpack`, `backup`, `place`, `start` (an import), `stopping`, `pack`, `install`, `mods`,
 `container`, `loading`, `spawn` (a start, a wake-up, a modpack switch), `prepare`, `files`,
 `network`, `panel`, `proxy`, `jobs`, `drain`, `move`, `remove` (a creation, undeletion or
-deletion), and a generic one for another key. `percent` a whole number from 0 to 100 (missing or
-`null`: not known), `started_at` when the operation began (the time it has taken is shown),
-`message` an optional detail of `downloading`, `waiting_lock`, `slow` (others ignored). It counts
-only on an import or lifecycle request `running`, and on a server `starting` or `busy`: the host
-drops it when the operation ends. Places: `servers-status`'s `requests.<id>.progress`,
-`import-status`'s `imports.<id>.progress`, `control-status`'s `servers.<id>.server.progress`.
+deletion), and a generic one for another key. Every other field is optional, and one that is not
+as described is ignored alone:
+
+| Field        | What                                                                                     | Shown as                       |
+|--------------|------------------------------------------------------------------------------------------|--------------------------------|
+| `percent`    | how far the operation (or its step) is, 0 to 100; `null`: not known                      | the bar (moving while unknown) |
+| `started_at` | when the operation began (UTC, `YYYY-MM-DDTHH:MM:SSZ`)                                   | "for 3 min"                    |
+| `message`    | a detail: `downloading`, `waiting_lock`, `slow`                                          | its fixed text                 |
+| `step`       | the step under way, 1 to `steps` (only with `steps`)                                     | "Step 3 of 6: …"               |
+| `steps`      | how many steps the operation has, 1 to 100                                               | (with `step`)                  |
+| `done`       | the step's units done, 0 to `total` (only with `total`)                                  | "12 of 40 mods."               |
+| `total`      | the step's units in all, 1 to 10 000 000; without `percent`, `done` of it is the percent | (with `done`)                  |
+| `unit`       | what `done` and `total` count: `files`, `mods`, `mb`, `chunks` (another: no units shown) | (with `done`)                  |
+| `eta`        | the host's estimate of the seconds left, 0 to 86 400 (from its earlier runs)             | "About 2 min left."            |
+| `updated`    | when the host last wrote it (at least every minute while it works)                       | no news since, below           |
+| `step_max`   | the step's longest expected seconds, 1 to 86 400; default 600                            | (with `updated`)               |
+
+**No news.** When `updated` is older than `step_max` (else ten minutes), the pages say "No news
+from the server since …", with what to do, instead of the time left, and the bar stops
+moving: a job that died never leaves an endless spinner.
+
+It counts only on an import or lifecycle request `running`, and on a server `starting` or `busy`:
+the host drops it when the operation ends. Places: `servers-status`'s `requests.<id>.progress`,
+`import-status`'s `imports.<id>.progress`, `control-status`'s `servers.<id>.server.progress` (a
+start, a wake-up, a restart, a modpack switch, a backup, a restore). A host that writes fewer
+fields, or none, shows less: the pages never wait for one.
+
+**How it ended (optional, `control-status`'s `servers.<id>.server.result`):** the host keeps the
+outcome of a server's last job beside its state, replacing it with the next job's:
+
+```json
+"result": {"kind": "pack", "state": "failed", "stage": "install", "reason": "download_failed",
+           "rolled_back_to": "Family 1.0.mrpack", "finished_at": "2026-12-26T10:04:00Z"}
+```
+
+`kind` one of `pack` (a modpack switch), `start`, `restart`, `backup`, `restore`, `mods`, `import`;
+`state` `done` or `failed`; `finished_at` required (the time it ended); optional `stage` (the stage
+key it failed in), `reason` (`version_mismatch`, `loader_mismatch`, `download_failed`, `unhealthy`,
+`backup_failed`, `copy_failed`, `no_space`, `stop_failed`, `timeout`, `error`; another key reads as
+`error`) and `rolled_back_to` (the pack the server went back to, an upload's name). A `failed` one
+is shown for a day after it ended, to everyone who sees the server, as an alert on the server page
+(and, a modpack switch's, on the modpack page) and in the top bar's list, with a Dismiss button
+(the script; remembered by the browser): what failed and at which step, why in plain words, the
+pack it went back to, and what to do. The pack job's `applied/<id>/.failed` marker (below) is
+shown the same way, as long as the host keeps it, also from a host that writes no `result`.
 
 **`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside
 it `.profiles.json.lock`, renamed into place, 0640, at most 1.5 MB; read by `view` and `control`): a

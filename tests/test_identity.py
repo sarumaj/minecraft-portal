@@ -207,7 +207,7 @@ def test_the_files_still_refuse_a_name_outside_the_allowlist() -> None:
 def test_the_servers_page_and_the_switcher_have_the_same_frame(site: Portal) -> None:
     for target in ("/servers", "/s/creative/packs"):
         shown = text(site.get(target, family() | {"remote-name": "Alice"}))
-        assert '<a class="skip" href="#main">Skip to content</a>' in shown and '<main id="main">' in shown
+        assert '<a class="skip" href="#main">Skip to content</a>' in shown and '<main id="main"' in shown
         assert '<span class="name">Alice</span>' in shown and "<span>Signed in as Alice</span>" in shown
     shown = text(site.get("/s/creative/packs", family()))
     # The switcher is in the server strip, below the top bar.

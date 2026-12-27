@@ -17,7 +17,7 @@ from markupsafe import Markup, escape
 from .texts import TEXTS
 from .control import parse_time
 from .packs import Pack, safe_name
-from .progress import Progress
+from .progress import Progress, Result
 from .servers import Server
 from .signup import DECISIONS, Json
 
@@ -85,6 +85,11 @@ class Words:  # pylint: disable=too-few-public-methods  # the texts, as the temp
     def __call__(self, key: str, **fields: object) -> Markup:
         """The text, escaped, with its fields escaped too."""
         return escape(TEXTS[key]).format(**{"group": self.group, **fields})
+
+    def plain(self, key: str, **fields: object) -> str:
+        """The text as plain text, for what is escaped where it is shown (an operation's texts: by
+        the template, and by portal.js setting them as text)."""
+        return TEXTS[key].format(**{"group": self.group, **fields})
 
 
 def role_key(role: str) -> str:
@@ -368,20 +373,38 @@ def xp_class(online: int, most: int) -> str:
 
 
 @dataclasses.dataclass(frozen=True)
-class Op:
+class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the header's list show
     """A long operation under way as a page shows it (progress.html) and /progress reports it: its
-    key on the page (server-<id>, import-<id>, request-<id>), the stage's text, how far in percent
-    (None: an indeterminate bar), how long it has taken ("" not known) and a detail ("" none)."""
+    key on the page (server-<id>, import-<id>, request-<id>), the stage's text (with its step when
+    known), how far in percent (None: an indeterminate bar), how long it has taken ("" not known), a
+    detail ("" none: the host's message, the units done, the time left); for the header's list of
+    what is under way (base.html) whose it is (label, a server's title) and the page that shows it
+    (href)."""
 
     key: str
     stage: str
     percent: int | None = None
     elapsed: str = ""
     detail: str = ""
+    label: str = ""
+    href: str = ""
+    # No word from the host for longer than its step may take (detail says since when).
+    stale: bool = False
+    # Not under way but ended badly (a failure: stage its text), shown until dismissed.
+    failed: bool = False
 
     def as_json(self) -> dict[str, object]:
         """What /progress reports of it (the texts already made)."""
-        return {"stage": self.stage, "percent": self.percent, "elapsed": self.elapsed, "detail": self.detail}
+        return {
+            "stage": self.stage,
+            "percent": self.percent,
+            "elapsed": self.elapsed,
+            "detail": self.detail,
+            "label": self.label,
+            "href": self.href,
+            "stale": self.stale,
+            "failed": self.failed,
+        }
 
 
 def duration(seconds: float) -> str:
@@ -393,14 +416,45 @@ def duration(seconds: float) -> str:
     return f"{minutes} min" if minutes < 60 else f"{minutes // 60} h {minutes % 60:02d} min"
 
 
-def make_op(words: Words, key: str, progress: Progress | None, fallback: str, now: float) -> Op:
+def make_op(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # an op's parts
+    words: Words, key: str, progress: Progress | None, fallback: str, now: float, label: str = "", href: str = ""
+) -> Op:
     """An operation under way: the host's progress when it reports one (its stage's text, else a
-    generic one; its percent; the time since started_at), else the fallback text (op_<fallback>)
-    with no percent."""
+    generic one, with its step of steps; its percent; the time since started_at; its message, the
+    units done of their total and the time left), else the fallback text (op_<fallback>) with no
+    percent; label and href for the header's list."""
     if progress is None:
-        return Op(key, str(words(f"op_{fallback}")))
-    stage = str(words(f"stage_{progress.stage}" if progress.stage else "stage_working"))
+        return Op(key, words.plain(f"op_{fallback}"), label=label, href=href)
+    stage = words.plain(f"stage_{progress.stage}" if progress.stage else "stage_working")
+    if progress.step and progress.steps:
+        stage = words.plain("op_step", step=progress.step, steps=progress.steps, stage=stage)
     started = parse_time(progress.started_at) if progress.started_at else 0.0
-    elapsed = str(words("op_elapsed", time=duration(now - started))) if started else ""
-    detail = str(words(f"progress_message_{progress.message}")) if progress.message else ""
-    return Op(key, stage, progress.percent, elapsed, detail)
+    elapsed = words.plain("op_elapsed", time=duration(now - started)) if started else ""
+    details: list[str] = []
+    if progress.message:
+        details.append(words.plain(f"progress_message_{progress.message}"))
+    if progress.unit and progress.done is not None and progress.total:
+        details.append(words.plain(f"progress_unit_{progress.unit}", done=progress.done, total=progress.total))
+    silent = progress.stale_since(now)
+    if silent is not None:
+        # No word for longer than the step may take: say so, not an estimate that no longer holds.
+        details.append(words.plain("op_stale", time=when(silent)))
+    elif progress.eta is not None:
+        details.append(
+            words.plain("op_eta", time=duration(progress.eta)) if progress.eta >= 60 else words.plain("op_eta_soon")
+        )
+    return Op(key, stage, progress.percent, elapsed, " ".join(details), label, href, silent is not None)
+
+
+def failure_text(words: Words, result: Result) -> str:
+    """A failed operation's text: what failed and in which stage, why, and the pack it went back to."""
+    kind = words.plain(f"result_kind_{result.kind}")
+    if result.stage:
+        parts = [words.plain("result_failed_in", kind=kind, stage=words.plain(f"stage_{result.stage}"))]
+    else:
+        parts = [words.plain("result_failed", kind=kind)]
+    if result.reason:
+        parts.append(words.plain(f"result_reason_{result.reason}"))
+    if result.rolled_back_to:
+        parts.append(words.plain("result_rolled_back", pack=result.rolled_back_to))
+    return " ".join(parts)

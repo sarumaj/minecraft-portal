@@ -1,15 +1,16 @@
 {#- The pack page (ui.pack_page): the server's modpack with its download and how to import it,
     every uploaded one (the server's marked), and for a maintainer (token: the packs form's
     token, "" for anyone else) the upload (its percent with the script: upload_box) and deletions
-    (each behind a confirmation). -#}
+    (each behind a confirmation); a failed modpack switch the host reports (failures). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
-{% from "progress.html" import upload_box with context %}
+{% from "progress.html" import upload_box, failures as failure_cards with context %}
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
 {% block cards %}
 <h1>{{ t("pack_title") }}</h1>
 <p class="muted">{{ t("pack_intro") }}</p>
+{{ failure_cards(failures) }}
 <section class="card{% if page.top is not none %} current{% endif %}" aria-labelledby="h-current">
 <h2 id="h-current">{{ t("current_heading") }}</h2>
 {% if page.top is none %}<p class="muted">{{ t(page.top_key) }}</p>

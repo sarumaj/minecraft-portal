@@ -110,6 +110,25 @@ code,.addr{font-family:var(--mono);font-size:.95em}
 .sign-out:hover{background:var(--surface-2)}
 .sign-out-form{display:inline-flex;margin:0}
 button.sign-out{background:transparent;font:inherit;font-weight:600;cursor:pointer;box-shadow:none}
+/* the header's list of what is under way (base.html .running, portal.js keeps it up to date) */
+.running{position:relative}
+.running summary{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;padding:0 .7rem;cursor:pointer;list-style:none;font-weight:700;color:var(--warn);background:var(--warn-soft);border:3px solid var(--edge)}
+.running summary::-webkit-details-marker{display:none}
+.running-body{position:absolute;left:0;top:calc(100% + .4rem);z-index:4;width:min(22rem,calc(100vw - 2rem));padding:.75rem 1rem;background:var(--surface);border:3px solid var(--edge);box-shadow:0 6px 0 var(--drop)}
+.running-hint{margin:0 0 .5rem;font-size:.9rem;color:var(--muted)}
+.running-list{margin:0;padding:0;list-style:none;display:grid;gap:.4rem}
+.running-list a{display:flex;flex-direction:column;min-height:2.75rem;justify-content:center;color:var(--ink);text-decoration:none}
+.running-list a:hover strong{text-decoration:underline}
+.running-list span{font-size:.9rem;color:var(--muted)}
+.running.has-failed summary{color:var(--danger);background:var(--danger-soft)}
+.running-list li.failed strong{color:var(--danger)}
+.failure{background:var(--danger-soft);box-shadow:0 -3px 0 var(--danger),0 3px 0 var(--danger),-3px 0 0 var(--danger),3px 0 0 var(--danger)}
+.failure .px{color:var(--danger)}
+.failure p{margin:0 0 .4rem}
+/* no news from the host for longer than its step may take: no endless motion */
+.op.stale progress:indeterminate{animation:none}
+.op.stale .op-detail{color:var(--warn);font-weight:600}
+@media (max-width:40rem){.running-body{position:fixed;left:1rem;right:1rem;top:auto;width:auto}}
 main{flex:1 0 auto;width:100%;max-width:52rem;margin:0 auto;padding:1.75rem 1rem 1.5rem}
 .footer{position:relative;margin-top:2.5rem;padding:1.4rem 1rem 1.6rem;background:var(--dirt-lo);color:var(--dirt-ink);font-size:.9rem;
   background-image:linear-gradient(90deg,rgba(0,0,0,.14) 50%,transparent 50%),linear-gradient(rgba(255,255,255,.06) 50%,transparent 50%);
