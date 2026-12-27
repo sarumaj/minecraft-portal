@@ -16,8 +16,11 @@
   const problem = form.querySelector("[data-passkey-error]");
   const status = form.querySelector("[data-passkey-status]");
   const loaded = Date.now();
-  // A page older than this has a challenge that may end during the ceremony.
-  const FRESH_MS = 210000;
+  // The challenge's life (the ceremony's cookie), the time kept for the answer's post, and the
+  // least time a ceremony gets: a page older than that is renewed first.
+  const CHALLENGE_MS = 300000;
+  const POST_MS = 20000;
+  const LEAST_MS = 90000;
   const RENEWED = "passkey-renewed";
   const say = (text) => {
     if (status) {
@@ -53,11 +56,11 @@
     form.elements.namedItem(name).value = buffer ? encoded(buffer) : "";
   };
   const data = form.dataset;
-  // Within the ceremony's cookie (five minutes).
-  const timeout = 240000;
   start.hidden = false;
   start.addEventListener("click", async () => {
-    if (Date.now() - loaded > FRESH_MS) {
+    // What is left of the challenge's life, less the post: the ceremony's timeout.
+    const timeout = Math.min(240000, CHALLENGE_MS - POST_MS - (Date.now() - loaded));
+    if (timeout < LEAST_MS) {
       try {
         window.sessionStorage.setItem(RENEWED, "1");
       } catch {

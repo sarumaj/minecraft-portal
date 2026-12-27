@@ -32,7 +32,7 @@ Unreleased section.
 - **join:** the requester's own requests are watched: a decision shows without a reload, with "Approved: the name may join now".
 - **accounts:** the sign-in link's answer says when it arrives, how long it holds, the spam folder and the limit; an unverified address gets "Send the verification link again" on the profile; the accounts page shows the admins when the last mail could not be sent.
 - **accounts:** a passkey page open longer than its challenge holds is renewed before the ceremony (and says so); a line says "Waiting for your passkey" and "Checking it…"; the issuer's configuration and keys are fetched when the worker starts, and a failed sign-in offers "Sign in again".
-- **downloads:** a pack or backup download can resume (`Accept-Ranges`, `Range` and `If-Range` against its `Last-Modified`, 206/416), and its deadline grows with its size (100 kB/s at least), so a large backup is no longer cut at an hour.
+- **downloads:** a pack or backup download can resume (`Accept-Ranges`, `Range` and `If-Range` against its `ETag`, 206/416), and its deadline grows with its size (100 kB/s at least), so a large backup is no longer cut at an hour.
 
 ### Fixed
 

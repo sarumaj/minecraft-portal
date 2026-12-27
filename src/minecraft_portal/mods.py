@@ -478,10 +478,13 @@ class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings,
             kept = self.kept.get(url)
             if kept is not None and now < kept[0]:
                 return kept[1]
+            # Modrinth's pause first: a call that would not be made costs the person nothing.
+            if now < self.paused_until:
+                raise ModrinthFailed("rate limited")
         if allow is not None and not allow():
             raise ModrinthLimited("the person's searches")
         with self.lock:
-            if now < self.paused_until or not self.limit.allow("modrinth", now):
+            if not self.limit.allow("modrinth", now):
                 raise ModrinthFailed("rate limited")
         status, headers, body = self.fetcher(url, self.headers)
         if status == 429 or headers.get("x-ratelimit-remaining") == "0":

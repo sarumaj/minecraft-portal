@@ -70,6 +70,7 @@
       delete element.dataset.endsAt;
     } else {
       delete element.dataset.ends;
+      setText(element, ".op-countdown", "");
     }
   }
 
@@ -81,7 +82,7 @@
         element.dataset.endsAt = String(Date.now() + Number(element.dataset.ends) * 1000);
       }
       const left = Math.max(0, Math.round((Number(element.dataset.endsAt) - Date.now()) / 1000));
-      setText(element, ".op-detail", element.dataset.countdown.replace("{seconds}", String(left)));
+      setText(element, ".op-countdown", element.dataset.countdown.replace("{seconds}", String(left)));
     });
   }
   window.setInterval(countdowns, 1000);
@@ -427,7 +428,11 @@
   // Modrinth only now): the portal's own HTML of them put in place, else its failure's text.
   document.querySelectorAll("[data-results]").forEach(function (box) {
     fetch(box.dataset.results, { credentials: "same-origin", headers: { Accept: "text/html" } })
-      .then((answer) => (answer.ok ? answer.text() : Promise.reject(new Error(String(answer.status)))))
+      .then(function (answer) {
+        // The results alone (their header), never a page a redirect led to (a sign-in).
+        const fragment = answer.ok && !answer.redirected && answer.headers.get("X-Portal-Fragment") === "mods";
+        return fragment ? answer.text() : Promise.reject(new Error(String(answer.status)));
+      })
       .then(function (html) {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         box.replaceChildren(...parsed.body.childNodes);

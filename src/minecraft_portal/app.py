@@ -93,7 +93,7 @@ from typing import Any, BinaryIO, Protocol, cast
 
 from flask import Flask, Response, current_app, g, redirect, render_template, request
 from werkzeug.exceptions import HTTPException, MethodNotAllowed, RequestEntityTooLarge
-from werkzeug.http import http_date, parse_date, parse_options_header, parse_range_header
+from werkzeug.http import http_date, parse_options_header, parse_range_header
 from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDecoder, NeedData
 
 from . import (
@@ -2440,7 +2440,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 return self.page_error(403, only_for("server.mods"), here)
             # The results alone, for portal.js to put in place (no page around them).
             html = render_template("mods_results.html", t=self.words, **results)
-            response = Response(html, 200, content_type="text/html; charset=utf-8")
+            response = Response(html, 200, {"X-Portal-Fragment": "mods"}, content_type="text/html; charset=utf-8")
             response.headers["Content-Security-Policy"] = MODS_CSP
             return response
         address = f"{here.server.href('mods')}?{urllib.parse.urlencode({'offset': offset})}"
@@ -3849,15 +3849,22 @@ def upload_query(server: servers.Server) -> str:
 def attachment(opened: tuple[BinaryIO, int], name: str, kind: str) -> Response:
     """A file opened for its download (a pack, a backup): an attachment under its name (a
     fallback of safe characters, and the name itself encoded), streamed; one byte range of it
-    (Range, 206) when asked for and the file is the one the range was for (If-Range: its
-    Last-Modified), so a browser resumes a download cut short; 416 for a range beyond it."""
+    (Range, 206) when asked for by a GET and the file is the one the range was for (If-Range: its
+    ETag, the file's identity, size and time to the nanosecond), so a browser resumes a download
+    cut short; 416 for a range beyond it."""
     file, length = opened
     fallback = re.sub(r"[^A-Za-z0-9 ._+-]", "_", name)
     disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
-    modified = int(os.fstat(file.fileno()).st_mtime)
-    headers = {"Content-Disposition": disposition, "Accept-Ranges": "bytes", "Last-Modified": http_date(modified)}
+    info = os.fstat(file.fileno())
+    tag = f'"{info.st_dev:x}-{info.st_ino:x}-{info.st_size:x}-{info.st_mtime_ns:x}"'
+    headers = {
+        "Content-Disposition": disposition,
+        "Accept-Ranges": "bytes",
+        "ETag": tag,
+        "Last-Modified": http_date(int(info.st_mtime)),
+    }
     start, size, status = 0, length, 200
-    bounds = asked_range(length, modified)
+    bounds = asked_range(length, tag)
     if bounds == (-1, -1):
         file.close()
         return Response(b"", 416, {"Content-Range": f"bytes */{length}", "Accept-Ranges": "bytes"})
@@ -3869,16 +3876,22 @@ def attachment(opened: tuple[BinaryIO, int], name: str, kind: str) -> Response:
     return Response(stream(file, size), status, headers, content_type=kind, direct_passthrough=True)
 
 
-def asked_range(length: int, modified: int) -> tuple[int, int] | None:
-    """The one byte range a download asks for (Range: bytes, a single range) as (start, end), when
-    it is for this file (If-Range none, or the file's Last-Modified, modified); None for the whole
-    file; (-1, -1) for a range beyond its length."""
+def asked_range(length: int, tag: str) -> tuple[int, int] | None:
+    """The one byte range a GET of a download asks for (Range: bytes, a single range) as (start,
+    end), when it is for this file (If-Range none, or the file's ETag, tag: a date is no strong
+    validator, so it gets the whole file); None for the whole file; (-1, -1) for a range beyond
+    its length. A suffix longer than the file is the whole file (206)."""
+    if request.method != "GET":
+        return None
     wanted = parse_range_header(request.headers.get("Range"))
     condition = request.headers.get("If-Range")
-    stamp_of = parse_date(condition) if condition else None
-    same = condition is None or (stamp_of is not None and int(stamp_of.timestamp()) == modified)
-    if wanted is None or wanted.units != "bytes" or len(wanted.ranges) != 1 or not same:
+    if wanted is None or wanted.units != "bytes" or len(wanted.ranges) != 1:
         return None
+    if condition is not None and condition.strip() != tag:
+        return None
+    first, last = wanted.ranges[0]
+    if first < 0 and last is None and length > 0:
+        return (max(0, length + first), length)
     bounds = wanted.range_for_length(length)
     return (-1, -1) if bounds is None else bounds
 

@@ -54,14 +54,22 @@ def test_a_download_names_its_ranges_and_resumes_from_a_byte(site: Portal) -> No
     part = site.get(target, family() | {"range": "bytes=4-"})
     assert part.status == 206 and part.body == b"456789"
     assert part.headers["content-range"] == "bytes 4-9/10" and part.headers["content-length"] == "6"
-    middle = site.get(target, family() | {"range": "bytes=2-3", "if-range": whole.headers["last-modified"]})
+    middle = site.get(target, family() | {"range": "bytes=2-3", "if-range": whole.headers["etag"]})
     assert (middle.status, middle.body) == (206, b"23")
+    # A suffix longer than the file: all of it, as a range.
+    longer = site.get(target, family() | {"range": "bytes=-50"})
+    assert (longer.status, longer.body, longer.headers["content-range"]) == (206, b"0123456789", "bytes 0-9/10")
+    # HEAD ignores Range.
+    assert handle(site.view, "HEAD", target, family() | {"range": "bytes=4-"}).status == 200
 
 
 def test_a_range_of_another_file_or_beyond_it_is_not_served(site: Portal) -> None:
     target = a_pack(site)
-    changed = site.get(target, family() | {"range": "bytes=4-", "if-range": "Wed, 01 Jan 2020 00:00:00 GMT"})
-    assert (changed.status, changed.body) == (200, b"0123456789")
+    # Another file's tag, or a date (no strong validator: a file replaced within a second has
+    # the same one): the whole file.
+    for condition in ('"0-0-0-0"', site.get(target, family()).headers["last-modified"]):
+        changed = site.get(target, family() | {"range": "bytes=4-", "if-range": condition})
+        assert (changed.status, changed.body) == (200, b"0123456789"), condition
     beyond = site.get(target, family() | {"range": "bytes=50-"})
     assert beyond.status == 416 and beyond.headers["content-range"] == "bytes */10"
     # Several ranges at once: the whole file.
@@ -80,10 +88,12 @@ def test_the_countdown_shows_its_seconds_left_and_the_script_counts_them(site: P
     drain = {"stage": "drain", "ends_at": stamp(NOW + 25), "updated": stamp(NOW), "step": 1, "steps": 3}
     status(site, {"state": "busy", "progress": drain})
     found = progress_ops(site)["server-main"]
-    assert found["ends"] == 25 and found["detail"] == "25 s left."
+    # The countdown apart from the detail (counts, estimates), which it never replaces.
+    assert found["ends"] == 25 and found["detail"] == ""
     assert found["stage"] == "Step 1 of 3: Letting the players leave"
     page = text(site.get("/s/main/", family()))
     assert 'data-ends="25"' in page and 'data-countdown="{seconds} s left."' in page
+    assert '<span class="op-countdown">25 s left.</span>' in page
     script = (STATIC / "portal.js").read_text()
     assert "function countdowns()" in script and "window.setInterval(countdowns, 1000)" in script
     # Past its end: zero, not a negative count; a time of no form: no countdown.
@@ -185,7 +195,8 @@ def test_the_join_page_watches_the_persons_own_requests(site: Portal) -> None:
 
 def test_the_passkey_script_renews_an_old_page_and_says_what_it_waits_for() -> None:
     script = (STATIC / "passkey.js").read_text()
-    assert "FRESH_MS" in script and "window.location.reload()" in script and "sessionStorage" in script
+    assert "CHALLENGE_MS - POST_MS - (Date.now() - loaded)" in script and "timeout < LEAST_MS" in script
+    assert "window.location.reload()" in script and "sessionStorage" in script
     assert "status.dataset.waiting" in script and "status.dataset.sending" in script
 
 

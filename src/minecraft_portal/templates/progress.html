@@ -15,6 +15,7 @@
 <progress max="100"{% if op.percent is not none %} value="{{ op.percent }}"{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</progress>
 <span class="op-meta"><span class="op-percent"{% if op.percent is none %} hidden{% endif %}>{% if op.percent is not none %}{{ op.percent }} %{% endif %}</span>
 <span class="op-elapsed"{% if not op.elapsed %} hidden{% endif %}>{{ op.elapsed }}</span>
+<span class="op-countdown"{% if op.ends is none %} hidden{% endif %}>{% if op.ends is not none %}{{ t("op_countdown", seconds=op.ends) }}{% endif %}</span>
 <span class="op-detail"{% if not op.detail %} hidden{% endif %}>{{ op.detail }}</span></span>
 </div>
 {% endif %}

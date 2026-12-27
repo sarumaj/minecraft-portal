@@ -447,13 +447,11 @@ def make_op(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         details.append(words.plain(f"progress_unit_{progress.unit}", done=progress.done, total=progress.total))
     ends = max(0, int(parse_time(progress.ends_at) - now)) if progress.ends_at else None
     silent = progress.stale_since(now)
-    if ends is not None and silent is None:
-        # A countdown: its seconds (portal.js counts them down), not an estimate besides.
-        details.append(words.plain("op_countdown", seconds=ends))
-    elif silent is not None:
+    if silent is not None:
         # No word for longer than the step may take: say so, not an estimate that no longer holds.
         details.append(words.plain("op_stale", time=when(silent)))
-    elif progress.eta is not None:
+    elif progress.eta is not None and ends is None:
+        # A countdown (ends, shown apart and counted down by portal.js) needs no estimate besides.
         details.append(
             words.plain("op_eta", time=duration(progress.eta)) if progress.eta >= 60 else words.plain("op_eta_soon")
         )

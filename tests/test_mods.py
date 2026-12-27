@@ -190,6 +190,8 @@ def test_everyone_sees_the_list_and_the_managers_search(site: Portal, fake: Fake
     assert 'href="/s/creative/mods?offset=0&amp;wait=1"' in page
     page = text(site.get("/s/creative/mods?offset=0&results=1", family("milo")))
     assert "<html" not in page and "Sodium" in page and "Lithium" in page
+    reply = site.get("/s/creative/mods?offset=0&results=1", family("milo"))
+    assert reply.headers["x-portal-fragment"] == "mods"
     # A mod servers cannot run is left out; an icon from elsewhere is not shown.
     assert "zzzzzzzz" not in page and "evil.example.org" not in page
     assert 'src="https://cdn.modrinth.com/data/AANobbMI/icon.png"' in page
@@ -502,3 +504,15 @@ def test_the_search_form_says_it_is_searching(site: Portal, fake: FakeModrinth) 
     assert 'role="search" data-pending="Searching Modrinth…"' in page
     script = (pathlib.Path(mods.__file__).parent / "static" / "portal.js").read_text()
     assert "form.dataset.pending" in script and "[data-results]" in script and "DOMParser" in script
+    assert "!answer.redirected" in script and 'headers.get("X-Portal-Fragment") === "mods"' in script
+
+
+def test_modrinths_pause_costs_the_person_nothing(site: Portal, fake: FakeModrinth) -> None:
+    with_mods(site, fake)
+    fake.status, fake.headers = 429, {"x-ratelimit-reset": "30"}
+    site.get("/s/creative/mods?q=a", maintainer())
+    fake.status = 200
+    # Paused: no call is made, and none of these counts toward the person's limit.
+    for number in range(portal.SEARCHES_PER_MINUTE + 2):
+        assert "Too many searches" not in text(site.get(f"/s/creative/mods?q=p{number}", maintainer()))
+    assert len(fake.calls) == 1
