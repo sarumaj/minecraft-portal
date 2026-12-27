@@ -374,6 +374,7 @@ ul.items > li:first-child{border-top:0;padding-top:.3rem}
 
 /* the address: one tap selects all of it (user-select:all), no copy button needed */
 .address{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:.5rem 0}
+.software{display:flex;align-items:center;gap:.4rem;margin:.25rem 0;color:var(--muted)}
 .addr{display:inline-block;padding:.45rem .7rem;font-size:1.05rem;font-weight:700;color:var(--ink);background:var(--bg);border:3px solid var(--edge);user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
 
 /* how to join: numbered steps as pixel slots */

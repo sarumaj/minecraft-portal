@@ -26,6 +26,9 @@ from .security import Unreadable, read_capped
 SUFFIX = ".mrpack"
 INDEX = "modrinth.index.json"
 CURRENT = "CURRENT.txt"
+# The maintainers' choice of vanilla (no modpack) in the folder, the pack job's to read: when it is
+# newer than the newest upload the server runs vanilla.
+VANILLA = "VANILLA.json"
 # the pack job's marker, in its applied folder, of a modpack the server did not become
 # healthy with (the server's copy's name).
 FAILED = ".failed"
@@ -91,6 +94,16 @@ def current_pack(packs_dir: Path) -> str | None:
         return ""
     match = re.fullmatch(r"The server runs (.+)", text)
     return match.group(1) if match else None
+
+
+def vanilla_chosen(packs_dir: Path) -> float | None:
+    """When vanilla was chosen (VANILLA.json's modification time, a regular file), None when it
+    was not (or that cannot be read)."""
+    try:
+        info = (packs_dir / VANILLA).stat(follow_symlinks=False)
+    except OSError:
+        return None
+    return info.st_mtime if stat.S_ISREG(info.st_mode) else None
 
 
 def safe_name(name: str) -> str:

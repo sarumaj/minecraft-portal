@@ -115,6 +115,7 @@ from . import (
     resumable,
     servers,
     signup,
+    software,
     store,
     totp,
     ui,
@@ -851,7 +852,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
             players = len(status.players) if status.running else 0
             pack = f"/p/{server.id}.mrpack" if every.fresh and self.public_pack(server) is not None else ""
-            cards.append(ui.PublicCard(server.title, server.address, status.state, players, status.max_players, pack))
+            version = self.observed_software(server, status).minecraft
+            cards.append(
+                ui.PublicCard(server.title, server.address, status.state, players, status.max_players, pack, version)
+            )
         return cards
 
     def public_pack(self, server: servers.Server) -> packs.Pack | None:
@@ -868,6 +872,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return packs.find_pack(folder, current)
         except Unreadable:
             return None
+
+    def observed_software(self, server: servers.Server, status: control.Status) -> software.Software:
+        """What the server runs as the host observes it (software.py): the control status's, its
+        packs folder's CURRENT.txt and that upload's index, the servers job's mod target."""
+        folder = paths_of(self.config, server.id).packs
+        target = software.Software(server.mods.loader, server.mods.minecraft) if server.mods else None
+        reported = software.from_status(status.software, status.loader, status.loader_version, status.version)
+        current = packs.current_pack(folder)
+        return software.observed(reported, current, folder, target, modpack=status.software == "modpack")
 
     def pack_download(self, name: str) -> Response:
         """A server's current modpack for anybody (/p/<id>.mrpack; who(): nobody), under its own
@@ -1980,6 +1993,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     status.max_players,
                     self.start_token(here, status),
                     self.conflict(here),
+                    self.observed_software(server, status),
                 )
             )
         read_only = self.config.read_only or not every.fresh
@@ -2032,11 +2046,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             packs.current_pack(files.packs),
             packs.failed_pack(files.applied),
             "server.packs.upload" in here.can and here.open,
+            packs.vanilla_chosen(files.packs),
         )
         max_upload = ui.size(self.config.max_upload)
         token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
         server, now = here.server, self.clock()
         status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        content = dataclasses.replace(content, software=self.observed_software(server, status))
         ended = self.ended_badly(server, status, now, packs_only=True)
         return self.page(
             "pack.html",
@@ -2130,6 +2146,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             "server.html",
             here=here,
             server=status,
+            software=self.observed_software(server, status),
             op=op,
             sent=sent,
             failures=failures,

@@ -1,10 +1,11 @@
 {#- The pack page (ui.pack_page): the server's modpack with its download and how to import it,
-    every uploaded one (the server's marked), and for a maintainer (token: the packs form's
+    what it runs (page.software; vanilla: page.vanilla, no modpack), every uploaded one (the server's marked), and for a maintainer (token: the packs form's
     token, "" for anyone else) the upload (its percent with the script: upload_box) and deletions
     (each behind a confirmation); a failed modpack switch the host reports (failures). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import upload_box, failures as failure_cards with context %}
+{% from "software.html" import software_line with context %}
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
 {% block cards %}
@@ -13,8 +14,9 @@
 {{ failure_cards(failures) }}
 <section class="card{% if page.top is not none %} current{% endif %}" aria-labelledby="h-current">
 <h2 id="h-current">{{ t("current_heading") }}</h2>
-{% if page.top is none %}<p class="muted">{{ t(page.top_key) }}</p>
+{% if page.top is none %}<p class="muted">{{ t(page.top_key, version=page.vanilla) }}</p>
 {% else %}<p class="pack-name">{{ icon("book") }}<span>{{ page.top.name }}</span></p>
+{% if page.software.known %}<p class="software">{{ software_line(page.software) }}</p>{% endif %}
 {% if page.top.href %}<p class="muted">{{ page.top.meta }}</p>
 <p><a class="button go big" href="{{ page.top.href }}" download>{{ icon("download") }} {{ t("download") }}</a></p>{% endif %}
 <ol class="steps">
