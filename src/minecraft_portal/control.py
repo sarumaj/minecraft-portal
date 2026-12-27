@@ -95,6 +95,9 @@ SETTINGS: dict[str, tuple[str, ...]] = {
 LIVE_SETTINGS = ("difficulty", "gamemode")
 # Requests not finished at most (each person's starts are capped besides).
 WAITING_MAX = 10
+# The actions refused while one of the same is not finished for the server (a double click would
+# mean two countdowns and two starts, two backups rotating the kept ones, two restores).
+ONCE_ACTIONS = ("stop", "restart", "backup", "restore")
 REQUEST_MAX = 4096
 STATUS_MAX = 1_000_000
 # The requests listed on the page at most.
@@ -376,6 +379,29 @@ def check_start(
     mine = [r for r in requests if r["action"] == "start" and r["by"] == user and str(r["created"]) >= hour_ago]
     if len(mine) >= per_hour:
         raise ControlRefused("start_limit")
+
+
+def check_once(requests: list[dict[str, Any]], status: Status, instance: str, action: str) -> None:
+    """ControlRefused("action_waiting") when the action is one of ONCE_ACTIONS and one of the same
+    is not finished for the server's instance yet (requests and status of that server)."""
+    if action not in ONCE_ACTIONS:
+        return
+    waiting = unfinished(
+        of_server(requests, status.server_id, instance), {item.id: item.state for item in status.requests}
+    )
+    if any(request["action"] == action for request in waiting):
+        raise ControlRefused("action_waiting")
+
+
+def request_time(request_id: str) -> float:
+    """When a request was made, by its id (ID's form); 0 for one that is not."""
+    if not ID.fullmatch(request_id):
+        return 0.0
+    try:
+        moment = datetime.datetime.strptime(request_id[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=datetime.UTC)
+    except ValueError:
+        return 0.0
+    return moment.timestamp()
 
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a request's parts

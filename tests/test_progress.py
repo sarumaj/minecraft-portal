@@ -114,7 +114,8 @@ def test_a_starting_server_shows_its_stage_percent_and_time(site: Portal) -> Non
     page = text(site.get("/s/main/", family()))
     assert 'data-op="server-main"' in page and "Preparing the spawn area" in page
     assert '<progress max="100" value="37">37 %</progress>' in page and "for 2 min" in page
-    assert 'data-poll="/progress" data-watch="server-main=active/starting failures-main=none" data-busy>' in page
+    watch = "server-main=active/starting failures-main=none requests-main=none players-main=0"
+    assert f'data-poll="/progress" data-watch="{watch}" data-busy>' in page
     assert '<script src="/static/portal.js" defer></script>' in page
     assert '<noscript><meta http-equiv="refresh" content="15"></noscript>' in page
 
@@ -150,7 +151,8 @@ def test_a_start_just_asked_for_polls_before_the_host_reports_it(site: Portal) -
     assert "data-poll" not in text(site.get("/s/main/", family()))
     page = text(site.get("/s/main/?m=start_asked", family()))
     assert (
-        'data-poll="/progress" data-watch="server-main=active/sleeping failures-main=none">' in page
+        'data-poll="/progress" data-watch="server-main=active/sleeping failures-main=none requests-main=none'
+        ' players-main=0">' in page
         and "data-op=" not in page
     )
     # Polled a short while by the script alone: no refresh without it (the message stays).
@@ -293,20 +295,25 @@ def test_progress_reports_each_watched_things_state(site: Portal) -> None:
     control_status(site, {"state": "online"})
     an_import(site, {"state": "done", "message": "done"})
     a_request(site, {"state": "failed", "message": "name_taken"})
-    assert states(site, maintainer()) == {
+    every_server = {
         "server-main": "active/online",
         "server-creative": "active/",
+        "failures-main": "none",
+        "failures-creative": "none",
+        "requests-main": "none",
+        "requests-creative": "none",
+        "players-main": "0",
+        "players-creative": "0",
+    }
+    assert states(site, maintainer()) == every_server | {
         f"import-{IMPORT_ID}": "done",
         f"request-{REQUEST_ID}": "failed",
-        "failures-main": "none",
-        "failures-creative": "none",
+        f"lifecycle-{REQUEST_ID}": "failed",
+        "backups-main": "0",
+        "backups-creative": "0",
     }
-    assert states(site, family()) == {
-        "server-main": "active/online",
-        "server-creative": "active/",
-        "failures-main": "none",
-        "failures-creative": "none",
-    }
+    # The family: no imports, backups or lifecycle requests, and nobody's name anywhere.
+    assert states(site, family()) == every_server
 
 
 def test_a_page_shows_the_states_progress_reports(site: Portal) -> None:
@@ -415,7 +422,8 @@ def test_a_backup_under_way_shows_on_the_backups_page(site: Portal) -> None:
     )
     page = text(site.get("/s/main/backups", maintainer()))
     assert 'data-op="server-main"' in page and "Under way." in page
-    assert 'data-watch="server-main=active/online" data-busy' in page
+    assert 'data-watch="server-main=active/online requests-main=' in page and "backups-main=0" in page
+    assert "data-busy" in page
 
 
 def test_the_script_asks_again_when_its_tab_is_shown() -> None:

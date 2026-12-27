@@ -334,7 +334,7 @@ def test_a_profile_name_counts_for_a_sign_up_its_person_made(site: Portal) -> No
     approve(site, "bob", "Bob_Alt", "friend")
     assert 'action="/server/start"' in text(site.get("/s/creative/", family("bob")))
     response = site.post("/server/start", family("bob"), server="creative")
-    assert response.headers["location"] == "/s/creative/?m=start_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/creative/?m=start_asked"
     assert [r["by"] for r in control.list_requests(site.root / "control")] == ["bob"]
 
 
@@ -379,7 +379,7 @@ def test_a_profile_name_of_another_persons_own_sign_up_lets_nobody_start(site: P
     # lena has no profile: her own sign-up is hers; bob claims its name, which counts for nobody else.
     assert save(site, family("bob"), "Lena_1") == "/profile?m=profile_saved"
     assert site.post("/server/start", family("bob"), server="creative").headers["location"].endswith("start_whitelist")
-    assert site.post("/server/start", family("lena"), server="creative").headers["location"].endswith("start_asked")
+    assert "start_asked&c=" in site.post("/server/start", family("lena"), server="creative").headers["location"]
 
 
 # Mojang's lookup itself.

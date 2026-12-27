@@ -392,19 +392,37 @@ While a page shows something under way (or a form just asked for something), it 
 itself: the portal's script (`/static/portal.js`, the only one, never inline) asks `GET /progress`
 every four seconds, updates the bars and the top bar's list, and reloads the page when an
 operation it shows ends, one it would show begins or the state of what it shows changes (so a start
-that ends before the first poll still shows its outcome), never while an upload runs; it stops
-after half an hour (two minutes when only a form's answer started it). A hidden tab asks nothing;
-when it is shown again (or a page comes back from the browser's back-forward cache) the script
-asks at once and counts its half hour anew, so a page left for a while catches up at once. Without
-the script a page showing an operation reloads every 15 seconds (`<noscript>` refresh).
+that ends before the first poll still shows its outcome), never while an upload runs. After half
+an hour (two minutes when only a form's answer started it) it asks less and less often, at last
+once a minute, and never stops by itself; a failed ask (no connection) slows it the same way. A
+page that shows nothing under way still notes the states it shows and compares them once a
+minute, so a change made elsewhere (a start by someone else, a player joining, the host's job
+taking a request, a backup's file) shows without a reload by hand. A reload never takes away the
+person's work: while they are in a field, have changed one or have a confirmation open, the page
+says "This page has news" with a button to show it instead. When the sign-in has ended
+(`/progress` answers 403) the page says so and stops asking. A hidden tab asks nothing; when it is
+shown again (or a page comes back from the browser's back-forward cache) the script asks at once
+and counts its half hour anew. Without the script a page showing an operation reloads every 15
+seconds (`<noscript>` refresh).
+
+A form sent says "Sending…" on its button and is not sent a second time (a double click). The
+control mode also refuses a second stop, restart, backup or restore of a server while one is not
+finished (`action_waiting`), and answers with the request's id (`&c=<id>`): until the host's
+status lists that request, the server page (or the backups page) shows it as sent, waiting for the
+host's job (after the job under way, if one runs; with since when after five minutes, for an hour
+at most). The access and deleted servers' pages refresh themselves until the host has answered
+the request they just made (`?r=`).
+
 `/progress` answers the signed-in alone (403 otherwise) with `{"ops": {"<key>": {"stage",
 "percent", "elapsed", "detail", "label", "href", "stale", "failed"}}, "states": {"<key>":
 "<state>"}}`: the texts made by the portal (`label` the server's title, `href` the page that shows
 it, `stale` no news within the step's time, `failed` an outcome, not under way), keys `server-<id>`
-(its state the registry's and the game's, `active/online`), `import-<id>` (whoever may see the
-server's import page), `request-<id>` (the maintainers'), `failed-<id>-…` (what ended badly),
-nobody's name, `no-store`. A page that showed nothing under way still notes the states it shows:
-when its tab is shown again, it compares them once and reloads if one changed.
+(its state the registry's and the game's, `active/online`), `failures-<id>`, `requests-<id>` (a
+digest of the host's list of its control requests), `players-<id>` (how many play: a number),
+`backups-<id>` (how many backups; who may see them), `import-<id>` (whoever may see the server's
+import page), `request-<id>` (the maintainers'), `lifecycle-<id>` (a lifecycle request's state:
+the maintainers, and whoever may see its server's access page), `failed-<id>-…` (what ended
+badly), nobody's name, `no-store`.
 
 ### Resumable uploads
 

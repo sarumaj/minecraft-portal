@@ -19,7 +19,11 @@
     On view's pages of the signed-in, the header lists what is under way for the person (running:
     ui.Op, app.Portal.running; None elsewhere), each to the page that shows it; portal.js keeps it
     up to date from /progress, also after a reload, another page or a hidden tab. The page's
-    watched states are written also while it does not poll: a tab shown again compares them once. -#}
+    watched states are written also while it does not poll: portal.js compares them every minute
+    and when a tab is shown again. A change that comes while the person types, has changed a
+    field or has a confirmation open shows the news line (data-news) instead of a reload; it
+    also says when the sign-in has ended. A form's button says it is sending (data-sending) and
+    the form is not sent twice. -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -83,7 +87,8 @@
 </div>
 {% endif %}
 </header>
-<main id="main"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}>
+<main id="main" data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}>
+{% if watch or running is not none %}<p class="callout news" aria-live="polite" data-news data-signed-out="{{ t('page_signed_out') }}" hidden>{{ icon("clock") }}<span class="news-text">{{ t("page_news") }}</span> <button type="button" class="small" data-news-show>{{ t("page_news_show") }}</button></p>{% endif %}
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>
 {%- if here.server.address %}<code class="addr">{{ here.server.address }}</code>{% endif %}

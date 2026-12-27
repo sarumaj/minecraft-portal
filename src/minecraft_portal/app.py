@@ -86,7 +86,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Protocol, cast
 
@@ -227,6 +227,10 @@ DELETABLE = ("active", "failed")
 REQUEST_SECONDS = 10
 DOWNLOAD_SECONDS = 3600
 SOCKET_SECONDS = 30
+# A control request just left is shown as sent (?c=) until the host lists it, for an hour at most
+# (an old link shows nothing); after SENT_LATE with since when.
+SENT_SHOWN = 3600
+SENT_LATE = 300
 CHUNK = 1 << 16
 # What answers with no person, and never reads the proxy's headers: the public front page, the
 # health check, the style, its font and the icon (the refusal's page shows them). The proxy may
@@ -1972,18 +1976,19 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         asked = request.args.get("r", "")
         if maintainer and servers.REQUEST_ID.fullmatch(asked):
             watch.setdefault(f"request-{asked}", every.request_states().get(asked, ""))
+        outcome = self.outcome(every) if maintainer else None
         return self.page(
             "servers.html",
             cards=cards,
             ops=ops,
             request_ops=request_ops,
-            **self.polling(watch, [*ops.values(), *request_ops.values()]),
+            **self.polling(watch, [*ops.values(), *request_ops.values()], waiting(outcome)),
             read_only=read_only,
             maintainer=maintainer,
             roles_link=self.allowed("roles.manage"),
             deleted=len(every.deleted),
             changes=changes,
-            outcome=self.outcome(every) if maintainer else None,
+            outcome=outcome,
             state_class=ui.server_state_class,
             request_class=ui.import_state_class,
             when=ui.when,
@@ -2097,20 +2102,16 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         manages = bool(here.can & MANAGING)
         controls = manages and here.open
         op = self.server_op(here.all, server, self.clock(), status)
+        sent = self.sent_op(server, status, self.clock(), op is not None)
         failures = self.ended_badly(server, status, self.clock())
         return self.page(
             "server.html",
             here=here,
             server=status,
             op=op,
+            sent=sent,
             failures=failures,
-            **self.polling(
-                {
-                    f"server-{server.id}": f"{server.state}/{status.state}",
-                    f"failures-{server.id}": failure_state(failures),
-                },
-                [op],
-            ),
+            **self.polling(server_watch(server, status, failures), [op, sent]),
             manages=manages,
             controls=controls,
             may_start=may_start,
@@ -2153,6 +2154,22 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             fallback = "running" if "running" in states else "waiting"
             return ui.make_op(self.words, key, None, fallback, now, server.title, server.href())
         return None
+
+    def sent_op(self, server: servers.Server, status: control.Status, now: float, behind: bool) -> ui.Op | None:
+        """The control request the page's form just left (?c=, its id) while the host does not
+        list it yet: sent, waiting for the host's job to take it (after the job under way when
+        behind), with since when once that is longer ago than SENT_LATE (the job may be busy
+        elsewhere); None once the host lists it, without one, or for one older than SENT_SHOWN
+        (an old link). Its key (sent-<id>) is no watched one: /progress never reports it, the
+        request's state in the host's list (requests-<id>) ends it."""
+        asked = request.args.get("c", "")
+        made = control.request_time(asked)
+        if not made or not 0 <= now - made <= SENT_SHOWN or any(item.id == asked for item in status.requests):
+            return None
+        stage = self.words.plain("op_sent_behind" if behind else "op_sent")
+        late = now - made > SENT_LATE
+        detail = self.words.plain("op_sent_late", time=ui.when(made)) if late else ""
+        return ui.Op(f"sent-{asked}", stage, detail=detail, label=server.title, href=server.href(), stale=late)
 
     def ended_badly(
         self, server: servers.Server, status: control.Status, now: float, packs_only: bool = False
@@ -2234,13 +2251,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         label = self.words.plain("running_request", server=item.server)
         return ui.make_op(self.words, f"request-{item.id}", item.progress, fallback, now, label, "/servers")
 
-    def polling(self, watch: dict[str, str], shown: list[ui.Op | None]) -> dict[str, Any]:
+    def polling(self, watch: dict[str, str], shown: list[ui.Op | None], unanswered: bool = False) -> dict[str, Any]:
         """A page's refresh (base.html, portal.js): the keys of what it shows with their states as
-        shown (watch; /progress's states), polled while it shows an operation under way (busy:
-        also refreshed without script) or, for a short while (portal.js), after a form's answer
-        says something was just asked for (a done message, or ?r= a lifecycle request's id), so
-        an operation that ends before the first poll still shows its outcome."""
-        busy = any(op is not None for op in shown)
+        shown (watch; /progress's states), polled while it shows an operation under way or a
+        request the host has not answered (unanswered) (busy: also refreshed without script) or, for
+        a short while (portal.js), after a form's answer says something was just asked for (a
+        done message, or ?r= a lifecycle request's id), so an operation that ends before the
+        first poll still shows its outcome. portal.js then asks less often, and a page that
+        watches something but does not poll looks again every minute."""
+        busy = unanswered or any(op is not None for op in shown)
         asked = self.message() in ui.DONE or bool(request.args.get("r"))
         return {"poll": bool(watch) and (busy or asked), "busy": busy, "watch": watch}
 
@@ -2264,8 +2283,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             found.append(self.server_op(every, server, now, status))
             failures = self.ended_badly(server, status, now)
             found.extend(failures)
-            states[f"server-{server.id}"] = f"{server.state}/{status.state}"
-            states[f"failures-{server.id}"] = failure_state(failures)
+            states |= server_watch(server, status, failures)
+            states |= self.backups_state(server)
             found.extend(self.uploads_under_way(server, now))
             if self.allowed("server.import", server):
                 files = paths_of(self.config, server.id)
@@ -2276,10 +2295,28 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 for item in listed:
                     found.append(self.import_op(item, now, server))
                     states[f"import-{item.id}"] = item.state
-        if self.maintainer():
+        maintainer = self.maintainer()
+        if maintainer:
             found.extend(self.request_op(item, now) for item in every.requests)
             states |= {f"request-{item.id}": item.state for item in every.requests}
+        # The lifecycle requests' states alone (no bar): the access pages of whoever sees them and
+        # the deleted servers' page watch them.
+        access = {server.id for server in every.servers if self.allowed("server.access", server)}
+        states |= {f"lifecycle-{item.id}": item.state for item in every.requests if maintainer or item.server in access}
         return [op for op in found if op is not None], states
+
+    def backups_state(self, server: servers.Server) -> dict[str, str]:
+        """How many backups of a server the person sees, as a watched state (backups-<id>), for
+        whoever may see them; {} for others, or while the folder cannot be read (a page compares
+        only the states reported)."""
+        if not self.allowed("server.backups", server):
+            return {}
+        try:
+            listed = control.list_backups(paths_of(self.config, server.id).backups)
+        except Unreadable:
+            return {}
+        final = self.allowed("server.backups.final", server)
+        return {f"backups-{server.id}": str(sum(final or item.reason != "final" for item in listed))}
 
     def progress(self) -> Response:
         """Every operation under way the person may see (operations), as JSON for portal.js: the
@@ -2455,12 +2492,25 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
         # A backup or a restore asked for is the server's control request: its bar, as on the server page.
         op = self.server_op(here.all, server, now, status)
+        sent = self.sent_op(server, status, now, op is not None)
+        listed = self.backups(here)
+        # A backup being made: a row in its place until its file is there (backups-<id> changes).
+        making = (sent is not None and self.message() == "backup_asked") or any(
+            item.action == "backup" and item.state in ("queued", "running") for item in status.requests
+        )
+        watch = {
+            f"server-{server.id}": f"{server.state}/{status.state}",
+            f"requests-{server.id}": requests_state(status),
+            f"backups-{server.id}": str(len(listed)),
+        }
         return self.page(
             "backups.html",
             here=here,
             op=op,
-            **self.polling({f"server-{server.id}": f"{server.state}/{status.state}"}, [op]),
-            backups=self.backups(here),
+            sent=sent,
+            making=making,
+            **self.polling(watch, [op, sent]),
+            backups=listed,
             token=self.token(here, PURPOSE_BACKUPS),
             restore=self.token(here, PURPOSE_BACKUPS, "server.backups.restore" in here.can),
             size=ui.size,
@@ -2553,14 +2603,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return every
         writable = not self.config.read_only and every.fresh
         taken = {server.id for server in every.servers}
+        outcome = self.outcome(every)
+        changes = every.requests[: control.SHOWN_MAX]
         return self.page(
             "deleted.html",
             read_only=not writable,
             deleted=every.deleted,
             taken=taken,
+            **self.polling(lifecycle_watch(changes, every), [], waiting(outcome, changes)),
             token=self.lifecycle_token("undelete", writable),
             grace_days=every.limits.grace_days,
-            outcome=self.outcome(every),
+            outcome=outcome,
             when=ui.when,
             message=self.message(),
         )
@@ -2576,9 +2629,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         server, can = here.server, here.can
         deletable = "server.delete" in can and here.writable and server.state in DELETABLE and server.allows("delete")
         host_grants = self.policy.may_grant(self.person(), policy.MANAGER, server)
+        changes = [item for item in here.all.requests if item.server == server.id][: control.SHOWN_MAX]
+        outcome = self.outcome(here.all, server.id)
         return self.page(
             "access.html",
             here=here,
+            **self.polling(lifecycle_watch(changes, here.all), [], waiting(outcome, changes)),
             maintainer="server.transfer" in can,
             grantable=self.people_for(here, "grant"),
             revocable=self.people_for(here, "revoke"),
@@ -2593,8 +2649,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             **self.roles_context(here),
             grace_days=here.all.limits.grace_days,
             grace_full=len(here.all.deleted) >= 2,
-            changes=[item for item in here.all.requests if item.server == server.id][: control.SHOWN_MAX],
-            outcome=self.outcome(here.all, server.id),
+            changes=changes,
+            outcome=outcome,
             when=ui.when,
             request_class=ui.import_state_class,
             message=self.message(),
@@ -2885,8 +2941,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         check: Callable[[control.Status], None] | None = None,
     ) -> Response:
         """Leaves a control request (with who asked, for the server and instance) for the host,
-        then 303 to the server's page; the checks (check, the requests not finished) and the
-        write under the folder's lock, so two at once cannot both pass them."""
+        then 303 to the server's page with its id (&c=: shown as sent until the host lists it);
+        the checks (check, one of control.ONCE_ACTIONS not finished yet, the requests not
+        finished) and the write under the folder's lock, so two at once cannot both pass them."""
         now = self.clock()
         server = here.server
         try:
@@ -2894,14 +2951,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
                 if check is not None:
                     check(status)
+                if fields["action"] in control.ONCE_ACTIONS:
+                    listed = control.list_requests(self.config.control_dir)
+                    control.check_once(listed, status, server.instance, str(fields["action"]))
                 states = control.every_request_state(self.config.control_status_file)
                 request_fields = {**fields, "by": here.user}
-                control.write_request(
+                request_id = control.write_request(
                     self.config.control_dir, request_fields, (server.id, server.instance), states, now
                 )
         except control.ControlRefused as refusal_key:
             return back(here, page, str(refusal_key))
-        return back(here, page, done)
+        return back(here, page, done, request_id)
 
     def post_start(self) -> Response:
         """A start of a sleeping or stopped server (control): its whitelisted players, its
@@ -2990,7 +3050,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return back(here, "backups", "backup_missing")
         if control.reason_of(name) == "final" and "server.backups.final" not in here.can:
             return back(here, "backups", "backup_final")
-        return self.control_request(here, "backups", {"action": "restore", "backup": name}, "restore_asked")
+        # The server page shows how it goes (the server is down meanwhile).
+        return self.control_request(here, "", {"action": "restore", "backup": name}, "restore_asked")
 
     # The servers mode: the lifecycle requests (lifecycle.py), each for the host to do.
 
@@ -3625,10 +3686,47 @@ def client() -> str:
         return request.remote_addr or ""
 
 
-def back(here: Here, page: str, key: str) -> Response:
+def back(here: Here, page: str, key: str, request_id: str = "") -> Response:
     """A form's answer: 303 to the server's page with the message key (both checked: a listed
-    server's id, a fixed key)."""
-    return see_other(f"{here.server.href(page)}?m={key}")
+    server's id, a fixed key) and the control request it left (&c=, its id), when one."""
+    return see_other(f"{here.server.href(page)}?m={key}" + (f"&c={request_id}" if request_id else ""))
+
+
+def waiting(outcome: ui.Outcome | None, changes: Sequence[servers.Lifecycle] = ()) -> bool:
+    """Whether a page shows a lifecycle request the host has not answered yet: the one its form
+    just made (outcome: not seen, waiting or under way) or one of its list (changes)."""
+    states = ("unseen", "queued", "running")
+    return (outcome is not None and outcome.state in states) or any(item.state in states for item in changes)
+
+
+def lifecycle_watch(changes: Sequence[servers.Lifecycle], every: servers.Servers) -> dict[str, str]:
+    """The lifecycle requests a page shows (changes) and the one its form just made (?r=, not
+    reported yet: "") as watched states (/progress's lifecycle-<id>)."""
+    watch = {f"lifecycle-{item.id}": item.state for item in changes}
+    asked = request.args.get("r", "")
+    if servers.REQUEST_ID.fullmatch(asked):
+        watch.setdefault(f"lifecycle-{asked}", every.request_states().get(asked, ""))
+    return watch
+
+
+def requests_state(status: control.Status) -> str:
+    """The host's list of a server's control requests as a watched state (the server and backups
+    pages, /progress): a digest of their ids and states, so a request the host takes, finishes or
+    lists (also one made elsewhere) reloads the pages that show the list or its sent request."""
+    listed = ",".join(f"{item.id}={item.state}" for item in status.requests)
+    return hashlib.sha256(listed.encode()).hexdigest()[:12] if listed else "none"
+
+
+def server_watch(server: servers.Server, status: control.Status, failures: list[ui.Op]) -> dict[str, str]:
+    """A server's watched states as its page shows them and /progress reports them: its registry
+    and game state, what ended badly, its control requests and how many play on it (a number,
+    nobody's name), so a change made anywhere (the game, the host, another person) shows."""
+    return {
+        f"server-{server.id}": f"{server.state}/{status.state}",
+        f"failures-{server.id}": failure_state(failures),
+        f"requests-{server.id}": requests_state(status),
+        f"players-{server.id}": str(len(status.players)),
+    }
 
 
 def failure_state(failures: list[ui.Op]) -> str:

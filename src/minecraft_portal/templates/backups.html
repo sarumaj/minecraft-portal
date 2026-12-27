@@ -3,7 +3,8 @@
     download and its restore (behind a confirmation that names the time it goes back to; after a
     backup of the world as it is; restore: its token, for its owners and the maintainers), and a
     backup now (token: the backups form's); a backup or a restore under way (op: the server's
-    operation, progress.html). -#}
+    operation, progress.html), the request this page's form just left while the host does not
+    list it (sent), and a row for a backup being made until its file is there (making). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import bar with context %}
@@ -15,11 +16,14 @@
 <p>{{ t("backups_intro") }}</p>
 <p class="callout">{{ icon("check") }}<span>{{ t("backups_safe") }}</span></p>
 {{ bar(op) }}
+{{ bar(sent) }}
 {% if token %}<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
 <button class="go big">{{ icon("chest") }} {{ t("backup_now") }}</button></form>{% endif %}
 </section>
 <section class="card" aria-labelledby="h-list">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-list">{{ t("backups_heading") }}</h2></div>
+{% if making %}<ul class="items"><li class="making"><span class="what"><strong>{{ t("backup_making") }}</strong>
+<small>{{ t("backup_making_hint") }}</small></span></li></ul>{% endif %}
 {% if backups %}<ul class="items">
 {% for item in backups %}
 <li><span class="what"><strong>{{ when(item.time) }}</strong>

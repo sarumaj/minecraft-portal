@@ -191,7 +191,7 @@ def test_strangers_get_no_server_page(site: Portal) -> None:
 def test_the_family_starts_a_sleeping_server(site: Portal) -> None:
     sleeping(site)
     response = site.post("/server/start", family())
-    assert (response.status, response.headers["location"]) == (303, "/s/main/?m=start_asked")
+    assert (response.status, response.headers["location"].split("&c=")[0]) == (303, "/s/main/?m=start_asked")
     [request] = requests(site)
     assert request == {
         "id": request["id"],
@@ -219,7 +219,7 @@ def test_a_running_or_changing_server_is_not_started(site: Portal, state: str) -
 @pytest.mark.parametrize("state", ["sleeping", "stopped", "failed"])
 def test_a_server_that_does_not_run_can_be_started(site: Portal, state: str) -> None:
     status(site, {"state": state})
-    assert site.post("/server/start", family()).headers["location"] == "/s/main/?m=start_asked"
+    assert site.post("/server/start", family()).headers["location"].split("&c=")[0] == "/s/main/?m=start_asked"
 
 
 def test_a_start_waiting_is_not_asked_for_twice(site: Portal) -> None:
@@ -233,21 +233,32 @@ def test_a_start_waiting_is_not_asked_for_twice(site: Portal) -> None:
         {"state": "sleeping", "players": []},
         requests={first["id"]: {"action": "start", "state": "done", "message": "done"}},
     )
-    assert site.post("/server/start", family("milo"), now=NOW + 2).headers["location"] == "/s/main/?m=start_asked"
+    assert (
+        site.post("/server/start", family("milo"), now=NOW + 2).headers["location"].split("&c=")[0]
+        == "/s/main/?m=start_asked"
+    )
 
 
 def test_a_person_starts_at_most_a_few_times_an_hour(site: Portal) -> None:
     for minute in range(3):
         now = NOW + minute * 600
-        assert site.post("/server/start", family(), now=now).headers["location"] == "/s/main/?m=start_asked"
+        assert (
+            site.post("/server/start", family(), now=now).headers["location"].split("&c=")[0]
+            == "/s/main/?m=start_asked"
+        )
         finished = {r["id"]: {"action": "start", "state": "done", "message": "done"} for r in requests(site)}
         status(site, {"state": "sleeping", "players": []}, requests=finished)
     assert site.post("/server/start", family(), now=NOW + 1800).headers["location"] == "/s/main/?m=start_limit"
     # Someone else may; and the person again an hour after their first.
-    assert site.post("/server/start", family("milo"), now=NOW + 1800).headers["location"] == ("/s/main/?m=start_asked")
+    assert site.post("/server/start", family("milo"), now=NOW + 1800).headers["location"].split("&c=")[0] == (
+        "/s/main/?m=start_asked"
+    )
     finished = {r["id"]: {"action": "start", "state": "done", "message": "done"} for r in requests(site)}
     status(site, {"state": "sleeping", "players": []}, requests=finished)
-    assert site.post("/server/start", family(), now=NOW + 3601).headers["location"] == "/s/main/?m=start_asked"
+    assert (
+        site.post("/server/start", family(), now=NOW + 3601).headers["location"].split("&c=")[0]
+        == "/s/main/?m=start_asked"
+    )
 
 
 def test_only_so_many_requests_wait(site: Portal) -> None:
@@ -286,7 +297,7 @@ def test_the_family_changes_nothing_but_the_start(site: Portal, path: str) -> No
 def test_a_maintainer_stops_or_restarts(site: Portal, action: str) -> None:
     status(site)
     response = site.post(f"/server/{action}", maintainer())
-    assert response.headers["location"] == f"/s/main/?m={action}_asked"
+    assert response.headers["location"].split("&c=")[0] == f"/s/main/?m={action}_asked"
     [request] = requests(site)
     assert (request["action"], request["by"]) == (action, "oscar")
 
@@ -294,7 +305,7 @@ def test_a_maintainer_stops_or_restarts(site: Portal, action: str) -> None:
 @pytest.mark.parametrize("action", control.PLAYER_ACTIONS)
 def test_a_maintainer_acts_on_a_player(site: Portal, action: str) -> None:
     response = site.post("/server/players", maintainer(), action=action, player=" Alex_1 ")
-    assert response.headers["location"] == "/s/main/?m=player_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/main/?m=player_asked"
     [request] = requests(site)
     assert (request["action"], request["player"]) == (action, "Alex_1")
 
@@ -320,7 +331,7 @@ def test_only_the_settings_changed_on_the_page_are_sent(site: Portal) -> None:
     response = site.post(
         "/server/settings", maintainer(), difficulty="normal", shown_difficulty="normal", pvp="false", shown_pvp="true"
     )
-    assert response.headers["location"] == "/s/main/?m=settings_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/main/?m=settings_asked"
     assert requests(site)[0]["settings"] == {"pvp": "false"}
     shown = page(site, maintainer())
     assert '<input type="hidden" name="shown_difficulty" value="hard">' in shown
@@ -333,7 +344,7 @@ def test_a_maintainer_changes_the_settings_but_those_the_deployment_sets(site: P
         "/server/settings", maintainer(), difficulty="hard", gamemode="creative", pvp="false",
         view_distance="12", simulation_distance="", max_players="50",
     )  # fmt: skip
-    assert response.headers["location"] == "/s/main/?m=settings_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/main/?m=settings_asked"
     [request] = requests(site)
     assert request["settings"] == {"difficulty": "hard", "gamemode": "creative", "pvp": "false", "view_distance": "12"}
 
@@ -460,9 +471,12 @@ def test_an_unreadable_backups_folder_is_a_503_page(site: Portal) -> None:
 
 def test_a_maintainer_backs_up_now_and_restores(site: Portal) -> None:
     backups(site)
-    assert site.post("/backups/create", maintainer()).headers["location"] == "/s/main/backups?m=backup_asked"
+    assert (
+        site.post("/backups/create", maintainer()).headers["location"].split("&c=")[0]
+        == "/s/main/backups?m=backup_asked"
+    )
     response = site.post("/backups/restore", maintainer(), now=NOW + 1, backup="2026-12-13T100000Z-manual.tar.gz")
-    assert response.headers["location"] == "/s/main/backups?m=restore_asked"
+    assert response.headers["location"].split("&c=")[0] == "/s/main/?m=restore_asked"
     backup, restore = requests(site)
     assert (backup["action"], restore["action"]) == ("backup", "restore")
     assert restore["backup"] == "2026-12-13T100000Z-manual.tar.gz" and restore["by"] == "oscar"
@@ -586,7 +600,7 @@ def test_two_starts_at_once_leave_one_request(site: Portal, monkeypatch: pytest.
         return real(*args)
 
     monkeypatch.setattr(control, "write_request", writing)
-    assert site.post("/server/start", family()).headers["location"] == "/s/main/?m=start_asked"
+    assert site.post("/server/start", family()).headers["location"].split("&c=")[0] == "/s/main/?m=start_asked"
     for _ in range(100):
         if "/s/main/?m=start_waiting" in second:
             break

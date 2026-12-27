@@ -226,7 +226,7 @@ def test_a_sign_in_makes_a_session_every_mode_takes(site: Portal, issuer: Issuer
     form["instance"] = routes_of(site.control).servers().servers[0].instance
     headers = session(admin) | {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"}
     answer = handle(site.control, "POST", "/server/start", headers, urllib.parse.urlencode(form).encode())
-    assert answer.headers["location"] == "/s/main/?m=start_asked"
+    assert answer.headers["location"].split("&c=")[0] == "/s/main/?m=start_asked"
     assert [r["by"] for r in control.list_requests(site.root / "control")] == ["lena"]
 
 

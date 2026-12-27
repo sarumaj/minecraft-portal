@@ -428,3 +428,7 @@ li.is-current{background:var(--accent-soft);margin:0 -.6rem;padding-left:.6rem;p
 .check{display:flex;align-items:flex-start;gap:.6rem;margin:.5rem 0;font-weight:400}
 .check input{width:1.25rem;height:1.25rem;margin:.2rem 0 0;flex:none;accent-color:var(--accent)}
 .upload-resume button{white-space:nowrap;flex:none}
+/* A form being sent (portal.js), the news line instead of a reload, a backup being made. */
+button.sending{opacity:.7;cursor:progress}
+.callout.news{align-items:center}
+.items li.making{opacity:.75;font-style:italic}
