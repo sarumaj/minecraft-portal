@@ -1,0 +1,36 @@
+{#- A server's usage (app.UsageShown: the host's numbers, stats.Usage, while it runs): CPU of what it
+    may use, memory of its limit, the game's ticks per second, each with a sparkline of the last
+    minutes. card(usage): the card on the server page, its content asked again by portal.js
+    (data-live) at the host's pace; part: that content alone (/s/<id>/usage). -#}
+{% from "icons.html" import icon %}
+{% macro spark(points) %}{% if points %}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polyline points="{{ points }}"/></svg>{% endif %}{% endmacro %}
+{% macro inner(shown) %}
+{% set u = shown.usage %}
+{% if not shown.running %}<p class="muted">{{ t("usage_not_running") }}</p>
+{% elif u is none %}<p class="muted">{{ t("usage_none") }}</p>
+{% else %}
+<div class="gauges">
+<div class="gauge"><span class="gauge-name">{{ t("usage_cpu") }}</span>
+<strong>{% if u.cpu_share is not none %}{{ t("usage_percent", percent=u.cpu_share) }}{% else %}–{% endif %}</strong>
+<small>{% if u.cpu_cores %}{{ t("usage_cpu_cores", cores="%g" | format(u.cpu_cores)) }}{% else %}{{ t("usage_cpu_one") }}{% endif %}</small>
+{{ spark(u.line("cpu_percent", (u.cpu_cores or 1) * 100)) }}</div>
+<div class="gauge"><span class="gauge-name">{{ t("usage_memory") }}</span>
+<strong>{% if u.mem_bytes is not none %}{{ memory(u.mem_bytes) }}{% else %}–{% endif %}</strong>
+<small>{% if u.mem_percent is not none %}{{ t("usage_memory_of", limit=memory(u.mem_limit), percent=u.mem_percent) }}{% elif u.mem_limit %}{{ t("usage_memory_limit", limit=memory(u.mem_limit)) }}{% endif %}</small>
+{% if u.mem_percent is not none %}<meter min="0" max="100" low="75" high="90" optimum="0" value="{{ u.mem_percent }}">{{ u.mem_percent }} %</meter>{% endif %}
+{{ spark(u.line("mem_bytes", u.mem_limit)) }}</div>
+<div class="gauge{% if u.tps_class %} tps-{{ u.tps_class }}{% endif %}"><span class="gauge-name">{{ t("usage_tps") }}</span>
+<strong>{% if u.tps is not none %}{{ "%.1f" | format(u.tps) }}{% else %}–{% endif %}</strong>
+<small>{% if u.tps_class %}{{ t("usage_tps_" + u.tps_class) }}{% else %}{{ t("usage_tps_unknown") }}{% endif %}{% if u.mspt is not none %} · {{ t("usage_mspt", mspt="%.1f" | format(u.mspt)) }}{% endif %}</small>
+{{ spark(u.line("tps", 20)) }}</div>
+</div>
+<p class="hint">{{ t("usage_updated", date=when(u.updated)) }}</p>
+{% endif %}
+{% endmacro %}
+{% macro card(shown) %}
+<section class="card usage" aria-labelledby="h-usage">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-usage">{{ t("usage_heading") }}</h2></div>
+<div data-live="{{ shown.href }}" data-every="{{ shown.usage.refresh if shown.usage else 30 }}" aria-live="off">{{ inner(shown) }}</div>
+</section>
+{% endmacro %}
+{% if part %}{{ inner(usage) }}{% endif %}

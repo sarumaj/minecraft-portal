@@ -10,6 +10,7 @@ p, admin, *, server.view
 p, admin, *, server.packs
 p, admin, *, server.join
 p, admin, *, server.start
+p, admin, *, server.stats
 p, admin, *, server.stop
 p, admin, *, server.restart
 p, admin, *, server.settings
@@ -33,6 +34,7 @@ p, owner, *, server.view
 p, owner, *, server.packs
 p, owner, *, server.join
 p, owner, *, server.start
+p, owner, *, server.stats
 p, owner, *, server.stop
 p, owner, *, server.restart
 p, owner, *, server.settings
@@ -54,6 +56,7 @@ p, manager, *, server.view
 p, manager, *, server.packs
 p, manager, *, server.join
 p, manager, *, server.start
+p, manager, *, server.stats
 p, manager, *, server.stop
 p, manager, *, server.restart
 p, manager, *, server.settings
@@ -69,4 +72,5 @@ p, player, *, server.view
 p, player, *, server.packs
 p, player, *, server.join
 p, player, *, server.start
+p, player, *, server.stats
 p, viewer, *, server.view

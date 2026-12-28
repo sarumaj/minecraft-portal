@@ -17,6 +17,7 @@
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
 {% from "progress.html" import bar, failures as failure_cards with context %}
+{% from "usage.html" import card as usage_card with context %}
 {% from "restart.html" import restart_now with context %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
@@ -57,6 +58,7 @@
 </dl>
 {% if server.updated %}<p class="hint">{{ t("server_updated_old" if server.stale else "server_updated", date=when(server.updated)) }}</p>{% endif %}
 </section>
+{% if usage %}{{ usage_card(usage) }}{% endif %}
 {% if not manages %}
 <section class="card" aria-labelledby="h-play">
 <div class="card-head">{{ icon("map") }}<h2 id="h-play">{{ t("play_heading") }}</h2></div>

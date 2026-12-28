@@ -444,6 +444,40 @@
         box.replaceChildren(note);
       });
   });
+  // Parts that refresh themselves (data-live: the address of their content, data-every: seconds,
+  // at least 10, which the answer's X-Portal-Every may change): asked again while the tab is shown, the portal's own HTML put in place; a
+  // failed ask keeps what is there and tries again later.
+  document.querySelectorAll("[data-live]").forEach(function (box) {
+    function every() {
+      return Math.max(10, Number(box.dataset.every) || 30) * 1000;
+    }
+    function load() {
+      if (document.hidden) {
+        window.setTimeout(load, every());
+        return;
+      }
+      // An answer that never comes is given up after 15 s, so the next ask still happens.
+      const signal = AbortSignal.timeout(15000);
+      fetch(box.dataset.live, { cache: "no-store", credentials: "same-origin", headers: { Accept: "text/html" }, signal })
+        .then(function (answer) {
+          const fragment = answer.ok && !answer.redirected && answer.headers.get("X-Portal-Fragment") === "live";
+          if (fragment && answer.headers.get("X-Portal-Every")) {
+            box.dataset.every = answer.headers.get("X-Portal-Every");
+          }
+          return fragment ? answer.text() : Promise.reject(new Error(String(answer.status)));
+        })
+        .then(function (html) {
+          const parsed = new DOMParser().parseFromString(html, "text/html");
+          box.replaceChildren(...parsed.body.childNodes);
+          box.dispatchEvent(new CustomEvent("live-updated", { bubbles: true }));
+        })
+        .catch(function () {})
+        .finally(function () {
+          window.setTimeout(load, every());
+        });
+    }
+    window.setTimeout(load, every());
+  });
   // Back from the back-forward cache: every form may be sent again.
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) {
