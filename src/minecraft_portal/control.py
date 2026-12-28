@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import ipaddress
 import json
 import os
 import re
@@ -50,8 +51,22 @@ ACTIONS = (
     "pardon",
     "settings",
     "command",
+    "ban_ip",
+    "pardon_ip",
+    "reset_player",
 )
-PLAYER_ACTIONS = ("op", "deop", "kick", "ban", "pardon")
+PLAYER_ACTIONS = ("op", "deop", "kick", "ban", "pardon", "ban_ip", "pardon_ip", "reset_player")
+# The player actions for a server's owner and the admins alone: an IP ban and its pardon (an
+# address is personal data), and one player's data deleted.
+OWNER_ACTIONS = ("ban_ip", "pardon_ip", "reset_player")
+# A ban's reason: one line of at most 100 characters, without control characters, lone
+# surrogates, quotes, backslashes, $, backticks or formatting codes (the host passes it to the
+# console as data, never through a shell).
+REASON = re.compile(r'^[^\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff"\\$`§]{0,100}$')
+# A banned address as the server lists it (IPv4, IPv6; ip_address checks it whole).
+IP = re.compile(r"^[0-9A-Fa-f.:]{2,39}$")
+# Who made a ban, as the server lists it.
+SOURCE = re.compile(r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]{1,64}$")
 # A Minecraft name (online mode: Mojang's accounts).
 PLAYER = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 # A person's name as the proxy passes it (Remote-User).
@@ -86,6 +101,7 @@ MESSAGES = frozenset(
         "rollback_failed",
         "locked",
         "inventory_op",
+        "unknown_player",
         "bad_request",
         "error",
         "other_running",
@@ -188,6 +204,18 @@ class Request:  # pylint: disable=too-many-instance-attributes  # the host's req
 
 
 @dataclasses.dataclass(frozen=True)
+class Ban:
+    """A ban as the server's own list has it: the name or the address, when, by whom, why, and
+    until when ("forever", a time, or "" not known)."""
+
+    who: str
+    created: str = ""
+    source: str = ""
+    reason: str = ""
+    expires: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
 class Status:  # pylint: disable=too-many-instance-attributes  # the host's status, field by field
     """The host's status, checked: what the server page shows (result: how its last job ended)."""
 
@@ -211,6 +239,12 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     ops: tuple[str, ...] = ()
     inventory_ops: tuple[str, ...] = ()
     bans: tuple[str, ...] = ()
+    # The server's own lists, as the host read them (lists_read): its bans with their details
+    # (None: not reported, bans alone), its banned addresses, its whitelist (None: not reported).
+    ban_list: tuple[Ban, ...] | None = None
+    ip_bans: tuple[Ban, ...] = ()
+    whitelist: tuple[str, ...] | None = None
+    lists_read: str = ""
     settings: dict[str, str] = dataclasses.field(default_factory=dict[str, str])
     # The settings as the server's own server.properties holds them (by their keys here), None
     # while the host does not report it; when it was read.
@@ -230,6 +264,12 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     def startable(self) -> bool:
         """Whether a start may be asked for: the server neither runs nor is being changed."""
         return self.state not in ("online", "starting", "busy")
+
+    @property
+    def resettable(self) -> bool:
+        """Whether one player's data may be deleted: the server, as a fresh status says, does
+        not run (stopped or sleeping)."""
+        return not self.stale and self.state in ("stopped", "sleeping")
 
     @property
     def running(self) -> bool:
@@ -331,6 +371,10 @@ def read_status(
         ops=names(players.get("ops")),
         inventory_ops=names(players.get("inventory_ops")),
         bans=names(players.get("bans"), 1000),
+        ban_list=bans_of(players.get("ban_list"), "name", PLAYER),
+        ip_bans=bans_of(players.get("ip_bans"), "ip", IP) or (),
+        whitelist=names(players.get("whitelist"), 1000) if isinstance(players.get("whitelist"), list) else None,
+        lists_read=text(players.get("lists_read"), TIME),
         settings={
             key: str(values[key]) for key, allowed in (SETTINGS | OPTIONS).items() if str(values.get(key)) in allowed
         }
@@ -412,6 +456,86 @@ def option_text(key: str, value: str) -> bool:
             return False
         return bool(address.hostname) and "@" not in address.netloc and port != 0
     return key == "resource_pack_sha1" and bool(RESOURCE_PACK_SHA1.fullmatch(value))
+
+
+def bans_of(value: Any, key: str, pattern: re.Pattern[str]) -> tuple[Ban, ...] | None:
+    """The bans of a list the host reports (key: the name or the address, which pattern
+    matches; each other field checked, else ""), at most 1000; None for no list."""
+    if not isinstance(value, list):
+        return None
+    found: list[Ban] = []
+    for item in cast(list[Any], value)[:1000]:
+        if not isinstance(item, dict):
+            continue
+        entry = cast(dict[str, Any], item)
+        who = text(entry.get(key), pattern)
+        if who and (pattern is not IP or is_address(who)):
+            expires = entry.get("expires")
+            # A player's ban is shown to the managers: any address in it masked (logs.redact).
+            source, reason = text(entry.get("source"), SOURCE), text(entry.get("reason"), REASON)
+            found.append(
+                Ban(
+                    who,
+                    text(entry.get("created"), TIME),
+                    source if pattern is IP else redact(source),
+                    reason if pattern is IP else redact(reason),
+                    expires if expires == "forever" else text(expires, TIME),
+                )
+            )
+    return tuple(found)
+
+
+def is_address(value: str) -> bool:
+    """Whether a string is an IPv4 or IPv6 address (no zone)."""
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def player_request(form: dict[str, str], role: str) -> dict[str, str]:
+    """A player action's request fields from its form: the action, the name (an address for
+    pardon_ip), a ban's reason when one was given, the role for OWNER_ACTIONS; ControlRefused
+    with the message key when the form is not one (player_action, player_name, player_reason,
+    player_owners, player_confirm)."""
+    action = form.get("action", "")
+    if action not in PLAYER_ACTIONS:
+        raise ControlRefused("player_action")
+    if action in OWNER_ACTIONS and role not in ("admin", "owner"):
+        raise ControlRefused("player_owners")
+    fields = {"action": action}
+    if action == "pardon_ip":
+        address = form.get("ip", "").strip()
+        if not (IP.fullmatch(address) and is_address(address)):
+            raise ControlRefused("player_name")
+        return fields | {"ip": address, "role": role}
+    player = form.get("player", "").strip()
+    if not PLAYER.fullmatch(player):
+        raise ControlRefused("player_name")
+    fields["player"] = player
+    reason = " ".join(form.get("reason", "").split())
+    if action in ("ban", "ban_ip") and reason:
+        if not REASON.fullmatch(reason):
+            raise ControlRefused("player_reason")
+        fields["reason"] = reason
+    if action == "reset_player" and form.get("confirm", "").strip().casefold() != player.casefold():
+        raise ControlRefused("player_confirm")
+    return fields | ({"role": role} if action in OWNER_ACTIONS else {})
+
+
+def check_player(fields: dict[str, str], status: Status) -> None:
+    """A player action's checks against the host's status: an IP ban for a player online, a
+    pardon for an address the server lists, one player's data deleted while the server does not
+    run (a fresh status that says stopped or sleeping); ControlRefused (player_not_online,
+    player_unknown_ip, player_reset_running)."""
+    action = fields["action"]
+    if action == "ban_ip" and fields["player"].casefold() not in {name.casefold() for name in status.players}:
+        raise ControlRefused("player_not_online")
+    if action == "pardon_ip" and fields["ip"] not in {item.who for item in status.ip_bans}:
+        raise ControlRefused("player_unknown_ip")
+    if action == "reset_player" and not status.resettable:
+        raise ControlRefused("player_reset_running")
 
 
 def command_text(value: Any) -> str:
