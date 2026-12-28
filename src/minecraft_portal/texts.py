@@ -539,6 +539,7 @@ TEXTS: dict[str, str] = {
     "usage_cpu_one": "of one core",
     "usage_memory": "Memory",
     "usage_memory_of": "of {limit} ({percent} %)",
+    "usage_memory_limit": "limit {limit}",
     "usage_tps": "Ticks per second",
     "usage_tps_smooth": "smooth",
     "usage_tps_slow": "a little slow",

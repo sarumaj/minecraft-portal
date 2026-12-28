@@ -16,7 +16,7 @@
 {{ spark(u.line("cpu_percent", (u.cpu_cores or 1) * 100)) }}</div>
 <div class="gauge"><span class="gauge-name">{{ t("usage_memory") }}</span>
 <strong>{% if u.mem_bytes is not none %}{{ memory(u.mem_bytes) }}{% else %}–{% endif %}</strong>
-<small>{% if u.mem_limit %}{{ t("usage_memory_of", limit=memory(u.mem_limit), percent=u.mem_percent) }}{% endif %}</small>
+<small>{% if u.mem_percent is not none %}{{ t("usage_memory_of", limit=memory(u.mem_limit), percent=u.mem_percent) }}{% elif u.mem_limit %}{{ t("usage_memory_limit", limit=memory(u.mem_limit)) }}{% endif %}</small>
 {% if u.mem_percent is not none %}<meter min="0" max="100" low="75" high="90" optimum="0" value="{{ u.mem_percent }}">{{ u.mem_percent }} %</meter>{% endif %}
 {{ spark(u.line("mem_bytes", u.mem_limit)) }}</div>
 <div class="gauge{% if u.tps_class %} tps-{{ u.tps_class }}{% endif %}"><span class="gauge-name">{{ t("usage_tps") }}</span>

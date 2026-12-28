@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 import pytest
-from conftest import INSTANCES, NOW, Portal, family, make_config, maintainer, text
+from conftest import INSTANCES, NOW, Portal, family, make_config, maintainer, text, with_roles
 
 from minecraft_portal import app as portal
 from minecraft_portal import policy, stats
@@ -167,3 +167,46 @@ def test_the_history_is_kept_to_its_last_samples(sampled: Portal) -> None:
     usage = stats.read_usage(sampled.root / "server-stats" / "main", INSTANCES["main"], NOW)
     assert usage is not None and len(usage.history) == stats.HISTORY_MAX
     assert usage.history[-1].at == stamp(NOW - 1)
+
+
+def test_a_viewer_gets_no_card_and_no_part(site: Portal) -> None:
+    with_roles(site)
+    (site.root / "server-stats" / "main").mkdir(parents=True)
+    (site.root / "policy" / "grants.csv").write_text(policy.render([policy.Grant("vera", "viewer")]))
+    extra: dict[str, Any] = {"policy_file": site.root / "policy" / "grants.csv"}
+    site.view = portal.create_app(make_config(site.root, "view", server_stats_dir=site.root / "server-stats", **extra))
+    running(site)
+    sample(site)
+    vera = {"remote-user": "vera", "remote-groups": "guests", "host": "mc.example.org"}
+    page = site.get("/s/main/", vera)
+    assert page.status == 200 and 'aria-labelledby="h-usage"' not in text(page)
+    assert site.get("/s/main/usage", vera).status == 403
+    assert 'aria-labelledby="h-usage"' in text(site.get("/s/main/", family()))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"cpu_percent": 10**400, "tps": 10**400, "history": [{"at": stamp(NOW), "cpu_percent": 10**400}]},
+        {"mem_bytes": None},
+    ],
+)
+def test_huge_numbers_and_a_missing_memory_do_not_break_the_card(sampled: Portal, change: dict[str, Any]) -> None:
+    sample(sampled, **change)
+    found = card(sampled)
+    assert "None" not in found
+    if change.get("mem_bytes", 0) is None:
+        assert "limit 4.0 GiB" in found
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1"])
+def test_a_version_that_is_no_whole_one_is_refused(sampled: Portal, version: Any) -> None:
+    sample(sampled, v=version)
+    assert "No numbers from the server yet" in card(sampled)
+
+
+def test_a_sample_older_than_three_intervals_is_stale(sampled: Portal) -> None:
+    sample(sampled, interval=5, updated=stamp(NOW - 16))
+    assert "No numbers from the server yet" in card(sampled)
+    sample(sampled, interval=5, updated=stamp(NOW - 14))
+    assert "75 %" in card(sampled)

@@ -26,7 +26,7 @@ STATS = "stats.json"
 FILE_MAX = 64 * 1024
 HISTORY_MAX = 90
 INTERVAL_DEFAULT = 10
-# The page refreshes no faster than this, and a sample older than this many intervals is stale.
+# The page refreshes no faster than this; a sample older than this many intervals is stale.
 REFRESH_MIN = 10
 STALE_INTERVALS = 3
 # TPS at least this is smooth, at least LAGGY_TPS a little slow, below it laggy.
@@ -105,6 +105,8 @@ def number(value: Any, least: float, most: float) -> float | None:
     """A finite number within least and most (no bool), else None."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
+    if isinstance(value, int) and not least <= value <= most:
+        return None
     found = float(value)
     return found if math.isfinite(found) and least <= found <= most else None
 
@@ -143,11 +145,11 @@ def read_usage(folder: Path | None, instance: str, now: float) -> Usage | None:
         return None
     fields = cast(dict[str, Any], found)
     updated = fields.get("updated")
-    if fields.get("v") != 1 or fields.get("instance") != instance or not valid_time(updated):
+    if whole(fields.get("v"), 1, 1) is None or fields.get("instance") != instance or not valid_time(updated):
         return None
     interval = whole(fields.get("interval"), 5, 300) or INTERVAL_DEFAULT
     age = now - stamp_time(str(updated))
-    if age > STALE_INTERVALS * max(interval, REFRESH_MIN) or age < -60:
+    if age > STALE_INTERVALS * interval or age < -60:
         return None
     history: Any = fields.get("history")
     samples = [sample_of(item) for item in cast(list[Any], history if isinstance(history, list) else [])]

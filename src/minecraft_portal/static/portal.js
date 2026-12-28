@@ -456,7 +456,9 @@
         window.setTimeout(load, every());
         return;
       }
-      fetch(box.dataset.live, { cache: "no-store", credentials: "same-origin", headers: { Accept: "text/html" } })
+      // An answer that never comes is given up after 15 s, so the next ask still happens.
+      const signal = AbortSignal.timeout(15000);
+      fetch(box.dataset.live, { cache: "no-store", credentials: "same-origin", headers: { Accept: "text/html" }, signal })
         .then(function (answer) {
           const fragment = answer.ok && !answer.redirected && answer.headers.get("X-Portal-Fragment") === "live";
           if (fragment && answer.headers.get("X-Portal-Every")) {
