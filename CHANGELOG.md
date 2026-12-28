@@ -43,6 +43,7 @@ Unreleased section.
 
 ### Fixed
 
+- **progress:** a failure's alert is red again (the message style had painted it green).
 - **progress:** a stage's text with an apostrophe ("Starting the server's container") is no longer escaped twice on the pages and in `/progress`.
 
 ## 0.10.0 - 2026-12-27
