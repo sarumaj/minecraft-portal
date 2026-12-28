@@ -1280,9 +1280,10 @@ server's log around it" in the failure's alert, to the admins, the server's owne
 (`server.log`) alone: logs name players and may hold chat.
 
 **Redaction.** The host masks before writing (its rule): IP addresses (v4 and v6), mail addresses,
-values given as `password=`, `secret:`, `token=`, `api_key`, `access_key`, `authorization`,
-`rcon.password` and the like, `Bearer` and `Basic` credentials, and long runs of key-like characters
-(32 or more letters, digits, `+`, `=`, `_`). The portal applies the same rules again to every line
+values given by a name holding `password`, `secret`, `token`, `api_key`, `access_key`,
+`authorization` or `credential` (`rcon.password=…`, `"access_token": "…"`), `Bearer` and `Basic`
+credentials, and long runs of key-like characters (32 or more letters, digits, `+`, `=`, `_`, with
+letters and digits both). The portal applies the same rules again to every line
 as a second net (`logs.py`); player names, UUIDs, versions and Java class names stay.
 
 **`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside

@@ -32,7 +32,7 @@
 {% for item in items %}
 <section class="card msg failure" role="alert" data-failure="{{ item.key }}">{{ icon("cross") }}<div>
 <p><strong>{{ item.stage }}</strong>{% if item.detail %} <small>{{ item.detail }}</small>{% endif %}</p>
-{% if item.advice %}<p>{{ item.advice }}</p>{% elif item.detail %}<p>{{ t("result_what_now") }}</p>{% endif %}
+{% if item.advice %}<p>{{ item.advice }}</p>{% endif %}
 {% if item.excerpt %}<details class="excerpt"><summary>{{ t("excerpt_" + item.excerpt.source, count=item.excerpt.lines | length) }}</summary>
 <ol class="log">{% for line in item.excerpt.lines %}<li{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>
 <p class="hint">{{ t("excerpt_hint") }}</p></details>{% endif %}
