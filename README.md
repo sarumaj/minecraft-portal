@@ -225,6 +225,7 @@ still answer).
 | GET    | `/s/<id>/modpacks`, `/s/<id>/modpacks/<project>`                                                           | `view`    | Modrinth's Fabric modpacks, a modpack's versions to fetch (maintainers; the host's `modpack_fetch`)                              |
 | GET    | `/s/<id>/usage`                                                                                            | `view`    | the usage card's content alone, refreshed by the script (`SERVER_STATS_DIR`; `server.stats`)                                     |
 | GET    | `/s/<id>/log`                                                                                              | `view`    | the server's log: the host's redacted tail, refreshed by the script (`SERVER_LOGS_DIR`; `server.log`)                            |
+| GET    | `/s/<id>/files`, `/s/<id>/files/<path>`                                                                    | `view`    | the host's copy of the allowlisted files, one text file and its edit form (`SERVER_FILES_DIR`; `server.files`)                   |
 | GET    | `/s/<id>/log/part`                                                                                         | `view`    | the log's lines alone, for the script (`?only=problems`: errors and warnings)                                                    |
 | GET    | `/s/<id>/log.txt`                                                                                          | `view`    | the log's lines as a text file                                                                                                   |
 | GET    | `/s/<id>/console`                                                                                          | `view`    | the console's commands sent lately with the host's answers, for the script (`server.console`)                                    |
@@ -246,6 +247,7 @@ still answer).
 | POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                |
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
 | POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                               |
+| POST   | `/server/files` (`file`, `base`, `content`)                                                                | `control` | an edit of one text file left for the host ([Files](#files)), then 303 to `/s/<id>/files`                                        |
 | POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                   |
 | POST   | `/backups/create` (`download=1`)                                                                           | `control` | a backup whose download the backups page offers once done, then 303 back                                                         |
 | POST   | `/server/world` (`action`, `confirm`, …)                                                                   | `control` | a new world or a Nether/End reset (owners, admins), then 303 to `/s/<id>/`                                                       |
@@ -275,7 +277,7 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 | `` Host(…) && Path(`/join/decide`) ``                                                       | `decide`  |
 | `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/modrinth`)) `` (the 4 paths)  | `packs`   |
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
-| `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/server/world`)) `` (the 10 paths)   | `control` |
+| `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/server/files`)) `` (the 11 paths)   | `control` |
 | `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/title`)) `` (the 8 paths) | `servers` |
 | `` Host(…) ``                                                                               | `view`    |
 
@@ -689,6 +691,7 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `OAUTH2_DISCORD_REDIRECT_URI`       | `<PUBLIC_URL>/auth/discord/callback` | the redirect URI registered at Discord, when another than the portal's own                                       |
 | `MODS_DIR`                          | (none: no mods pages)                | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
 | `SERVER_LOGS_DIR`                   | (none: no log shown)                 | the host's redacted log files, `<id>/latest.json`, `<id>/failure.json` (`view` reads; [Logs](#logs))             |
+| `SERVER_FILES_DIR`                  | (none: no files page)                | the host's copy of the allowed files, `<id>/index.json`, `tree/` (`view`, `control` read; [Files](#files))       |
 | `SERVER_STATS_DIR`                  | (none: no usage shown)               | the host's samples of each server's usage, `<id>/stats.json` (`view` reads; [Usage](#usage))                     |
 | `MODRINTH_API`                      | `https://api.modrinth.com/v2`        | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`                  | (none)                               | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
@@ -1376,6 +1379,43 @@ advice: a bigger memory tier, the mod to add or remove; else the reason's). For 
 the server's log (`server.log`), the alert on the page also holds the host's lines around the
 failure ([Logs](#logs)). The pack job's `applied/<id>/.failed` marker (below) is shown the same
 way, as long as the host keeps it, also from a host that writes no `result`.
+
+### Files
+
+**`server-files/<id>/`** (optional, `SERVER_FILES_DIR`, the host's, read only by `view` and
+`control`): the host's copy of a server's allowlisted folders, `config/` and `world/datapacks/`,
+for the files page (`/s/<id>/files`, **`server.files`**: the server's owner and the admins). The
+portal never opens the server's own data; the host copies a few times a minute what may be shown:
+
+```json
+{"v": 1, "instance": "<32 hex>", "updated": "<time>",
+ "files": [{"path": "config/lithium.properties", "size": 38, "sha256": "<64 hex>", "text": true}]}
+```
+
+`index.json` lists at most 2000 files; each `path` is under one of the folders, of parts
+`[A-Za-z0-9_+-][A-Za-z0-9 ._+-]*` (no hidden part, no `..`), at most 8 deep and 200 long, never
+under a `mods` folder, never code (`.jar`, `.class`, …) nor a name that may hold a secret
+(`secret`, `token`, `passw`, `credential`, `FabricProxy`, `forwarding`, `.key`, `.pem`, …); the
+portal leaves out every other entry. A `text` file of at most 64 KB is copied to `tree/<path>`
+(regular files and folders, no links); the page shows it only when it is UTF-8 without NUL and its
+SHA-256 is the index's (else "changed since it was listed"), reading it part by part without
+following a link.
+
+**An edit** (`POST /server/files`: `file`, `base` the SHA-256 shown, `content`): `control` checks
+the file is a text file of the index, `base` still its SHA-256 (`file_changed` otherwise), the text
+at most 64 KB of UTF-8 without NUL (line ends as `\n`) and changed; writes the text as
+`edit-<16 hex>.txt` (0640) in the control folder and then the request
+`{"action": "file_write", "path", "base", "content_file": "edit-<16 hex>.txt", "by"}` (removing the
+text again when the request is refused). **The host** checks it all again (the person's
+`server.files` from its own files, the path under the folders through `openat` without following a
+link, `base` against the file as it is now, the text), keeps the version before, writes the new one
+in place (a temporary file renamed), removes the text file, and answers as for every request; the
+change counts at the server's next start.
+
+![The files page: config/ and its subfolders with their text files, world/datapacks/ with the data
+packs listed](docs/screenshots/files.png)
+
+![A text file in the editor, with "Save the change"](docs/screenshots/file-edit.png)
 
 ### Logs
 

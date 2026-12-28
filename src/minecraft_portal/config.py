@@ -124,6 +124,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # The host's redacted log files per server (logs.py; None: no log shown):
     # <server_logs_dir>/<id>/failure.json (a failure's excerpt), which view reads.
     server_logs_dir: Path | None = None
+    # The host's copy of each server's allowlisted files (datafiles.py; None: no files page):
+    # <server_files_dir>/<id>/index.json and tree/, which view reads.
+    server_files_dir: Path | None = None
     # The host's samples of each server's usage (stats.py; None: no usage shown):
     # <server_stats_dir>/<id>/stats.json, which view reads.
     server_stats_dir: Path | None = None
@@ -248,6 +251,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
         profiles = environ.get("PROFILES_DIR", "")
         mods_dir = environ.get("MODS_DIR", "")
         server_logs = environ.get("SERVER_LOGS_DIR", "")
+        server_files = environ.get("SERVER_FILES_DIR", "")
         server_stats = environ.get("SERVER_STATS_DIR", "")
         modrinth_api, contact = modrinth_settings(environ)
         auth = oidc_settings(environ, mode)
@@ -291,6 +295,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             mojang_check=mojang != "0",
             mods_dir=Path(mods_dir) if mods_dir else None,
             server_logs_dir=Path(server_logs) if server_logs else None,
+            server_files_dir=Path(server_files) if server_files else None,
             server_stats_dir=Path(server_stats) if server_stats else None,
             modrinth_api=modrinth_api,
             modrinth_contact=contact,

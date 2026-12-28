@@ -28,6 +28,8 @@ one without its form's token, and answers only its own routes:
             GET  /s/<id>/log             its log: the host's redacted tail (SERVER_LOGS_DIR;
                                          server.log: admins, owners, managers); /log/part the
                                          lines alone for portal.js, /log.txt as a text file
+            GET  /s/<id>/files[/<path>]  its allowlisted files as the host copies them, one shown
+                                         and edited (SERVER_FILES_DIR; server.files: owners)
             GET  /s/<id>/options         its options: server.properties' settings beyond the
                                          server page's                     (maintainers, managers)
             GET  /s/<id>/access          its owner, managers, tier, title and deletion
@@ -64,6 +66,8 @@ one without its form's token, and answers only its own routes:
             POST /server/stop, /server/restart, /server/settings, /server/players,
                  /backups/create, /backups/restore   the controls          (maintainers, managers)
             POST /server/mods            add, remove or pin an extra mod view offered (signed)
+            POST /server/files           an edit of one allowlisted text file, left for the host
+                                         (server.files)
             POST /server/console         a console command (server.console: admins and owners any,
                                          managers console_allowlist.txt's), audited, rate limited
                                                                            (maintainers, managers)
@@ -118,6 +122,7 @@ from . import (
     branding,
     console,
     control,
+    datafiles,
     engine,
     gamerules,
     imports,
@@ -231,6 +236,8 @@ WRITER_PATHS = {
     "/server/console": "",
     # (a new world, a dimension reset: the import page's world card, there only when the host reports the world)
     "/server/world": "import",
+    # (the files page, there only with SERVER_FILES_DIR: a GET goes to the server page)
+    "/server/files": "",
 }
 # The servers mode's paths, each with its action (its form's token purpose: servers-<action>).
 LIFECYCLE_PATHS = {f"/servers/{action}": action for action in servers.LIFECYCLE_ACTIONS}
@@ -251,6 +258,8 @@ PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 PURPOSE_MODS = "mods"
 PURPOSE_CONSOLE = "console"
 PURPOSE_WORLD = "world"
+PURPOSE_FILES = "files"
+EDITS_PER_HOUR = 30
 # How long the backups page offers the person's newest backup as ready to download, in seconds.
 READY_SECONDS = 3600
 SEARCHES_PER_MINUTE = 20
@@ -428,6 +437,8 @@ class Paths:  # pylint: disable=too-many-instance-attributes  # a path each
     logs: Path | None = None
     # The host's samples of its usage (None: no SERVER_STATS_DIR).
     stats: Path | None = None
+    # The host's copy of its allowlisted files (None: no SERVER_FILES_DIR).
+    files: Path | None = None
 
 
 def paths_of(config: Config, server_id: str) -> Paths:
@@ -444,6 +455,7 @@ def paths_of(config: Config, server_id: str) -> Paths:
         backups=config.backups_dir / server_id,
         logs=None if config.server_logs_dir is None else config.server_logs_dir / server_id,
         stats=None if config.server_stats_dir is None else config.server_stats_dir / server_id,
+        files=None if config.server_files_dir is None else config.server_files_dir / server_id,
     )
 
 
@@ -605,6 +617,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         # A new Minecraft name on a profile is looked up at Mojang (MOJANG_CHECK), its answer kept.
         self.name_check = profiles.NameCheck()
         self.lookup_limit = Limit(LOOKUPS_PER_HOUR, 3600.0)
+        # The files page's edits a person may leave an hour (each writes a text for the host).
+        self.edit_limit = Limit(EDITS_PER_HOUR, 3600.0)
         # The mods pages' search at Modrinth (view), its answers kept, and each person's searches.
         self.modrinth = mods.Modrinth(config.modrinth_api, config.modrinth_contact)
         # Who may do what (policy.py: Casbin's enforcer, the grants of the policy snapshot), and
@@ -838,6 +852,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             owner=servers.owner_shown(here.server, here.people, self.config.admin_groups) if here else "",
             mods_on=here is not None and self.mods_target(here) is not None,
             logs_on=self.config.server_logs_dir is not None,
+            files_on=self.config.server_files_dir is not None,
             person_name=name,
             person_user=who().user or "",
             initial=name[:1].upper(),
@@ -3317,6 +3332,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("control", "/backups/restore"): self.post_restore,
             ("control", "/server/mods"): self.post_mods,
             ("control", "/server/console"): self.post_console,
+            ("control", "/server/files"): self.post_files,
             ("control", "/server/world"): self.post_world,
             ("servers", "/servers/create"): self.post_create,
             ("servers", "/servers/delete"): self.post_server_delete,
@@ -3676,6 +3692,67 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             control.check_player(fields, status)
 
         return self.control_request(here, "", fields, "player_asked", check)
+
+    def files_page(self, server_id: str, path: str = "") -> Response:
+        """A server's files (server.files; 404 without SERVER_FILES_DIR): the host's listing of
+        its allowlisted folders by folder; with a path, that text file's content and, for those
+        who may write, a form to edit it."""
+        here = self.visit(server_id, "server.files")
+        if isinstance(here, Response):
+            return here
+        folder = paths_of(self.config, here.server.id).files
+        if folder is None:
+            return self.page_error(404, "not_found", here)
+        index = datafiles.read_index(folder, here.server.instance)
+        entry = index.get(path) if index is not None and path else None
+        if path and entry is None:
+            return self.page_error(404, "not_found", here)
+        content = datafiles.read_text(folder, entry) if entry is not None else None
+        return self.page(
+            "files.html",
+            here=here,
+            index=index,
+            grouped=datafiles.folders(index) if index is not None else [],
+            entry=entry,
+            content=content,
+            size=ui.size,
+            text_max=datafiles.TEXT_MAX,
+            when=ui.when,
+            token=self.token(here, PURPOSE_FILES, here.open and content is not None),
+            message=self.message(),
+        )
+
+    def post_files(self) -> Response:
+        """An edit of one allowlisted text file by the server's owner or an admin (control): the
+        version shown (base) still the host's, the new text checked (datafiles.edit_of), left beside
+        a file_write request for the host, which checks it all again and writes it."""
+        checked = self.checked_form(PURPOSE_FILES, "files", "server.files", limits=(datafiles.TEXT_MAX * 6 + 4096, 16))
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        folder = paths_of(self.config, here.server.id).files
+        try:
+            entry, content = datafiles.edit_of(form, datafiles.read_index(folder, here.server.instance))
+        except datafiles.FileRefused as refusal_key:
+            return back(here, "files", str(refusal_key))
+        # Before the text is written: a full queue or the person's edits of the hour refuse it.
+        states = control.every_request_state(self.config.control_status_file)
+        if len(control.unfinished(control.list_requests(self.config.control_dir), states)) >= control.WAITING_MAX:
+            return back(here, "files", "control_waiting")
+        if not self.edit_limit.allow(f"{here.user}:{here.server.id}", self.clock()):
+            return back(here, "files", "files_limit")
+        name = datafiles.write_content(self.config.control_dir, content)
+        fields = {"action": "file_write", "path": entry.path, "base": entry.sha256, "content_file": name}
+        asked = False
+        try:
+            answer = self.control_request(here, "files", fields, "file_asked")
+            asked = "m=file_asked" in answer.headers.get("Location", "")
+        finally:
+            if not asked:
+                # Refused or failed: no request names the text.
+                with contextlib.suppress(OSError):
+                    (self.config.control_dir / name).unlink()
+        return answer
 
     def post_console(self) -> Response:
         """A console command by the server's admins, owner or managers (control): checked
@@ -4776,6 +4853,8 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/mods", "mods_page", portal.mods_page)
         route("/s/<server_id>/usage", "usage_part", portal.usage_part)
         route("/s/<server_id>/log", "log_page", portal.log_page)
+        route("/s/<server_id>/files", "files_page", portal.files_page)
+        route("/s/<server_id>/files/<path:path>", "file_page", portal.files_page)
         route("/s/<server_id>/log/part", "log_part", portal.log_part)
         route("/s/<server_id>/log.txt", "log_download", portal.log_download)
         route("/s/<server_id>/console", "console_part", portal.console_part)

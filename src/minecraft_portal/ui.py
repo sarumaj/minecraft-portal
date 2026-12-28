@@ -35,6 +35,7 @@ DONE = frozenset(
         "vanilla_chosen",
         "vanilla_cleared",
         "fetch_asked",
+        "file_asked",
         "import_uploaded",
         "resume_aborted",
         "import_cancelled",

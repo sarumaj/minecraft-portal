@@ -1,0 +1,45 @@
+{#- A server's files (app.Portal.files_page): index (files.Index, None while the host listed none),
+    grouped (its entries by folder); with entry (files.Entry) that file, its content (None: not
+    text or not the version listed) and, with token (the files form's), a form to edit it
+    (base: the version shown, so a change made meanwhile is refused). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = entry.name if entry else t("files_title") %}
+{% set current = "nav_files" %}
+{% block cards %}
+{% if entry %}
+<section class="card" aria-labelledby="h-file">
+<div class="card-head">{{ icon("log") }}<h1 id="h-file"><code>{{ entry.path }}</code></h1></div>
+<p class="hint">{{ size(entry.size) }}</p>
+{% if content is none %}<p class="muted">{{ t("file_binary") if not entry.text else t("file_unreadable") }}</p>
+{% elif token %}
+<form method="post" action="/server/files"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<input type="hidden" name="file" value="{{ entry.path }}"><input type="hidden" name="base" value="{{ entry.sha256 }}">
+<label for="file-content">{{ t("file_edit_label") }}</label>
+<textarea id="file-content" name="content" rows="24" spellcheck="false" autocomplete="off" maxlength="{{ text_max }}" class="code">{{ content }}</textarea>
+<p class="hint">{{ t("file_save_hint") }}</p>
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("file_save") }}</button></div></form>
+{% else %}<pre class="code">{{ content }}</pre>
+{% endif %}
+<p><a href="{{ here.server.href('files') }}">{{ t("files_back") }}</a></p>
+</section>
+{% else %}
+<section class="card" aria-labelledby="h-files">
+<div class="card-head">{{ icon("grid") }}<h1 id="h-files">{{ t("files_title") }}</h1></div>
+<p>{{ t("files_intro") }}</p>
+{% if index is none or not index.entries %}<p class="muted">{{ t("files_none") }}</p>
+{% else %}
+{% if index.updated %}<p class="hint">{{ t("files_updated", when=when(index.updated)) }}</p>{% endif %}
+{% for folder, entries in grouped %}
+<h2><code>{{ folder }}/</code></h2>
+<ul class="items">
+{% for item in entries %}
+<li><span class="what">{% if item.text %}<a href="{{ here.server.href('files/' + item.path | urlencode) }}"><code>{{ item.name }}</code></a>{% else %}<code>{{ item.name }}</code>{% endif %}
+<small>{{ size(item.size) }}</small></span></li>
+{% endfor %}
+</ul>
+{% endfor %}
+{% endif %}
+</section>
+{% endif %}
+{% endblock %}

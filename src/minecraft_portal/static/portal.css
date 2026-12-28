@@ -80,6 +80,7 @@ h2{font-size:1.3rem;margin:0 0 .5rem}
 h3{font-size:1.1rem;margin:0 0 .35rem}
 a{color:var(--accent);text-underline-offset:.18em}
 code,.addr{font-family:var(--mono);font-size:.95em}
+textarea.code,pre.code{font-family:var(--mono);font-size:.9rem;white-space:pre;overflow:auto;tab-size:4}
 .muted,small{color:var(--muted)}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
