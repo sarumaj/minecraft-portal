@@ -20,6 +20,8 @@ Unreleased section.
 - **packs:** "Run without a modpack" on the pack page for the maintainers: vanilla on a Minecraft version the host offers (`servers-status` `vanilla.versions`, newest first, its `default` selected; without the key "the newest the server supports"), written as `VANILLA.json` by the packs mode (`POST /packs/software` with `software` `vanilla`, a new path for the proxy's packs rule), and "Back to the newest modpack" (the choice removed). A version the host does not list is refused.
 - **servers:** `/new` offers vanilla's versions for a server that copies no modpack: the create request gains `software` `vanilla` and `version` (never beside `pack_from`).
 - **servers:** the world's version (the control status's optional `world_version`) is shown on the server page; the pickers grey out the versions older than it, and the pack page explains that Minecraft cannot go back and what to do instead.
+- **versions:** Paper and Purpur beside vanilla where the host offers them (`servers-status` `paper`, `purpur`): the pack page's picker and `/new` group the versions by software; a Paper or Purpur choice is written as `SOFTWARE.json` (vanilla stays `VANILLA.json`, at most one of the two), and the create request's `software` may be `paper` or `purpur`. A Paper or Purpur server says so on the pack page (plugins, not mods; an upload switches it to that modpack), and the server page names its build.
+- **versions:** a switch of software or version (an update) needs the server's name typed and is refused when it is older than the world (the control status's `world_version`, when the packs mode has it mounted, read only and optional).
 
 ### Fixed
 

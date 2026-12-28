@@ -30,6 +30,10 @@ CURRENT = "CURRENT.txt"
 # The maintainers' choice of vanilla (no modpack) in the folder, the pack job's to read: when it is
 # newer than the newest upload the server runs vanilla.
 VANILLA = "VANILLA.json"
+# The same for Paper and Purpur ({"v": 1, "software": "paper"|"purpur", "version": "<v>"}): the newest
+# of the uploads and the two choices wins; the portal keeps at most one of the two.
+SOFTWARE = "SOFTWARE.json"
+CHOICES = (VANILLA, SOFTWARE)
 # the pack job's marker, in its applied folder, of a modpack the server did not become
 # healthy with (the server's copy's name).
 FAILED = ".failed"
@@ -97,14 +101,45 @@ def current_pack(packs_dir: Path) -> str | None:
     return match.group(1) if match else None
 
 
-def vanilla_chosen(packs_dir: Path) -> float | None:
-    """When vanilla was chosen (VANILLA.json's modification time, a regular file), None when it
-    was not (or that cannot be read)."""
-    try:
-        info = (packs_dir / VANILLA).stat(follow_symlinks=False)
-    except OSError:
+def chosen_file(packs_dir: Path) -> tuple[str, float] | None:
+    """The newest choice file (VANILLA.json or SOFTWARE.json, a regular file) with its modification
+    time, None when there is none (or it cannot be read)."""
+    found: list[tuple[float, str]] = []
+    for name in CHOICES:
+        try:
+            info = (packs_dir / name).stat(follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            found.append((info.st_mtime, name))
+    if not found:
         return None
-    return info.st_mtime if stat.S_ISREG(info.st_mode) else None
+    when, name = max(found)
+    return name, when
+
+
+def vanilla_chosen(packs_dir: Path) -> float | None:
+    """When a software was chosen instead of a modpack (the newest choice file's modification
+    time), None when none was (or that cannot be read)."""
+    found = chosen_file(packs_dir)
+    return None if found is None else found[1]
+
+
+def chosen_software(packs_dir: Path) -> str:
+    """Which software the newest choice names: "vanilla" for VANILLA.json, SOFTWARE.json's
+    "paper" or "purpur" (read as untrusted: a regular file of at most 4 KB, never followed), ""
+    for none or one not understood."""
+    found = chosen_file(packs_dir)
+    if found is None:
+        return ""
+    if found[0] == VANILLA:
+        return "vanilla"
+    try:
+        data: Any = json.loads(read_capped(packs_dir / SOFTWARE, 4096) or b"null")
+    except Unreadable, ValueError, RecursionError:
+        return ""
+    named = cast(dict[str, Any], data).get("software") if isinstance(data, dict) else None
+    return named if named in ("paper", "purpur") else ""
 
 
 def choice_in_force(packs_dir: Path) -> bool:
@@ -289,12 +324,18 @@ def delete_pack(packs_dir: Path, name: str) -> None:
         os.fsync(folder)
 
 
-def choose_vanilla(packs_dir: Path, version: str) -> None:
-    """Writes the maintainers' choice of vanilla (VANILLA.json: {"v": 1, "version": version},
-    "" the newest the host supports), whole and at once (a hidden upload's name the pack job
-    passes over, renamed into place over an earlier choice), 0640, as of now and newer than
-    every upload, so the server switches to vanilla. The version is the caller's to check."""
-    data = json.dumps({"v": 1, "version": version}).encode()
+def choose_software(packs_dir: Path, software: str, version: str) -> None:
+    """Writes the maintainers' choice of a software instead of a modpack: vanilla as VANILLA.json
+    ({"v": 1, "version": version}, "" the newest the host supports), Paper or Purpur as
+    SOFTWARE.json ({"v": 1, "software": software, "version": version}); whole and at once (a hidden
+    upload's name the pack job passes over, renamed into place over an earlier choice), 0640, as of
+    now and newer than every upload, so the server switches to it; the other choice file removed.
+    The software and version are the caller's to check."""
+    name, other = (VANILLA, SOFTWARE) if software == "vanilla" else (SOFTWARE, VANILLA)
+    content: dict[str, Any] = {"v": 1, "version": version}
+    if software != "vanilla":
+        content = {"v": 1, "software": software, "version": version}
+    data = json.dumps(content).encode()
     with locked(packs_dir) as folder:
         temp = f".incoming-{secrets.token_hex(8)}{SUFFIX}"
         handle = os.open(
@@ -311,25 +352,36 @@ def choose_vanilla(packs_dir: Path, version: str) -> None:
             newest = max((pack.mtime for pack in list_packs(packs_dir)), default=0.0)
             stamp = max(time.time(), newest + 1)
             os.utime(temp, (stamp, stamp), dir_fd=folder, follow_symlinks=False)
-            os.rename(temp, VANILLA, src_dir_fd=folder, dst_dir_fd=folder)
+            os.rename(temp, name, src_dir_fd=folder, dst_dir_fd=folder)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(temp, dir_fd=folder)
             raise
+        remove_regular(folder, other)
         os.fsync(folder)
 
 
+def remove_regular(folder: int, name: str) -> bool:
+    """Removes the folder's (an open descriptor) file of this name when it is a regular file
+    (never a link or anything else); whether it did."""
+    try:
+        info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(info.st_mode):
+        return False
+    os.unlink(name, dir_fd=folder)
+    return True
+
+
 def clear_vanilla(packs_dir: Path) -> None:
-    """Takes the choice of vanilla back (VANILLA.json removed): the server goes back to the
-    newest upload. PackRefused("vanilla_missing") when there is none (or it is no regular file)."""
+    """Takes the choice of a software back (VANILLA.json and SOFTWARE.json removed): the server
+    goes back to the newest upload. PackRefused("vanilla_missing") when there is none (or none
+    is a regular file)."""
     with locked(packs_dir) as folder:
-        try:
-            info = os.stat(VANILLA, dir_fd=folder, follow_symlinks=False)
-        except FileNotFoundError as error:
-            raise PackRefused("vanilla_missing") from error
-        if not stat.S_ISREG(info.st_mode):
+        removed = [remove_regular(folder, name) for name in CHOICES]
+        if not any(removed):
             raise PackRefused("vanilla_missing")
-        os.unlink(VANILLA, dir_fd=folder)
         os.fsync(folder)
 
 

@@ -19,9 +19,9 @@ from .control import parse_time
 from .logs import Excerpt
 from .packs import Pack, safe_name
 from .progress import MOD_DETAILS, Progress, Result
-from .servers import Server
+from .servers import SOFTWARE, Offer, Server
 from .signup import DECISIONS, Json
-from .software import Software, refused_for_world, vanilla_version
+from .software import Software, current_software, refused_for_world
 
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
 MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
@@ -203,7 +203,7 @@ class PackRow:
 
 
 @dataclasses.dataclass(frozen=True)
-class PackPage:
+class PackPage:  # pylint: disable=too-many-instance-attributes  # what the page shows, part by part
     """The pack page's content: the server's pack (top, None for the states without one: top_key
     says which), every pack, the hint above them."""
 
@@ -215,6 +215,10 @@ class PackPage:
     # vanilla when it runs no modpack ("" when it runs one, or that is not known).
     software: Software = Software()
     vanilla: str = ""
+    # Which software runs without a modpack (vanilla, paper, purpur; "" a modpack or not known),
+    # and the one a choice newer than every upload switches to ("" none).
+    plain: str = ""
+    switching_to: str = ""
 
 
 def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-positional-arguments  # what it shows
@@ -225,13 +229,15 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     failed: str,
     maintainer: bool,
     vanilla_chosen: float | None = None,
+    chosen_software: str = "vanilla",
 ) -> PackPage:
     """The pack page for a person: the server's pack, every uploaded pack (the newest marked
     next, or failed when the server's copy of it did not start: failed is the pack job's
     marker), and for a maintainer the deletion of every pack but the server's (and none while
     which one that is is not known). current may be CURRENT.txt's vanilla line ("vanilla
     <version>": no upload is the server's); vanilla_chosen: when vanilla was chosen
-    (packs.vanilla_chosen), which wins over an older upload."""
+    (packs.vanilla_chosen), which wins over an older upload; chosen_software: what that choice
+    names (packs.chosen_software)."""
 
     def meta(pack: Pack) -> Markup:
         return words("pack_meta", size=size(pack.size), date=when(pack.mtime))
@@ -239,7 +245,8 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     key = current.casefold() if current else ""
     by_name = {pack.name.casefold(): pack for pack in packs}
     newest = packs[0] if packs else None
-    vanilla = vanilla_version(current)
+    plain = current_software(current)
+    vanilla = plain.minecraft
     # Vanilla chosen after the newest upload: the server goes (or stays) there, not to the upload.
     to_vanilla = vanilla_chosen is not None and (newest is None or vanilla_chosen > newest.mtime)
     upcoming = newest is not None and current is not None and newest.name.casefold() != key and not to_vanilla
@@ -257,7 +264,7 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     if current is None:
         top_key = "unknown_current"
     elif vanilla:
-        top_key = "vanilla_current"
+        top_key = f"{plain.loader}_current"
     elif not current:
         top_key = "no_current"
     elif key in by_name:
@@ -267,9 +274,10 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
         # A pack the server runs that is no longer listed: its name alone.
         top, top_key = PackRow(current, "", Markup()), ""
     hint = "failed_hint" if is_failed else "next_hint" if upcoming else ""
-    if to_vanilla and current is not None and not vanilla:
-        hint = "vanilla_next_hint"
-    return PackPage(top, top_key, rows, hint, vanilla=vanilla)
+    switching_to = chosen_software if to_vanilla and current is not None and chosen_software != plain.loader else ""
+    if switching_to:
+        hint = f"{switching_to}_next_hint"
+    return PackPage(top, top_key, rows, hint, vanilla=vanilla, plain=plain.loader, switching_to=switching_to)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -289,6 +297,45 @@ def version_choices(offered: tuple[str, ...], default: str, world: str) -> list[
     allowed = [choice.version for choice in found if not choice.refused]
     chosen = default if default in allowed else (allowed[0] if allowed else "")
     return [dataclasses.replace(choice, default=choice.version == chosen) for choice in found]
+
+
+@dataclasses.dataclass(frozen=True)
+class SoftwareGroup:
+    """A software's versions in a picker (an optgroup): its key (servers.SOFTWARE) and choices."""
+
+    software: str
+    choices: list[VersionChoice]
+
+
+def software_groups(offers: dict[str, Offer], world: str, running: str = "") -> list[SoftwareGroup]:
+    """The picker of software and version: vanilla (with no versions offered, "the newest" alone),
+    then Paper and Purpur while the host offers versions for them, each newest first with those
+    older than the world refused. One choice is selected: the default of the software running
+    (running: vanilla, paper, purpur), else vanilla's, else the first allowed."""
+    groups: list[SoftwareGroup] = []
+    for name in SOFTWARE:
+        offer = offers.get(name, Offer())
+        if offer.versions:
+            groups.append(SoftwareGroup(name, version_choices(offer.versions, offer.default, world)))
+        elif name == "vanilla":
+            groups.append(SoftwareGroup(name, [VersionChoice("")]))
+    preferred = [group for group in groups if group.software == running] + groups
+    chosen = next(
+        ((group.software, choice.version) for group in preferred for choice in group.choices if choice.default),
+        next(((g.software, c.version) for g in groups for c in g.choices if not c.refused), None),
+    )
+    return [
+        SoftwareGroup(
+            group.software,
+            [dataclasses.replace(c, default=(group.software, c.version) == chosen) for c in group.choices],
+        )
+        for group in groups
+    ]
+
+
+def any_allowed(groups: list[SoftwareGroup]) -> bool:
+    """Whether a picker has a choice that is not refused."""
+    return any(not choice.refused for group in groups for choice in group.choices)
 
 
 def newest_first(states: Iterable[Json], key: str) -> list[Json]:

@@ -81,14 +81,14 @@ def test_the_pack_page_offers_vanilla_with_the_hosts_versions_and_greys_out_olde
     body = page(site, "/s/main/packs")
     assert "Run without a modpack" in body
     assert 'action="/packs/software"' in body
-    assert '<option value="26.1" selected>26.1</option>' in body
-    assert '<option value="1.20.1" disabled>1.20.1 (older than the world)</option>' in body
+    assert '<option value="vanilla:26.1" selected>Vanilla 26.1</option>' in body
+    assert '<option value="vanilla:1.20.1" disabled>Vanilla 1.20.1 (older than the world)</option>' in body
     assert "The world was last saved by Minecraft 1.21.11" in body
 
 
 def test_without_an_offer_the_pack_page_offers_the_newest(site: Portal) -> None:
     body = page(site, "/s/main/packs")
-    assert '<option value="" selected>the newest the server supports</option>' in body
+    assert '<option value="vanilla:" selected>Vanilla, the newest the server supports</option>' in body
 
 
 def test_the_family_gets_no_vanilla_form(site: Portal) -> None:
@@ -98,7 +98,9 @@ def test_the_family_gets_no_vanilla_form(site: Portal) -> None:
 
 def test_choosing_vanilla_writes_the_hosts_contract(site: Portal) -> None:
     offered(site)
-    response = site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="1.21.11")
+    response = site.post(
+        "/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="1.21.11"
+    )
     assert response.status == 303
     assert response.headers["location"].endswith("/s/main/packs?m=vanilla_chosen")
     assert choice(site) == {"v": 1, "version": "1.21.11"}
@@ -107,35 +109,39 @@ def test_choosing_vanilla_writes_the_hosts_contract(site: Portal) -> None:
 
 
 def test_choosing_the_newest_writes_an_empty_version(site: Portal) -> None:
-    response = site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    response = site.post(
+        "/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version=""
+    )
     assert response.status == 303
     assert choice(site) == {"v": 1, "version": ""}
 
 
 def test_a_version_the_host_does_not_offer_is_refused(site: Portal) -> None:
     offered(site)
-    response = site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="1.8.9")
+    response = site.post(
+        "/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="1.8.9"
+    )
     assert response.headers["location"].endswith("?m=version_not_offered")
     assert not (site.packs_dir / "VANILLA.json").exists()
 
 
 def test_a_family_member_cannot_choose_vanilla(site: Portal) -> None:
-    response = site.post("/packs/software", family(), action="choose", software="vanilla", version="")
+    response = site.post("/packs/software", family(), action="choose", software="vanilla", confirm="main", version="")
     assert response.status == 403
     assert not (site.packs_dir / "VANILLA.json").exists()
 
 
 def test_choosing_again_makes_the_choice_newer_than_an_upload(site: Portal) -> None:
-    site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    site.post("/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="")
     os.utime(site.packs_dir / "VANILLA.json", (1_000, 1_000))
     (site.packs_dir / "Family.mrpack").write_bytes(modpack())
-    site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    site.post("/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="")
     assert os.stat(site.packs_dir / "VANILLA.json").st_mtime > os.stat(site.packs_dir / "Family.mrpack").st_mtime
 
 
 def test_back_to_the_newest_modpack_removes_the_choice(site: Portal) -> None:
     (site.packs_dir / "Family.mrpack").write_bytes(modpack())
-    site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    site.post("/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="")
     assert "Back to the newest modpack" in page(site, "/s/main/packs")
     response = site.post("/packs/software", maintainer(), action="clear")
     assert response.headers["location"].endswith("?m=vanilla_cleared")
@@ -150,7 +156,7 @@ def test_a_link_in_place_of_the_choice_is_not_removed_and_not_followed(site: Por
     (site.packs_dir / "VANILLA.json").symlink_to(target)
     response = site.post("/packs/software", maintainer(), action="clear")
     assert response.headers["location"].endswith("?m=vanilla_missing")
-    site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    site.post("/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="")
     assert target.read_text() == "{}"
     assert not (site.packs_dir / "VANILLA.json").is_symlink()
 
@@ -186,8 +192,10 @@ def create(site: Portal, **form: str) -> Any:
 def test_the_new_server_form_offers_vanilla_versions(site: Portal) -> None:
     offered(site)
     body = page(site, "/new")
-    assert '<select id="new-version" name="version">' in body
-    assert re.search(r'<option value="26.1" selected>26.1</option>\s*<option value="1.21.11">', body)
+    assert '<select id="new-version" name="choice">' in body
+    assert re.search(
+        r'<option value="vanilla:26.1" selected>Vanilla 26.1</option>\s*<option value="vanilla:1.21.11">', body
+    )
 
 
 def test_without_an_offer_the_new_server_form_has_no_version(site: Portal) -> None:
@@ -235,8 +243,8 @@ def test_a_world_newer_than_every_offer_gets_no_vanilla_form(site: Portal) -> No
     offered(site)
     control_status(site, world_version="27.1")
     body = page(site, "/s/main/packs")
-    assert "Every version vanilla can run is older than the world" in body
-    assert 'name="software" value="vanilla"' not in body
+    assert "Every version offered is older than the world" in body
+    assert 'action="/packs/software"' not in body.split("h-vanilla")[1].split("</section>")[0]
 
 
 def test_a_choice_without_a_version_field_is_no_choice(site: Portal) -> None:
@@ -249,7 +257,7 @@ def test_the_choice_is_newer_than_an_upload_stamped_in_the_future(site: Portal) 
     (site.packs_dir / "Family.mrpack").write_bytes(modpack())
     future = 4_000_000_000.0
     os.utime(site.packs_dir / "Family.mrpack", (future, future))
-    site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    site.post("/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="")
     assert os.stat(site.packs_dir / "VANILLA.json").st_mtime > future
 
 
@@ -257,13 +265,15 @@ def test_a_servers_packs_folder_that_is_a_link_is_not_written(site: Portal) -> N
     other = site.root / "packs" / "creative"
     site.packs_dir.rmdir()
     site.packs_dir.symlink_to(other)
-    response = site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    response = site.post(
+        "/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version=""
+    )
     assert response.status >= 400 or "VANILLA" not in str(response.headers.get("location", ""))
     assert not (other / "VANILLA.json").exists()
 
 
 def test_a_choice_an_upload_overrides_offers_no_way_back(site: Portal) -> None:
-    site.post("/packs/software", maintainer(), action="choose", software="vanilla", version="")
+    site.post("/packs/software", maintainer(), action="choose", software="vanilla", confirm="main", version="")
     os.utime(site.packs_dir / "VANILLA.json", (1_000, 1_000))
     (site.packs_dir / "Family.mrpack").write_bytes(modpack())
     assert "Back to the newest modpack" not in page(site, "/s/main/packs")

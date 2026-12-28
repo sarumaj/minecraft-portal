@@ -32,8 +32,12 @@ LOADERS = ("vanilla", "fabric", "quilt", "forge", "neoforge", "paper", "purpur")
 # A modpack index's dependency for each loader (Modrinth's .mrpack format).
 INDEX_LOADERS = {"fabric-loader": "fabric", "quilt-loader": "quilt", "forge": "forge", "neoforge": "neoforge"}
 VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
-# CURRENT.txt's line for a server without a modpack (an upload's name always ends in .mrpack).
+# CURRENT.txt's line for a server without a modpack (an upload's name always ends in .mrpack):
+# vanilla, Paper or Purpur and the Minecraft version.
 VANILLA = re.compile(r"^vanilla ([0-9A-Za-z._+-]{1,32})$")
+CHOSEN = re.compile(r"^(vanilla|paper|purpur) ([0-9A-Za-z._+-]{1,32})$")
+# The software that runs no modpack (no loader's version from an upload, no mod target).
+PLAIN = ("vanilla", "paper", "purpur")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,6 +78,15 @@ def vanilla_version(current: str | None) -> str:
         return ""
     match = VANILLA.fullmatch(current)
     return match.group(1) if match else ""
+
+
+def current_software(current: str | None) -> Software:
+    """The software and Minecraft version of CURRENT.txt's line for a server without a modpack
+    ("vanilla 26.1", "paper 1.21.11"), none for an upload's name or none."""
+    if not current or current.casefold().endswith(SUFFIX):
+        return Software()
+    match = CHOSEN.fullmatch(current)
+    return Software(match.group(1), match.group(2)) if match else Software()
 
 
 def from_status(software: Any, loader: Any, loader_version: Any, version: Any) -> Software:
@@ -168,15 +181,15 @@ def observed(
     modpack: bool = False,
 ) -> Software:
     """What the server runs (the module's order): the control status's (modpack: it says the server
-    runs an upload, so CURRENT.txt's vanilla line is an old one), CURRENT.txt (current:
+    runs an upload, so CURRENT.txt's vanilla, Paper or Purpur line is an old one), CURRENT.txt (current:
     packs.current_pack's answer), the index of the upload it names, the mod target."""
     found = status
-    vanilla = "" if modpack else vanilla_version(current)
-    if vanilla:
-        found = found.filled(Software("vanilla", vanilla))
-    elif found.loader != "vanilla":
+    chosen = Software() if modpack else current_software(current)
+    if chosen.known:
+        found = found.filled(chosen)
+    elif found.loader not in PLAIN:
         found = found.filled(upload_software(packs_dir, current))
-    if target is not None and found.loader != "vanilla":
+    if target is not None and found.loader not in PLAIN:
         found = found.filled(target)
     return found
 

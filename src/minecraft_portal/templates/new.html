@@ -1,11 +1,12 @@
 {#- The form for a new server (maintainers; app.Portal.new_page): its name (the rules and the
     reserved names shown, checked again by the servers mode and the host), title, tier (limits.tiers)
-    and the active server whose modpack it starts with (sources), else vanilla on a version the host
-    offers (vanilla_choices, newest first); how many exist of the most
+    and the active server whose modpack it starts with (sources), else a software (vanilla, Paper,
+    Purpur) on a version the host offers (software_groups); how many exist of the most
     (existing, limits). Closed with its reason (reason: limit_existing, no_space) or while the
     portal is read-only (token ""). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "software.html" import software_picker with context %}
 {% set title = t("new_title") %}
 {% set current = "nav_servers" %}
 {% block cards %}
@@ -30,10 +31,8 @@
 <option value="" selected>{{ t("pack_from_none") }}</option>
 {% for server in sources %}<option value="{{ server.id }}">{{ server.title }}</option>{% endfor %}
 </select>
-{% if vanilla_choices %}<label for="new-version">{{ t("new_version_label") }}<small>{{ t("new_version_hint") }}</small></label>
-<select id="new-version" name="version">
-{% for choice in vanilla_choices %}<option value="{{ choice.version }}"{% if choice.default %} selected{% endif %}>{{ choice.version }}</option>{% endfor %}
-</select>{% endif %}
+{% if software_groups | length > 1 or software_groups[0].choices[0].version %}<label for="new-version">{{ t("new_version_label") }}<small>{{ t("new_version_hint") }}</small></label>
+{{ software_picker("new-version", software_groups) }}{% endif %}
 <div class="form-actions"><button class="go">{{ icon("plus") }} {{ t("new_button") }}</button></div></form>
 {% endif %}
 <details><summary>{{ t("reserved_heading") }}</summary><p class="hint"><code>{{ reserved | join(", ") }}</code></p></details>

@@ -2201,7 +2201,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         current = packs.current_pack(files.packs)
         # The control status says an upload runs: CURRENT.txt's vanilla line is an old one, and
         # which upload runs is not known yet (no deletions meanwhile).
-        if status.software == "modpack" and software.vanilla_version(current):
+        if status.software == "modpack" and software.current_software(current).known:
             current = None
         content = ui.pack_page(
             self.words,
@@ -2211,16 +2211,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             packs.failed_pack(files.applied),
             "server.packs.upload" in here.can and here.open,
             packs.vanilla_chosen(files.packs),
+            packs.chosen_software(files.packs),
         )
         max_upload = ui.size(self.config.max_upload)
         token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
         content = dataclasses.replace(content, software=self.observed_software(server, status))
         ended = self.ended_badly(server, status, now, packs_only=True)
-        offer = self.servers().vanilla
+        groups = (
+            ui.software_groups(software_offers(self.servers()), status.world_version, content.plain) if token else []
+        )
         return self.page(
             "pack.html",
             here=here,
-            vanilla_choices=ui.version_choices(offer.versions, offer.default, status.world_version) if token else [],
+            software_groups=groups,
+            any_allowed=ui.any_allowed(groups),
             vanilla_set=packs.choice_in_force(files.packs),
             world_version=status.world_version,
             failures=ended,
@@ -2858,7 +2862,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             limits=every.limits,
             existing=every.existing,
             sources=[server for server in every.servers if server.active],
-            vanilla_choices=ui.version_choices(every.vanilla.versions, every.vanilla.default, ""),
+            software_groups=ui.software_groups(software_offers(every), ""),
             reserved=sorted(lifecycle.RESERVED | self.config.reserved_servers),
             size=ui.size,
             message=self.message(),
@@ -3190,26 +3194,33 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return back(here, "packs", str(refusal_key))
         return back(here, "packs", "deleted")
 
-    def post_software(self) -> Response:
+    def post_software(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
         """A maintainer's choice of the software a server runs instead of its modpack (packs):
-        action "choose" with software "vanilla" writes VANILLA.json with a version the host offers
-        (servers-status vanilla.versions; "" the newest, the only choice while the host lists
-        none), "clear" takes it back."""
+        action "choose" with a software and version the host offers (software_choice), the
+        server's id typed as the confirmation (a switch is one way), never older than the world
+        (the control status's world_version, when this mode can read it), written as the choice
+        file (packs.choose_software); "clear" takes it back."""
         checked = self.checked_form(PURPOSE_PACKS, "packs", "server.packs.upload")
         if isinstance(checked, Response):
             return checked
         form, here = checked
-        folder = self.paths(here).packs
-        action, version = form.get("action", ""), form.get("version", "")
+        server, folder = here.server, self.paths(here).packs
+        action = form.get("action", "")
         try:
             if action == "clear":
                 packs.clear_vanilla(folder)
                 return back(here, "packs", "vanilla_cleared")
-            if action != "choose" or form.get("software", "") != "vanilla" or "version" not in form:
+            if action != "choose":
                 return back(here, "packs", "vanilla_bad")
-            if version and version not in self.servers().vanilla.versions:
-                return back(here, "packs", "version_not_offered")
-            packs.choose_vanilla(folder, version)
+            chosen = software_choice(form, self.servers())
+            if isinstance(chosen, str):
+                return back(here, "packs", chosen)
+            if form.get("confirm", "").strip() != server.id:
+                return back(here, "packs", "switch_confirm_mismatch")
+            status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+            if software.refused_for_world(chosen[1], status.world_version):
+                return back(here, "packs", "version_downgrade")
+            packs.choose_software(folder, *chosen)
         except packs.PackRefused as refusal_key:
             return back(here, "packs", str(refusal_key))
         return back(here, "packs", "vanilla_chosen")
@@ -3455,13 +3466,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if source is None or not source.active:
                 return see_other("/new?m=pack_from_invalid")
             fields |= {"pack_from": source.id, "pack_from_instance": source.instance}
-        else:
-            # Vanilla (no modpack to copy) on a version the host offers; "" the host's newest.
-            version = form.get("version", "")
-            if version and version not in every.vanilla.versions:
-                return see_other("/new?m=version_not_offered")
-            if version:
-                fields |= {"software": "vanilla", "version": version}
+        elif "choice" in form or "version" in form:
+            # A software (no modpack to copy) on a version the host offers; vanilla "": the newest.
+            chosen = software_choice(form, every)
+            if isinstance(chosen, str):
+                return see_other(f"/new?m={chosen}")
+            if chosen[1]:
+                fields |= {"software": chosen[0], "version": chosen[1]}
 
         def check(current: servers.Servers, asked: set[str]) -> None:
             taken = {server.id for server in current.servers} | {item.server for item in current.deleted} | asked
@@ -3994,6 +4005,30 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     part = ""
         if not form.sinks:
             raise packs.PackRefused(form.nofile if token_ok else "token")
+
+
+def software_offers(every: servers.Servers) -> dict[str, servers.Offer]:
+    """The host's offers of software and versions, by software."""
+    return {name: every.offer(name) for name in servers.SOFTWARE}
+
+
+def software_choice(form: dict[str, str], every: servers.Servers) -> tuple[str, str] | str:
+    """A form's software and Minecraft version (its "choice", "<software>:<version>" from the
+    picker, else its "software" and "version"), one the host offers: vanilla "" (the newest) or
+    one of its versions, Paper and Purpur one of theirs; else the message key (vanilla_bad: no
+    such software or no version field; version_not_offered)."""
+    if "choice" in form:
+        name, _, version = form["choice"].partition(":")
+    elif "version" in form:
+        name, version = form.get("software", "vanilla"), form["version"]
+    else:
+        return "vanilla_bad"
+    if name not in servers.SOFTWARE:
+        return "vanilla_bad"
+    listed = every.offer(name).versions
+    if version in listed or (name == "vanilla" and version == ""):
+        return name, version
+    return "version_not_offered"
 
 
 def provider_of(form: dict[str, str]) -> str:

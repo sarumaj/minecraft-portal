@@ -5,3 +5,15 @@
 {%- elif software.minecraft %}{{ t("server_version", version=software.minecraft) }}
 {%- elif software.loader %}{{ t("loader_" + software.loader) }}{% endif -%}
 {%- endmacro %}
+
+{#- A picker of software and version (ui.software_groups): an optgroup per software, each option
+    "<software>:<version>" ("vanilla:" the newest), those older than the world disabled. -#}
+{% macro software_picker(id, groups) -%}
+<select id="{{ id }}" name="choice">
+{% for group in groups %}<optgroup label="{{ t('loader_' + group.software) }}">
+{% for choice in group.choices %}<option value="{{ group.software }}:{{ choice.version }}"{% if choice.default %} selected{% endif %}{% if choice.refused %} disabled{% endif %}>
+{%- if choice.version %}{{ t("software_choice", software=t("loader_" + group.software), version=choice.version) }}{% else %}{{ t("loader_" + group.software) }}, {{ t("vanilla_newest") }}{% endif %}
+{%- if choice.refused %} {{ t("version_older_than_world") }}{% endif %}</option>
+{% endfor %}</optgroup>
+{% endfor %}</select>
+{%- endmacro %}
