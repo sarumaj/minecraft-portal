@@ -1,7 +1,7 @@
 # The portal: the Python base, Flask and gunicorn (requirements.txt, pinned and hashed) and the package.
 # It runs as a user without a name (25565 by default, the owner the host's folders must have;
 # Compose's user: overrides it), with a read-only root: nothing is written but to the mounted folders.
-FROM docker.io/library/python:3.14.11-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+FROM docker.io/library/python:3.15.3-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 
 # The dependencies and the package into the interpreter's own site-packages (python -I ignores
 # the working directory and PYTHONPATH), compiled here, as the root file system is read-only at

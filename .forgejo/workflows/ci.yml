@@ -34,7 +34,7 @@ jobs:
   test:
     runs-on: docker
     # The Python of the image (Dockerfile), on Debian: pyright's Node.js wheel needs glibc.
-    container: docker.io/library/python:3.14-trixie
+    container: docker.io/library/python:3.15-trixie
     timeout-minutes: 20
     steps:
       # The image has no Node.js for actions/checkout.
@@ -195,7 +195,7 @@ jobs:
     needs: [image]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: docker
-    container: docker.io/library/python:3.14-trixie
+    container: docker.io/library/python:3.15-trixie
     timeout-minutes: 10
     steps:
       - name: Check out
