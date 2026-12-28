@@ -34,6 +34,7 @@ VANILLA = "VANILLA.json"
 # of the uploads and the two choices wins; the portal keeps at most one of the two.
 SOFTWARE = "SOFTWARE.json"
 CHOICES = (VANILLA, SOFTWARE)
+CHOICE_VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
 # the pack job's marker, in its applied folder, of a modpack the server did not become
 # healthy with (the server's copy's name).
 FAILED = ".failed"
@@ -127,8 +128,8 @@ def vanilla_chosen(packs_dir: Path) -> float | None:
 
 def chosen_software(packs_dir: Path) -> str:
     """Which software the newest choice names: "vanilla" for VANILLA.json, SOFTWARE.json's
-    "paper" or "purpur" (read as untrusted: a regular file of at most 4 KB, never followed), ""
-    for none or one not understood."""
+    "paper" or "purpur" (read as untrusted: a regular file of at most 4 KB, never followed, of
+    contract v1 with a version), "" for none or one not understood."""
     found = chosen_file(packs_dir)
     if found is None:
         return ""
@@ -138,8 +139,13 @@ def chosen_software(packs_dir: Path) -> str:
         data: Any = json.loads(read_capped(packs_dir / SOFTWARE, 4096) or b"null")
     except Unreadable, ValueError, RecursionError:
         return ""
-    named = cast(dict[str, Any], data).get("software") if isinstance(data, dict) else None
-    return named if named in ("paper", "purpur") else ""
+    if not isinstance(data, dict):
+        return ""
+    fields = cast(dict[str, Any], data)
+    named, version = fields.get("software"), fields.get("version")
+    if fields.get("v") != 1 or named not in ("paper", "purpur"):
+        return ""
+    return str(named) if isinstance(version, str) and CHOICE_VERSION.fullmatch(version) else ""
 
 
 def choice_in_force(packs_dir: Path) -> bool:
@@ -347,9 +353,11 @@ def choose_software(packs_dir: Path, software: str, version: str) -> None:
                 file.flush()
                 os.fchmod(file.fileno(), 0o640)
                 os.fsync(file.fileno())
-            # Newer than every upload, also one stamped as now or later (the pack job takes the
-            # newest by modification time; a tie would be the upload's).
-            newest = max((pack.mtime for pack in list_packs(packs_dir)), default=0.0)
+            # Newer than every upload and earlier choice, also one stamped as now or later (the
+            # pack job takes the newest by modification time; a tie would be the other's), so an
+            # earlier choice left behind (a failure before its removal below) never wins.
+            chosen = chosen_file(packs_dir)
+            newest = max([pack.mtime for pack in list_packs(packs_dir)] + [chosen[1] if chosen else 0.0])
             stamp = max(time.time(), newest + 1)
             os.utime(temp, (stamp, stamp), dir_fd=folder, follow_symlinks=False)
             os.rename(temp, name, src_dir_fd=folder, dst_dir_fd=folder)

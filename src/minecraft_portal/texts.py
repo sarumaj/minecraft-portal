@@ -52,7 +52,9 @@ TEXTS: dict[str, str] = {
     "switch_confirm_label": "Type the server's name to confirm: {name}",
     "vanilla_newest": "the newest the server supports",
     "vanilla_button": "Switch",
-    "vanilla_clear_hint": "Vanilla is chosen. Taking it back runs the newest uploaded modpack again.",
+    "vanilla_clear_hint": (
+        "A software is chosen instead of a modpack. Taking it back runs the newest uploaded modpack again."
+    ),
     "vanilla_clear_button": "Back to the newest modpack",
     "world_version_hint": (
         "The world was last saved by Minecraft {version}. Minecraft cannot go back: an older version would"
@@ -237,7 +239,7 @@ TEXTS: dict[str, str] = {
         " backwards: use a modpack (or vanilla) for the world's version or newer. Going back to an older"
         " version means restoring the backup made before the update."
     ),
-    "result_detail_bad_choice": "The choice of vanilla could not be read: choose it again on the modpack page.",
+    "result_detail_bad_choice": "The choice of software could not be read: choose it again on the modpack page.",
     "result_detail_unsupported_version": (
         "This Minecraft version is not supported here yet (the proxy players connect through does not know it):"
         " choose a modpack for a supported version."
@@ -999,7 +1001,7 @@ TEXTS: dict[str, str] = {
     "tier_hint": "Small suits a few players and light modpacks; medium more.",
     "pack_from_label": "Start with the modpack of",
     "pack_from_hint": "Optional: the new server gets a copy of that server's modpack; else upload one later.",
-    "pack_from_none": "none: vanilla Minecraft (upload a modpack later)",
+    "pack_from_none": "none: the software below (upload a modpack later)",
     "new_version_label": "Software and Minecraft version",
     "new_version_hint": (
         "Without a modpack to copy: vanilla, or Paper or Purpur for plugins where offered; a normal Java client of"

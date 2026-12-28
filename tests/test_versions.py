@@ -221,3 +221,66 @@ def test_a_new_server_on_vanilla_the_newest_names_no_software(site: Portal) -> N
     site.post("/servers/create", maintainer(), server="skyblock", title="Sky", tier="small", choice="vanilla:")
     [request] = [json.loads(p.read_text()) for p in (site.root / "server-requests").glob("*.json")]
     assert "software" not in request
+
+
+# Review findings: a choice without its separator, an earlier choice left behind, the running
+# software from the control status, a SOFTWARE.json not of the contract, the other form's fields.
+
+
+def test_a_choice_needs_its_separator_and_names_a_listed_vanilla_version(site: Portal) -> None:
+    offered(site)
+    control_status(site, world_version="27.1")
+    assert choose(site, "vanilla").endswith("?m=vanilla_bad")
+    assert choose(site, "vanilla:").endswith("?m=version_not_offered")
+    assert files(site) == []
+
+
+def test_a_new_choice_is_newer_than_an_earlier_one_left_behind(site: Portal) -> None:
+    offered(site)
+    (site.packs_dir / "VANILLA.json").write_text("{}")
+    os.utime(site.packs_dir / "VANILLA.json", (4_000_000_000, 4_000_000_000))
+    (site.packs_dir / "VANILLA.json").chmod(0o640)
+    choose(site, "paper:1.21.11")
+    assert os.stat(site.packs_dir / "SOFTWARE.json").st_mtime > 4_000_000_000
+
+
+def test_the_picker_prefers_the_software_the_control_status_observes(site: Portal) -> None:
+    offered(site)
+    control_status(site, software="paper", version="1.21.11")
+    body = page(site, "/s/main/packs")
+    assert '<option value="paper:26.1" selected>Paper 26.1</option>' in body
+
+
+def test_a_software_json_of_another_contract_or_without_a_version_names_nothing(site: Portal) -> None:
+    for content in ('{"software": "paper", "version": "1.21"}', '{"v": 1, "software": "paper", "version": ""}'):
+        (site.packs_dir / "SOFTWARE.json").write_text(content)
+        assert packs.chosen_software(site.packs_dir) == ""
+
+
+def test_paper_by_separate_fields_and_then_purpur_over_it(site: Portal) -> None:
+    offered(site)
+    response = site.post(
+        "/packs/software", maintainer(), action="choose", software="paper", version="26.1", confirm="main"
+    )
+    assert response.headers["location"].endswith("?m=vanilla_chosen")
+    choose(site, "purpur:1.21.11")
+    assert packs.chosen_software(site.packs_dir) == "purpur"
+    assert files(site) == ["SOFTWARE.json"]
+
+
+def test_a_link_at_the_choice_files_names_is_replaced_not_followed(site: Portal) -> None:
+    offered(site)
+    target = site.root / "elsewhere.json"
+    target.write_text("{}")
+    (site.packs_dir / "SOFTWARE.json").symlink_to(target)
+    (site.packs_dir / "VANILLA.json").symlink_to(target)
+    choose(site, "paper:1.21.11")
+    assert target.read_text() == "{}"
+    assert not (site.packs_dir / "SOFTWARE.json").is_symlink()
+
+
+def test_the_family_cannot_choose_paper(site: Portal) -> None:
+    offered(site)
+    response = site.post("/packs/software", family(), action="choose", choice="paper:1.21.11", confirm="main")
+    assert response.status == 403
+    assert files(site) == []

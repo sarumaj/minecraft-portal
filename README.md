@@ -1175,8 +1175,8 @@ both offer "the newest the server supports" alone (`"version": ""`), and a versi
 **Optional, Paper and Purpur:** `paper` and `purpur`, each as `vanilla` (`{"versions", "default"}`),
 the versions the host can run that software on (a Java image and Velocity's modern forwarding for
 each). Without a key that software is not offered. The pickers group the versions by software
-(`<software>:<version>`, `vanilla:` the newest); the pack page selects the running software's
-default.
+(`<software>:<version>`; `vanilla:`, the newest, only while the host lists no vanilla versions);
+the pack page selects the default of the software the server runs.
 
 **Optional, for self-service (0.7.0):** `limits`, `running.players`,
 `running.empty_since`, `deleted` and `requests`. Without them every page still works: the limits

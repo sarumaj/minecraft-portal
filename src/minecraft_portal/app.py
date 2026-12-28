@@ -2218,7 +2218,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         content = dataclasses.replace(content, software=self.observed_software(server, status))
         ended = self.ended_badly(server, status, now, packs_only=True)
         groups = (
-            ui.software_groups(software_offers(self.servers()), status.world_version, content.plain) if token else []
+            ui.software_groups(software_offers(self.servers()), status.world_version, content.software.loader)
+            if token
+            else []
         )
         return self.page(
             "pack.html",
@@ -4014,11 +4016,13 @@ def software_offers(every: servers.Servers) -> dict[str, servers.Offer]:
 
 def software_choice(form: dict[str, str], every: servers.Servers) -> tuple[str, str] | str:
     """A form's software and Minecraft version (its "choice", "<software>:<version>" from the
-    picker, else its "software" and "version"), one the host offers: vanilla "" (the newest) or
-    one of its versions, Paper and Purpur one of theirs; else the message key (vanilla_bad: no
+    picker, else its "software" and "version"), one the host offers: vanilla "" (the newest, only
+    while the host lists no versions) or one of its versions, Paper and Purpur one of theirs; else the message key (vanilla_bad: no
     such software or no version field; version_not_offered)."""
     if "choice" in form:
-        name, _, version = form["choice"].partition(":")
+        name, colon, version = form["choice"].partition(":")
+        if not colon:
+            return "vanilla_bad"
     elif "version" in form:
         name, version = form.get("software", "vanilla"), form["version"]
     else:
@@ -4026,7 +4030,9 @@ def software_choice(form: dict[str, str], every: servers.Servers) -> tuple[str, 
     if name not in servers.SOFTWARE:
         return "vanilla_bad"
     listed = every.offer(name).versions
-    if version in listed or (name == "vanilla" and version == ""):
+    # "" (the newest) only while the host lists no versions: else the picker names one, which is
+    # checked against the world.
+    if version in listed or (name == "vanilla" and version == "" and not listed):
         return name, version
     return "version_not_offered"
 
