@@ -121,6 +121,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     # control writes and view reads; Modrinth's API (view's search) and a contact for its
     # User-Agent (optional).
     mods_dir: Path | None = None
+    # The host's redacted log files per server (logs.py; None: no log shown):
+    # <server_logs_dir>/<id>/failure.json (a failure's excerpt), which view reads.
+    server_logs_dir: Path | None = None
     modrinth_api: str = "https://api.modrinth.com/v2"
     modrinth_contact: str = ""
     # How a person signs in (AUTH_MODE): proxy (the headers above) or oidc (the portal's own
@@ -241,6 +244,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             raise ConfigError(f"MOJANG_CHECK is 0 or 1, not {mojang!r}")
         profiles = environ.get("PROFILES_DIR", "")
         mods_dir = environ.get("MODS_DIR", "")
+        server_logs = environ.get("SERVER_LOGS_DIR", "")
         modrinth_api, contact = modrinth_settings(environ)
         auth = oidc_settings(environ, mode)
         docker = docker_settings(environ, mode)
@@ -282,6 +286,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             profiles_dir=Path(profiles) if profiles else None,
             mojang_check=mojang != "0",
             mods_dir=Path(mods_dir) if mods_dir else None,
+            server_logs_dir=Path(server_logs) if server_logs else None,
             modrinth_api=modrinth_api,
             modrinth_contact=contact,
             auth_mode=str(auth["auth_mode"]),
