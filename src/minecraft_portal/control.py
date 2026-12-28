@@ -132,6 +132,11 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     max_players: int = 0
     version: str = ""
     pack: str = ""
+    # What the host says the server runs: software "vanilla", "modpack" (an upload's: its loader in
+    # loader) or a loader's key ("" not reported), the loader's own version (software.py).
+    software: str = ""
+    loader: str = ""
+    loader_version: str = ""
     sleep_minutes: int = 0
     updated: str = ""
     stale: bool = True
@@ -192,6 +197,7 @@ TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 MOD_PROJECT = re.compile(r"^[A-Za-z0-9]{8}$")
 VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
 PACK = re.compile(r"^[A-Za-z0-9._-]{1,100}\.mrpack$")
+SOFTWARE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
 
 def section(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -243,6 +249,9 @@ def read_status(
         max_players=whole(server.get("max_players"), 0, 10_000),
         version=text(server.get("version"), VERSION),
         pack=text(server.get("pack"), PACK),
+        software=text(server.get("software"), SOFTWARE),
+        loader=text(server.get("loader"), SOFTWARE),
+        loader_version=text(server.get("loader_version"), VERSION),
         sleep_minutes=whole(server.get("sleep_minutes"), 0, 100_000),
         updated=updated,
         stale=not updated or now - parse_time(updated) > STALE_SECONDS,

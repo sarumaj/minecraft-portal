@@ -23,6 +23,7 @@
 <h3 id="front-{{ loop.index }}">{{ card.title }}</h3>
 <div class="badges"><span class="badge {{ state_class(card.state) }}">{{ icon(state_icon(card.state)) }}<span>{{ t("server_state_" + state) }}</span></span></div>
 {% if card.address %}<p class="address"><span class="sr-only">{{ t("address") }}:</span><code class="addr">{{ card.address }}</code></p>{% endif %}
+{% if card.version %}<p class="software">{{ t("server_version", version=card.version) }}</p>{% endif %}
 {% if card.state in ("online", "starting") %}
 <p>{{ t("server_players", online=card.players, most=card.max_players or "?") }}</p>
 <span class="xp {{ xp(card.players, card.max_players) }}" aria-hidden="true"><span></span></span>

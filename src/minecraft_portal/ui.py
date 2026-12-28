@@ -20,6 +20,7 @@ from .packs import Pack, safe_name
 from .progress import Progress, Result
 from .servers import Server
 from .signup import DECISIONS, Json
+from .software import Software, vanilla_version
 
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
 MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
@@ -158,6 +159,8 @@ class ServerCard:  # pylint: disable=too-many-instance-attributes  # what a card
     max_players: int = 0
     start_token: str = ""
     conflict: Conflict | None = None
+    # What it runs as the host observes it.
+    software: Software = Software()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -172,6 +175,8 @@ class PublicCard:
     max_players: int = 0
     # The server's current modpack's public download ("" for none).
     pack_href: str = ""
+    # Its Minecraft version ("" not known).
+    version: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -196,15 +201,27 @@ class PackPage:
     top_key: str
     rows: list[PackRow]
     hint: str
+    # What the server runs as the host observes it (the caller's), and the Minecraft version of
+    # vanilla when it runs no modpack ("" when it runs one, or that is not known).
+    software: Software = Software()
+    vanilla: str = ""
 
 
 def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-positional-arguments  # what it shows
-    words: Words, server: Server, packs: list[Pack], current: str | None, failed: str, maintainer: bool
+    words: Words,
+    server: Server,
+    packs: list[Pack],
+    current: str | None,
+    failed: str,
+    maintainer: bool,
+    vanilla_chosen: float | None = None,
 ) -> PackPage:
     """The pack page for a person: the server's pack, every uploaded pack (the newest marked
     next, or failed when the server's copy of it did not start: failed is the pack job's
     marker), and for a maintainer the deletion of every pack but the server's (and none while
-    which one that is is not known)."""
+    which one that is is not known). current may be CURRENT.txt's vanilla line ("vanilla
+    <version>": no upload is the server's); vanilla_chosen: when vanilla was chosen
+    (packs.vanilla_chosen), which wins over an older upload."""
 
     def meta(pack: Pack) -> Markup:
         return words("pack_meta", size=size(pack.size), date=when(pack.mtime))
@@ -212,7 +229,10 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     key = current.casefold() if current else ""
     by_name = {pack.name.casefold(): pack for pack in packs}
     newest = packs[0] if packs else None
-    upcoming = newest is not None and current is not None and newest.name.casefold() != key
+    vanilla = vanilla_version(current)
+    # Vanilla chosen after the newest upload: the server goes (or stays) there, not to the upload.
+    to_vanilla = vanilla_chosen is not None and (newest is None or vanilla_chosen > newest.mtime)
+    upcoming = newest is not None and current is not None and newest.name.casefold() != key and not to_vanilla
     is_failed = upcoming and newest is not None and bool(failed) and safe_name(newest.name) == failed
     rows: list[PackRow] = []
     for pack in packs:
@@ -226,6 +246,8 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     top: PackRow | None = None
     if current is None:
         top_key = "unknown_current"
+    elif vanilla:
+        top_key = "vanilla_current"
     elif not current:
         top_key = "no_current"
     elif key in by_name:
@@ -235,7 +257,9 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
         # A pack the server runs that is no longer listed: its name alone.
         top, top_key = PackRow(current, "", Markup()), ""
     hint = "failed_hint" if is_failed else "next_hint" if upcoming else ""
-    return PackPage(top, top_key, rows, hint)
+    if to_vanilla and current is not None and not vanilla:
+        hint = "vanilla_next_hint"
+    return PackPage(top, top_key, rows, hint, vanilla=vanilla)
 
 
 def newest_first(states: Iterable[Json], key: str) -> list[Json]:

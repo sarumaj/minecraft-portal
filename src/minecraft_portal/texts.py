@@ -24,6 +24,11 @@ TEXTS: dict[str, str] = {
     ),
     "current_heading": "The server runs",
     "no_current": "The server has no modpack yet.",
+    "vanilla_current": (
+        "The server runs vanilla Minecraft {version}, without a modpack: a normal Minecraft Java client joins it,"
+        " no mods needed."
+    ),
+    "vanilla_next_hint": "The server switches to vanilla Minecraft, without a modpack, after a backup of the world.",
     "unknown_current": "Which modpack the server runs is not known yet.",
     "download": "Download",
     "all_packs": "Uploaded modpacks",
@@ -459,6 +464,13 @@ TEXTS: dict[str, str] = {
     "loader_forge": "Forge",
     "loader_neoforge": "NeoForge",
     "loader_quilt": "Quilt",
+    "loader_vanilla": "Vanilla",
+    "loader_paper": "Paper",
+    "loader_purpur": "Purpur",
+    "loader_version": "(loader {version})",
+    "vanilla_no_mods": "(no mods: a normal Java client joins)",
+    "software_line": "Minecraft {version} · {loader}",
+    "fact_software": "Software",
     "mods_none": "No extra mods yet.",
     "mods_waiting": "The list changed since the server started; it takes the changes at its next start or restart.",
     "mods_applied": "The server runs this list.",

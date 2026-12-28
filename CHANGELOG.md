@@ -25,6 +25,9 @@ Unreleased section.
 - **pages:** polling slows down (at last once a minute) instead of stopping after half an hour, also after a failed ask; a page with nothing under way looks again every minute, so a start by someone else, players joining, a request the host took or a new backup shows by itself. `/progress` reports `requests-<id>`, `players-<id>` (a number), `backups-<id>` and `lifecycle-<id>` beside the states before.
 - **pages:** a hidden tab no longer polls; when it is shown again (or a page comes back from the back-forward cache) it asks `/progress` at once and its half hour of polling starts anew, so a page left for a while catches up.
 
+- **servers:** what each server runs is shown: its Minecraft version and software ("Minecraft 1.21.11 · Fabric", "Vanilla") on the servers list, the server page (with the loader's version, and that vanilla needs no mods) and the pack page; the front page shows the version alone. It comes from what the host observes (the control status's `version`, optional `software`, `loader`, `loader_version`; `CURRENT.txt`'s `The server runs vanilla <version>`; the running upload's index; the mod target), each source filling only what the ones before leave unknown.
+- **packs:** a server on vanilla (no modpack) says so on the pack page, and every upload may then be deleted; a vanilla choice (`VANILLA.json`) newer than the newest upload marks no upload as next and says the server switches to vanilla.
+
 ### Changed
 
 - **mods:** the mods page comes at once: the most downloaded come after it from Modrinth (the script; without it a link), the search form says "Searching Modrinth…", and only a call Modrinth is asked counts toward a person's limit (a kept answer is free), also on a mod's page.

@@ -1,0 +1,7 @@
+{#- What a server runs (software.Software) in a line: "Minecraft 1.21.4 · Fabric", or the part
+    that is known; nothing when neither is. -#}
+{% macro software_line(software) -%}
+{%- if software.loader and software.minecraft %}{{ t("software_line", version=software.minecraft, loader=t("loader_" + software.loader)) }}
+{%- elif software.minecraft %}{{ t("server_version", version=software.minecraft) }}
+{%- elif software.loader %}{{ t("loader_" + software.loader) }}{% endif -%}
+{%- endmacro %}

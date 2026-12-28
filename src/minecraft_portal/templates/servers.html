@@ -2,13 +2,14 @@
     made, being deleted, failed; else the game server's), the person's role on it, address, how
     many play (a bar), owner and its page. state_class, state_icon: a game server state's badge
     class and icon; scene: its scene's state; xp: the player bar's fill; the start (start.html) of
-    an active one. For the maintainers (maintainer), the links to a new server and to the deleted
+    an active one; what it runs (software: its Minecraft version and loader). For the maintainers (maintainer), the links to a new server and to the deleted
     ones (deleted: how many), the roles page (roles_link), and the lifecycle requests with the host's states (changes). An
     operation under way shows its progress (ops: ui.Op by server id; request_ops by request id). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
 {% from "progress.html" import bar with context %}
+{% from "software.html" import software_line with context %}
 {% set title = t("servers_title") %}
 {% set current = "nav_servers" %}
 {% block cards %}
@@ -32,6 +33,7 @@
 {%- if card.role %}<span class="badge role">{{ icon("person") }}<span>{{ t("role_" + card.role) }}</span></span>{% endif -%}
 </div>
 {% if card.server.address %}<p class="address"><span class="sr-only">{{ t("address") }}:</span><code class="addr">{{ card.server.address }}</code></p>{% endif %}
+{% if card.server.state == "active" and card.software.known %}<p class="software">{{ icon("book") }}<span>{{ software_line(card.software) }}</span></p>{% endif %}
 {% if card.server.state == "active" and card.state in ("online", "starting") %}
 <p>{{ t("server_players", online=card.players, most=card.max_players or "?") }}</p>
 <span class="xp {{ xp(card.players, card.max_players) }}" aria-hidden="true"><span></span></span>

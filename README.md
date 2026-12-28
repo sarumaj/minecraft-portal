@@ -60,12 +60,12 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   sign-in says they are, and their Minecraft names, which they keep themselves when the
   deployment sets `PROFILES_DIR` ([People and roles](#people-and-roles)).
 
-The servers as a maintainer sees them (each with its state, address, players and owner, a new
-server, and "Stop Survival and start this one" while another runs):
+The servers as a maintainer sees them (each with its state, address, what it runs, players and
+owner, a new server, and "Stop Survival and start this one" while another runs):
 
-![The servers page as a maintainer: New server, then Survival online with 3 of 20 players and
-Creative sleeping, each owned by the maintainer, Creative with Stop Survival and start this
-one](docs/screenshots/servers.png)
+![The servers page as a maintainer: New server, then Survival online on Minecraft 1.21.11 with
+Fabric and 3 of 20 players, and Creative sleeping on vanilla Minecraft 26.1, each owned by the
+maintainer, Creative with Stop Survival and start this one](docs/screenshots/servers.png)
 
 A server's page, here as one of its managers (its state scene, who is online as blocky faces,
 its version, modpack, owner and managers, then the managers' controls), on a computer and on a
@@ -1334,10 +1334,14 @@ the host's own reading of them, copied from its whitelist job.
 `{"accounts": {"<name, lower case>": "<32 hex>"}}`.
 
 **A server's packs folder** (`packs/<id>/`): `.mrpack` files and `CURRENT.txt`, which the pack job
-writes (`The server runs <name>` or `The server has no modpack yet`); the server runs the newest
-valid pack by modification time. An upload is written as `.incoming-<16 hex>.mrpack` (hidden, so the
-pack job passes over it, and `.mrpack`, so its tidy-up leaves it), checked whole, then linked to its
-name (never over another file, nor one differing only in case) and so appears at once and complete.
+writes (`The server runs <name>`, `The server runs vanilla <version>` for a server without a
+modpack, or `The server has no modpack yet`); the server runs the newest valid pack by modification
+time. `VANILLA.json` (optional, the host's to read): the maintainers' choice of vanilla; while it is
+newer than the newest upload, the pack page marks no upload as next and says the server goes to
+vanilla. With vanilla every upload may be deleted. An upload is written as
+`.incoming-<16 hex>.mrpack` (hidden, so the pack job passes over it, and `.mrpack`, so its tidy-up
+leaves it), checked whole, then linked to its name (never over another file, nor one differing only
+in case) and so appears at once and complete.
 A resumable upload's unfinished file is `.resume-<32 hex>-<size>.mrpack` (hidden and `.mrpack` for
 the same reasons) until it is placed the same way; removed after a day without a chunk.
 Leftovers of a broken-off upload are removed after a day. **`applied/<id>/.failed`** (optional): the
@@ -1484,6 +1488,7 @@ future), and reports the outcome under `requests`.
 {"servers": {"main": {
  "server": {"state": "online|starting|sleeping|stopped|failed|busy", "players": ["<name>"],
             "max_players": 20, "version": "<Minecraft version>", "pack": "<the server's copy>.mrpack",
+            "software": "vanilla|modpack|<loader>", "loader": "fabric", "loader_version": "0.18.4",
             "sleep_minutes": 15, "updated": "<time>",
             "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"]},
@@ -1495,6 +1500,16 @@ future), and reports the outcome under `requests`.
 One entry per server id (each host job writes its own under the status file's lock); an entry
 may name its `instance` (32 hex): one naming another instance than `servers-status`'s is shown
 as not known. `/s/<id>/` shows the server's entry.
+
+**What the server runs** (its Minecraft version and software, shown on the servers list, the
+server page, the pack page and, the version alone, the front page) is taken from what the host
+observes, each source filling only what the ones before left unknown: `software` (optional:
+`vanilla`, `modpack`, or a loader's key `fabric`, `quilt`, `forge`, `neoforge`, `paper`,
+`purpur`), `loader` (optional, a loader's key for a modpack), `loader_version` and `version`
+(`[0-9A-Za-z._+-]{1,32}`); then `CURRENT.txt`'s vanilla line (passed over while `software` is
+`modpack`); then the `dependencies` of the upload `CURRENT.txt` names (its `modrinth.index.json`:
+`minecraft`, `fabric-loader`, `quilt-loader`, `forge`, `neoforge`); then `servers-status`'s `mods`.
+A host that writes none of them shows the version alone, or nothing.
 
 `sleep_minutes` 0: the server never sleeps. `mods` (optional): `applied` the `updated` of the
 `mods.json` the server started with (the mods page says it waits for the next start while the list's
