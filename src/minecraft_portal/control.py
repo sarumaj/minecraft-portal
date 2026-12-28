@@ -340,6 +340,8 @@ class Backup:
     size: int
     time: str
     reason: str
+    # A manual backup's name given when it was asked for (label_of), "" none.
+    label: str = ""
 
 
 def names(value: Any, limit: int = 200) -> tuple[str, ...]:
@@ -945,21 +947,32 @@ def motd_parts(value: str) -> list[list[tuple[str, str]]]:
 
 def reason_of(name: str) -> str:
     """Why a backup was made, by its name: before a modpack switch (pack), an import, a restore,
-    a maintainer's (manual), the world a restore by hand replaced (replaced), the server's last
-    before its deletion (final), else other."""
+    a maintainer's (manual, named or not), the world a restore by hand replaced (replaced), the
+    server's last before its deletion (final), at a stop or as it went to sleep (stop, sleep), else
+    other."""
     match = BACKUP_TIME.fullmatch(name)
     label = match.group(5) if match else ""
-    if label in ("manual", "final"):
-        return label
+    label = "manual" if label.startswith("manual-") else label
+    fixed = {"before-restore": "restore", **{key: key for key in ("manual", "final", "stop", "sleep", "replaced")}}
+    if label in fixed:
+        return fixed[label]
     if label.startswith("before-import-"):
         return "import"
-    if label == "before-restore":
-        return "restore"
-    if label == "replaced":
-        return "replaced"
-    if label.startswith("before-"):
-        return "pack"
-    return "other"
+    return "pack" if label.startswith("before-") else "other"
+
+
+# A manual backup's name as asked for: up to 40 characters, no space at either end, no "..", no
+# "." at the end (the archive's name would hold "..", which BACKUP refuses).
+# No "_": the archive's name writes spaces as "_".
+BACKUP_LABEL = re.compile(r"^(?!.*\.\.)[A-Za-z0-9.+()-](?:[A-Za-z0-9 .+()-]{0,38}[A-Za-z0-9+()-])?$")
+
+
+def label_of(name: str) -> str:
+    """A named manual backup's name (<time>-manual-<label>.tar.gz, its spaces written as _), ""
+    for another backup."""
+    match = BACKUP_TIME.fullmatch(name)
+    label = match.group(5) if match else ""
+    return label.removeprefix("manual-").replace("_", " ") if label.startswith("manual-") else ""
 
 
 def list_backups(backups_dir: Path) -> list[Backup]:
@@ -978,7 +991,7 @@ def list_backups(backups_dir: Path) -> list[Backup]:
                     if match
                     else stamp(info.st_mtime)
                 )
-                found.append(Backup(entry.name, info.st_size, when, reason_of(entry.name)))
+                found.append(Backup(entry.name, info.st_size, when, reason_of(entry.name), label_of(entry.name)))
     except OSError as error:
         raise Unreadable(f"{backups_dir}: {error.strerror}") from error
     return sorted(found, key=lambda backup: (backup.time, backup.name), reverse=True)

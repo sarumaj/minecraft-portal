@@ -3538,10 +3538,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if isinstance(checked, Response):
             return checked
         form, here = checked
+        label = form.get("label", "").strip()
+        if label and not control.BACKUP_LABEL.fullmatch(label):
+            return back(here, "backups", "backup_label")
+        fields: dict[str, Any] = {"action": "backup"} | ({"label": label} if label else {})
         if form.get("download") == "1":
             # The host makes it as any backup; the page links it once done (worlds.made_backup).
-            return self.control_request(here, "backups", {"action": "backup", "download": True}, "download_asked")
-        return self.control_request(here, "backups", {"action": "backup"}, "backup_asked")
+            return self.control_request(here, "backups", fields | {"download": True}, "download_asked")
+        return self.control_request(here, "backups", fields, "backup_asked")
 
     def post_world(self) -> Response:
         """A new world or one dimension reset by the server's owner or an admin (server.import, the
