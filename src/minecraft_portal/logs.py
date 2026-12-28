@@ -2,6 +2,9 @@
 server, already redacted, which the pages show to those who may read a server's log (the
 server.log permission: its admins, owner and managers).
 
+- ``<id>/latest.json``: the tail of the server's output (its last LATEST_LINES lines), rewritten
+  every few seconds while it runs: ``{"v": 1, "instance": "<32 hex>", "updated": "<UTC time>",
+  "running": true, "started": "<UTC time>", "lines": ["…"]}``.
 - ``<id>/failure.json``: the lines around a failure (the server's log or its crash report), beside
   the control status's result of that failure (the same ``finished_at``):
   ``{"v": 1, "finished_at": "<UTC time>", "source": "log|crash_report", "lines": ["…"]}``.
@@ -26,6 +29,9 @@ from .security import Unreadable, read_capped
 FAILURE = "failure.json"
 FILE_MAX = 256 * 1024
 LINES_MAX = 200
+LATEST = "latest.json"
+LATEST_MAX = 512 * 1024
+LATEST_LINES = 500
 LINE_MAX = 500
 SOURCES = ("log", "crash_report")
 HIDDEN = "<hidden>"
@@ -103,13 +109,13 @@ def level_of(text: str) -> str:
     return "warn" if WARN.search(text) else ""
 
 
-def lines_of(value: Any) -> tuple[Line, ...]:
-    """The strings of a list as lines (others left out), cleaned and redacted, at most LINES_MAX."""
+def lines_of(value: Any, most: int = LINES_MAX) -> tuple[Line, ...]:
+    """The strings of a list as lines (others left out), cleaned and redacted, at most most."""
     if not isinstance(value, list):
         return ()
     found: list[Line] = []
-    strings = [item for item in cast(list[Any], value)[: 2 * LINES_MAX] if isinstance(item, str)]
-    for item in strings[:LINES_MAX]:
+    strings = [item for item in cast(list[Any], value)[: 2 * most] if isinstance(item, str)]
+    for item in strings[:most]:
         # A lone surrogate (JSON may escape one) would not encode: replaced.
         clean = item.encode("utf-8", "replace").decode("utf-8")
         text = redact(CONTROL.sub("", clean.replace("\t", "    "))[:LINE_MAX])
@@ -143,3 +149,47 @@ def read_failure(  # pylint: disable=too-many-return-statements  # one per check
     lines = lines_of(fields.get("lines"))
     source = fields.get("source")
     return Excerpt(str(ended), source if source in SOURCES else "log", lines) if lines else None
+
+
+@dataclasses.dataclass(frozen=True)
+class Tail:
+    """The host's tail of a server's output: when it was written, whether the server ran then,
+    since when ("" not known) and its last lines, oldest first."""
+
+    updated: str
+    running: bool
+    started: str
+    lines: tuple[Line, ...]
+
+    def problems(self) -> tuple[Line, ...]:
+        """The errors and warnings alone (their numbers kept)."""
+        return tuple(line for line in self.lines if line.level)
+
+    def text(self) -> str:
+        """The lines as a text file, one per line."""
+        return "".join(f"{line.text}\n" for line in self.lines)
+
+
+def read_latest(folder: Path | None, instance: str) -> Tail | None:
+    """The host's tail of the server's output (LATEST), None when there is none of this instance
+    (no folder or file, not as described)."""
+    if folder is None:
+        return None
+    try:
+        data = read_capped(folder / LATEST, LATEST_MAX)
+        found: Any = json.loads(data) if data is not None else None
+    except Unreadable, ValueError, RecursionError:
+        return None
+    if not isinstance(found, dict):
+        return None
+    fields = cast(dict[str, Any], found)
+    updated, started = fields.get("updated"), fields.get("started")
+    version = fields.get("v")
+    if type(version) is not int or version != 1 or fields.get("instance") != instance or not valid_time(updated):
+        return None
+    return Tail(
+        str(updated),
+        fields.get("running") is True,
+        str(started) if valid_time(started) else "",
+        lines_of(fields.get("lines"), LATEST_LINES),
+    )

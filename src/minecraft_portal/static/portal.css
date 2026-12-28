@@ -125,9 +125,9 @@ button.sign-out{background:transparent;font:inherit;font-weight:600;cursor:point
 .msg.failure{background:var(--danger-soft);box-shadow:0 -3px 0 var(--danger),0 3px 0 var(--danger),-3px 0 0 var(--danger),3px 0 0 var(--danger)}
 .msg.failure .px{color:var(--danger)}
 .excerpt{margin:.5rem 0}.excerpt summary{cursor:pointer;font-weight:700}
-.log{margin:.5rem 0;padding:.5rem 0;max-height:24rem;overflow:auto;background:var(--surface);border:2px solid var(--edge);list-style:none;counter-reset:line;font-size:.85rem}
-.log li{display:flex;gap:.75rem;padding:0 .5rem;counter-increment:line;white-space:pre-wrap;overflow-wrap:anywhere}
-.log li::before{content:counter(line);flex:none;min-width:2.5rem;text-align:right;color:var(--muted)}
+.log{margin:.5rem 0;padding:.5rem 0;max-height:24rem;overflow:auto;background:var(--surface);border:2px solid var(--edge);list-style:none;font-size:.85rem}
+.log li{display:flex;gap:.75rem;padding:0 .5rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.log li::before{content:attr(data-n);flex:none;min-width:2.5rem;text-align:right;color:var(--muted)}
 .log li.error{background:var(--danger-soft);color:var(--danger)}.log li.warn{background:var(--warn-soft);color:var(--warn)}
 .failure .px{color:var(--danger)}
 .failure p{margin:0 0 .4rem}
@@ -447,3 +447,5 @@ button.sending{opacity:.7;cursor:progress}
 .tps-smooth strong{color:var(--accent)}.tps-slow strong{color:var(--warn)}.tps-laggy strong{color:var(--danger)}
 .spark{width:100%;height:1.5rem;margin-top:.25rem;overflow:visible}
 .spark polyline{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke;opacity:.7}
+.log.tail{max-height:min(70vh,40rem)}
+.log-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}

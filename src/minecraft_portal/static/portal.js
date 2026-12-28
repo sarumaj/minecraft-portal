@@ -444,12 +444,15 @@
         box.replaceChildren(note);
       });
   });
+  document.querySelectorAll("[data-follow]").forEach(function (list) {
+    list.scrollTop = list.scrollHeight;
+  });
   // Parts that refresh themselves (data-live: the address of their content, data-every: seconds,
-  // at least 10, which the answer's X-Portal-Every may change): asked again while the tab is shown, the portal's own HTML put in place; a
+  // at least 5, which the answer's X-Portal-Every may change): asked again while the tab is shown, the portal's own HTML put in place; a
   // failed ask keeps what is there and tries again later.
   document.querySelectorAll("[data-live]").forEach(function (box) {
     function every() {
-      return Math.max(10, Number(box.dataset.every) || 30) * 1000;
+      return Math.max(5, Number(box.dataset.every) || 30) * 1000;
     }
     function load() {
       if (document.hidden) {
@@ -468,7 +471,16 @@
         })
         .then(function (html) {
           const parsed = new DOMParser().parseFromString(html, "text/html");
+          // A list that follows its end (data-follow, the log) stays at its end when it was
+          // there; one scrolled up to read stays where it is.
+          const before = box.querySelector("[data-follow]");
+          const atEnd = !before || before.scrollHeight - before.scrollTop - before.clientHeight < 40;
+          const top = before ? before.scrollTop : 0;
           box.replaceChildren(...parsed.body.childNodes);
+          const after = box.querySelector("[data-follow]");
+          if (after) {
+            after.scrollTop = atEnd ? after.scrollHeight : top;
+          }
           box.dispatchEvent(new CustomEvent("live-updated", { bubbles: true }));
         })
         .catch(function () {})

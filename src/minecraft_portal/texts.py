@@ -15,6 +15,7 @@ TEXTS: dict[str, str] = {
     "nav_join": "Join",
     "nav_import": "Import",
     "nav_mods": "Mods",
+    "nav_log": "Log",
     "pack_title": "Modpack",
     "join_title": "Join the Minecraft server",
     # The pack page.
@@ -529,6 +530,20 @@ TEXTS: dict[str, str] = {
     "vanilla_no_mods": "(no mods: a normal Java client joins)",
     "software_line": "Minecraft {version} · {loader}",
     "fact_software": "Software",
+    # The log page (logs.py).
+    "log_title": "Log",
+    "log_intro": (
+        "What the server writes while it runs, its last 500 lines, as the server shares them: addresses, mail"
+        " addresses and secrets are hidden. Errors and warnings are marked; the first error from the top is"
+        " usually the cause."
+    ),
+    "log_none": "The server shares no log yet: it comes once the server has started.",
+    "log_running": "The server runs: {count} lines, the newest at the bottom, as of {date}; refreshed by itself.",
+    "log_stopped": "The server does not run: its last run's {count} lines, as of {date}.",
+    "log_no_problems": "No errors or warnings in these lines.",
+    "log_all": "All lines",
+    "log_problems": "Errors and warnings",
+    "log_download": "Download as text",
     # The usage card (stats.py).
     "usage_heading": "Usage",
     "usage_not_running": "The server does not run: no usage to show.",
