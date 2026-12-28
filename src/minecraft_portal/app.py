@@ -89,6 +89,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import math
 import os
 import pathlib
 import re
@@ -785,9 +786,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         manages_other = on_other is not None and "server.stop" in on_other.can
         # A local account never stops a host-managed server, not even an empty one.
         long_empty = long_empty and not (self.person().local and other.host_managed)
-        sleeps_at = (
-            ui.when(control.parse_time(empty) + status.sleep_minutes * 60) if empty and status.sleep_minutes else ""
-        )
+        # The host's own sleeps_at (keep-awakes included) first, else the time it has been empty.
+        at = control.parse_time(status.sleeps_at) if status.sleeps_at else 0.0
+        if not at and empty and status.sleep_minutes:
+            at = control.parse_time(empty) + status.sleep_minutes * 60
+        sleeps_at = ui.when(at) if at else ""
         return ui.Conflict(other, players, manages_other or long_empty, status.sleep_minutes, sleeps_at)
 
     def start_token(self, here: Here, status: control.Status) -> str:
@@ -2344,12 +2347,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             op=op,
             sent=sent,
             failures=failures,
-            **self.polling(server_watch(server, status, failures), [op, sent]),
+            **self.polling(server_watch(server, status, failures, here.all, self.clock()), [op, sent]),
             manages=manages,
             controls=controls,
             may_start=may_start,
             conflict=self.conflict(here),
             start_token=self.token(here, PURPOSE_START, may_start and status.startable),
+            sleep=sleep_shown(here.all, server.id, status, self.clock()),
+            awake_minutes=control.AWAKE_MINUTES,
+            awake_token=self.token(
+                here,
+                PURPOSE_START,
+                may_start and status.state == "online" and bool(status.sleeps_at) and not status.stale,
+            ),
+            woken=control.woken(status),
             server_token=self.token(here, PURPOSE_SERVER, "server.stop" in here.can),
             settings_token=self.token(here, PURPOSE_SETTINGS, "server.settings" in here.can),
             players_token=self.token(here, PURPOSE_PLAYERS, "server.players" in here.can),
@@ -2566,7 +2577,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             found.append(self.server_op(every, server, now, status))
             failures = self.ended_badly(server, status, now, excerpts=False)
             found.extend(failures)
-            states |= server_watch(server, status, failures)
+            states |= server_watch(server, status, failures, every, now)
             states |= self.backups_state(server)
             found.extend(self.uploads_under_way(server, now))
             states |= self.join_watch(server)
@@ -3366,6 +3377,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if not self.may_start(here):
             return back(here, "", "start_whitelist")
         now = self.clock()
+        if form.get("awake") == "1":
+            return self.keep_awake(here, now)
         fields: dict[str, Any] = {"action": "start"}
         conflict = self.conflict(here)
         if conflict is not None:
@@ -3381,6 +3394,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             control.check_start(requests, status, here.server.instance, here.user, now, self.config.starts_per_hour)
 
         return self.control_request(here, "", fields, "replace_asked" if conflict else "start_asked", check)
+
+    def keep_awake(self, here: Here, now: float) -> Response:
+        """A keep-awake (the start form with awake=1, for who may start the server): the host
+        postpones its sleep by control.AWAKE_MINUTES; at most KEEP_AWAKE_PER_HOUR an hour per
+        person, one of theirs at a time, while it is online (control.check_awake)."""
+
+        def check(status: control.Status) -> None:
+            requests = control.list_requests(self.config.control_dir)
+            control.check_awake(requests, status, here.server.instance, here.user, now, control.KEEP_AWAKE_PER_HOUR)
+
+        return self.control_request(here, "", {"action": "keep_awake"}, "awake_asked", check)
 
     def post_server(self, action: str) -> Response:
         """A stop or restart by the server's manager or a maintainer (control): announced in the
@@ -4202,16 +4226,53 @@ def requests_state(status: control.Status) -> str:
     return hashlib.sha256(listed.encode()).hexdigest()[:12] if listed else "none"
 
 
-def server_watch(server: servers.Server, status: control.Status, failures: list[ui.Op]) -> dict[str, str]:
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a server's parts and the time
+def server_watch(
+    server: servers.Server, status: control.Status, failures: list[ui.Op], every: servers.Servers, now: float
+) -> dict[str, str]:
     """A server's watched states as its page shows them and /progress reports them: its registry
-    and game state, what ended badly, its control requests and how many play on it (a number,
-    nobody's name), so a change made anywhere (the game, the host, another person) shows."""
+    and game state, what ended badly, its control requests, how many play on it (a number,
+    nobody's name) and when it goes to sleep (the minutes left: the page shown again each
+    minute), so a change made anywhere (the game, the host, another person) shows."""
+    sleep = sleep_shown(every, server.id, status, now)
     return {
         f"server-{server.id}": f"{server.state}/{status.state}",
         f"failures-{server.id}": failure_state(failures),
         f"requests-{server.id}": requests_state(status),
         f"players-{server.id}": str(len(status.players)),
+        f"sleep-{server.id}": f"{sleep.at}/{sleep.minutes}/{sleep.awake_until}" if sleep else "none",
     }
+
+
+def sleep_at(every: servers.Servers, server_id: str, status: control.Status) -> float:
+    """When the server, online and empty, goes to sleep (seconds; 0 not known): the host's
+    sleeps_at, else its empty_since (the control status's, else servers-status' for the server
+    that runs) plus sleep_minutes."""
+    if status.sleeps_at:
+        return control.parse_time(status.sleeps_at)
+    empty = status.empty_since or (
+        every.empty_since if every.running == server_id and every.running_players == 0 else ""
+    )
+    if empty and status.sleep_minutes and control.parse_time(empty):
+        return control.parse_time(empty) + status.sleep_minutes * 60
+    return 0.0
+
+
+def sleep_shown(every: servers.Servers, server_id: str, status: control.Status, now: float) -> ui.Sleep | None:
+    """When the server goes to sleep as its page shows it (sleep_at), with the minutes left and
+    until when a keep-awake holds it; None while someone plays, it does not run, the status is
+    old or the time is not known."""
+    if status.state != "online" or status.players or status.stale:
+        return None
+    at = sleep_at(every, server_id, status)
+    if not at:
+        return None
+    awake = control.parse_time(status.awake_until) if status.awake_until else 0.0
+    return ui.Sleep(
+        at=ui.clock(at),
+        minutes=max(0, math.ceil((at - now) / 60)),
+        awake_until=ui.clock(awake) if awake > now else "",
+    )
 
 
 def failure_state(failures: list[ui.Op]) -> str:

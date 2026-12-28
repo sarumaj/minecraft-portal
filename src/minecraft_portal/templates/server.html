@@ -3,7 +3,10 @@
     managers) for everyone signed in, with the start while it neither runs nor is being changed
     (start.html: start_token for those who may start it, may_start; its words by the state; while
     another server runs, conflict, that one named and, for who may, the start that stops it
-    first); "Play on it" for those who do not manage it.
+    first); "Play on it" for those who do not manage it. Who started it (woken: its start, a
+    player's joining in Minecraft too); while it is online and empty, when it goes to sleep
+    (sleep) with "Keep awake" for who may start it (awake_token); while it sleeps, that joining
+    starts it (the host's wake_on_join).
     For its managers and the maintainers (manages), below "For the maintainers": while requests
     may be made (controls) the stop and the restart (server_token, each behind a confirmation),
     the players (players_token: op, deop, kick; ban behind a confirmation; pardon; where the player's
@@ -31,6 +34,7 @@
 {{ bar(op) }}
 {{ bar(sent) }}
 {{ start_form(here.server, server.state, start_token, conflict) }}
+{% if here.server.wake_on_join and server.state in ("sleeping", "stopped") %}<p class="hint">{{ t("wake_on_join_hint") }}</p>{% endif %}
 {% if not start_token and server.startable and not may_start and here.server.active %}
 {% set join %}<a href="{{ here.server.href('join') }}">{{ t("nav_join") }}</a>{% endset %}
 <p class="callout">{{ icon("lock") }}<span>{{ t("server_start_whitelist", join=join) }}</span></p>
@@ -47,6 +51,12 @@
 {% endfor %}
 </ul>
 {% endif %}
+{% if woken %}<p class="hint">{{ t("woken_by_join", player=woken.player, date=when(woken.created)) if woken.by_join else t("woken_by", user=woken.by or "?", date=when(woken.created)) }}</p>{% endif %}
+{% endif %}
+{% if sleep %}
+<p class="callout">{{ icon("bed") }}<span>{{ t("sleeps_at", at=sleep.at, minutes=sleep.minutes) }}{% if sleep.awake_until %} {{ t("sleeps_awake", at=sleep.awake_until) }}{% endif %}</span></p>
+{% if awake_token %}<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ awake_token }}">{% include "ids.html" %}
+<input type="hidden" name="awake" value="1"><button class="quiet small">{{ icon("clock") }} {{ t("keep_awake", minutes=awake_minutes) }}</button></form>{% endif %}
 {% endif %}
 <dl class="facts">
 {% if software.minecraft %}<dt>{{ t("fact_version") }}</dt><dd>{{ software.minecraft }}</dd>{% endif %}
@@ -230,7 +240,7 @@
 {% if shown %}<ul class="items">
 {% for item in shown %}
 <li><span class="what"><strong>{{ t("action_" + item.action) }}</strong>
-<small>{{ t("request_meta", user=item.by or "?", date=when(item.created)) }}</small>
+<small>{{ t("request_meta_join", player=item.player, date=when(item.created)) if item.by_join else t("request_meta", user=item.by or "?", date=when(item.created)) }}</small>
 <small>{{ t("ctl_" + item.message) if item.message else t("is_unknown") }}</small></span>
 <span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
 {% endfor %}

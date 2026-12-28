@@ -553,6 +553,22 @@ TEXTS: dict[str, str] = {
     "fact_pack": "Modpack",
     "fact_sleeps": "Sleeps after",
     "fact_sleeps_value": "{minutes} minutes without players",
+    "sleeps_at": "Nobody is playing: it goes to sleep at {at} (in {minutes} min) unless someone joins.",
+    "sleeps_awake": "Kept awake until {at}.",
+    "keep_awake": "Keep it awake {minutes} more minutes",
+    "woken_by": "Started by {user}, {date}.",
+    "woken_by_join": "Started by {player} joining in Minecraft, {date}.",
+    "wake_on_join_hint": (
+        "Joining it in Minecraft wakes it up too, for players on its whitelist: the game says how long to wait,"
+        " then join again."
+    ),
+    "request_meta_join": "by {player} joining in Minecraft, {date}",
+    "action_keep_awake": "Kept awake",
+    "ctl_awake_max": "It is kept awake for the longest time already (an hour from now).",
+    "m_awake_asked": "Asked: the server stays awake longer. The time above changes in a moment.",
+    "m_awake_not_online": "It can be kept awake only while it runs and its host says when it goes to sleep.",
+    "m_awake_waiting": "Your last keep-awake is not done yet.",
+    "m_awake_limit": "You have kept it awake often enough this hour; try again later.",
     "fact_owner": "Owner",
     "fact_no_owner": "none: any maintainer",
     "fact_managers": "Managers",

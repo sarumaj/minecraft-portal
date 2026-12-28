@@ -114,7 +114,7 @@ def test_a_starting_server_shows_its_stage_percent_and_time(site: Portal) -> Non
     page = text(site.get("/s/main/", family()))
     assert 'data-op="server-main"' in page and "Preparing the spawn area" in page
     assert '<progress max="100" value="37">37 %</progress>' in page and "for 2 min" in page
-    watch = "server-main=active/starting failures-main=none requests-main=none players-main=0"
+    watch = "server-main=active/starting failures-main=none requests-main=none players-main=0 sleep-main=none"
     assert f'data-poll="/progress" data-watch="{watch}" data-busy>' in page
     assert '<script src="/static/portal.js" defer></script>' in page
     assert '<noscript><meta http-equiv="refresh" content="15"></noscript>' in page
@@ -152,7 +152,7 @@ def test_a_start_just_asked_for_polls_before_the_host_reports_it(site: Portal) -
     page = text(site.get("/s/main/?m=start_asked", family()))
     assert (
         'data-poll="/progress" data-watch="server-main=active/sleeping failures-main=none requests-main=none'
-        ' players-main=0">' in page
+        ' players-main=0 sleep-main=none">' in page
         and "data-op=" not in page
     )
     # Polled a short while by the script alone: no refresh without it (the message stays).
@@ -307,6 +307,8 @@ def test_progress_reports_each_watched_things_state(site: Portal) -> None:
         "requests-creative": "none",
         "players-main": "0",
         "players-creative": "0",
+        "sleep-main": "none",
+        "sleep-creative": "none",
         "join-main": "none",
         "join-creative": "none",
     }

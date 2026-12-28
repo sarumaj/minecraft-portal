@@ -114,6 +114,21 @@ def when(value: str | float) -> str:
     return moment.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def clock(value: float) -> str:
+    """A time of today as the pages show it beside a countdown: 10:05 UTC."""
+    return datetime.datetime.fromtimestamp(value, datetime.UTC).strftime("%H:%M UTC")
+
+
+@dataclasses.dataclass(frozen=True)
+class Sleep:
+    """When an empty server goes to sleep: at (clock's form), in how many minutes, and until
+    when a keep-awake holds it ("" none)."""
+
+    at: str
+    minutes: int
+    awake_until: str = ""
+
+
 def memory(number: int) -> str:
     """An amount of memory in MiB or GiB (binary, as a memory limit is set)."""
     if number < 1 << 30:

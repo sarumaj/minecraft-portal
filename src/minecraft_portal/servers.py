@@ -83,6 +83,8 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
     stale_grants: tuple[str, ...] = ()
     host_managed: bool = False
     mods: ModTarget | None = None
+    # Whether the host starts it when a player on its whitelist joins it in Minecraft.
+    wake_on_join: bool = False
 
     @property
     def active(self) -> bool:
@@ -280,6 +282,8 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
             if server is not None:
                 found.append(server)
     found.sort(key=lambda server: server.id != MAIN)
+    if data.get("wake_on_join") is True:
+        found = [dataclasses.replace(server, wake_on_join=True) for server in found]
     running_entry = section(data, "running")
     running = running_entry.get("server")
     running = running if isinstance(running, str) and any(server.id == running for server in found) else ""
@@ -402,6 +406,7 @@ def entry(server_id: str, value: dict[str, Any]) -> Server | None:
         stale_grants=people_names(value.get("stale_grants")),
         host_managed=kind == "role" or (kind is None and server_id == MAIN),
         mods=mod_target(value.get("mods")),
+        wake_on_join=value.get("wake_on_join") is True,
     )
 
 
