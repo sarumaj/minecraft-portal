@@ -1013,6 +1013,13 @@ TEXTS: dict[str, str] = {
     "backup_reason_manual": "backed up by hand",
     "backup_reason_replaced": "the world a restore by an administrator replaced",
     "backup_reason_other": "other",
+    "backup_reason_stop": "made when the server stopped",
+    "backup_reason_sleep": "made when the server went to sleep",
+    "backup_label": "Name (optional)",
+    "backup_label_hint": "Letters, digits, spaces and . + ( ) -, at most 40; e.g. before the dragon fight.",
+    "m_backup_label": (
+        "That name has characters a backup's name cannot have; use letters, digits, spaces and . + ( ) -."
+    ),
     "backup_restore": "Restore",
     "backup_restore_confirm": "Replace the world with this backup",
     "backup_restore_keep": "Do not restore",

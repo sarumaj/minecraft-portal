@@ -21,10 +21,11 @@
 {{ bar(sent) }}
 {% if ready %}<p class="callout">{{ icon("check") }}<span>{{ t("download_ready", date=when(ready.time)) }}
 <a class="button go small" href="{{ href(ready.name) }}" download>{{ icon("download") }} {{ t("download") }}</a></span></p>{% endif %}
-{% if token %}<div class="actions"><form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
-<button class="go big">{{ icon("chest") }} {{ t("backup_now") }}</button></form>
-<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
-<input type="hidden" name="download" value="1"><button class="quiet big">{{ icon("download") }} {{ t("backup_download_now") }}</button></form></div>
+{% if token %}<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<label for="label">{{ t("backup_label") }}<small>{{ t("backup_label_hint") }}</small>
+<input type="text" id="label" name="label" maxlength="40" pattern="[A-Za-z0-9 .+\(\)\-]{0,40}" autocomplete="off"></label>
+<div class="actions"><button class="go big">{{ icon("chest") }} {{ t("backup_now") }}</button>
+<button class="quiet big" name="download" value="1">{{ icon("download") }} {{ t("backup_download_now") }}</button></div></form>
 <p class="hint">{{ t("backup_download_hint") }}</p>{% endif %}
 </section>
 <section class="card" aria-labelledby="h-list">
@@ -34,7 +35,7 @@
 {% if backups %}<ul class="items">
 {% for item in backups %}
 <li><span class="what"><strong>{{ when(item.time) }}</strong>
-<small>{{ t("backup_reason_" + item.reason) }} · {{ size(item.size) }}</small>
+<small>{% if item.label %}<strong>{{ item.label }}</strong> · {% endif %}{{ t("backup_reason_" + item.reason) }} · {{ size(item.size) }}</small>
 <small>{{ item.name }}</small></span>
 <span class="actions"><a class="button quiet small" href="{{ href(item.name) }}" download>{{ icon("download") }} {{ t("download") }}</a>
 {% if restore %}<details class="confirm"><summary>{{ icon("restart") }}<span class="when-closed">{{ t("backup_restore") }}…</span><span class="when-open">{{ t("backup_restore_keep") }}</span></summary>

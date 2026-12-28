@@ -1609,6 +1609,7 @@ over) and linked into place whole, never over another file:
  "player": "<Minecraft name, op|deop|kick|ban|pardon|ban_ip|reset_player>",
  "reason": "<≤ 100 characters, ban|ban_ip, optional>", "ip": "<a listed address, pardon_ip>",
  "backup": "<a name in the backups folder, restore>", "download": true,
+ "label": "<a backup's name, optional>",
  "seed": "<≤ 32 of [A-Za-z0-9 _.,:+-], new_world>", "keep_seed": false,
  "level_type": "normal|flat|large_biomes|amplified", "structures": true, "dimension": "nether|end",
  "command": "<one line, command>", "role": "admin|owner|manager",
@@ -1689,6 +1690,15 @@ speed, spawn radius); a server that names them in snake_case (`keep_inventory`, 
 1.21.11) is matched by that spelling, and the rules 1.21.11 renamed (`advance_time`, `spawn_mobs`,
 `raids`) by their new names. The host applies them with `gamerule <name> <value>` while
 the server runs, else at its next start, and checks the person and the values itself.
+
+A backup's optional **`label`** (the backups page's name field) is up to 40 characters of `A-Z a-z
+0-9`, space, `.`, `+`, `(`, `)`, `-` (no `_`: the archive's name writes spaces so), without a space
+at either end, `..` or a `.` at the end; the host names the archive `<time>-manual-<label, spaces as
+_>.tar.gz` (a host that does not know `label` makes it unnamed).
+
+![The backups page with a name field above Back up now and Back up and download, and the list:
+a backup named "before the dragon fight", one made when the server went to sleep, one when it
+stopped, and one by hand](docs/screenshots/backups-named.png)
 
 A **start that replaces** another server adds
 `"replace": {"server": "<id>", "instance": "<32 hex>"}` to `{"action": "start", …}`: the server
@@ -1834,9 +1844,10 @@ several servers `other_running`, `replace_refused`, `waiting_slot`, `not_routed`
 **A server's backups folder** (`world-backups/<id>/`, the host's, read only): the world backups,
 `*.tar.gz` of the names above (hidden files, links and folders left out). The time is the one in the
 name (`<YYYY-MM-DDTHHMMSSZ>-…`), else the file's; why it was made by its name: `-before-<pack>` (a
-modpack switch), `-before-import-<id>`, `-before-restore`, `-manual`, `-replaced` (a restore by
-hand), `-final` (the last before the server's deletion: listed, served and restored for the
-maintainers alone), else other.
+modpack switch), `-before-import-<id>`, `-before-restore`, `-manual`, `-manual-<name>` (a named
+one: its name shown, `_` as spaces), `-replaced` (a restore by hand), `-final` (the last before the
+server's deletion: listed, served and restored for the maintainers alone), `-stop` and `-sleep`
+(the host's backups when the server stopped or went to sleep), else other.
 
 ## Security
 
