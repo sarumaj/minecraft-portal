@@ -14,13 +14,12 @@ rather than old ones.
 from __future__ import annotations
 
 import dataclasses
-import json
 import math
 from pathlib import Path
 from typing import Any, cast
 
 from .progress import stamp_time, valid_time
-from .security import Unreadable, read_capped
+from .security import read_object
 
 STATS = "stats.json"
 FILE_MAX = 64 * 1024
@@ -134,16 +133,9 @@ def sample_of(value: Any) -> Sample | None:
 def read_usage(folder: Path | None, instance: str, now: float) -> Usage | None:
     """The server's usage the host reports, None when there is none that holds now (no folder or
     file, another instance, too old, not as described)."""
-    if folder is None:
+    fields = None if folder is None else read_object(folder / STATS, FILE_MAX)
+    if fields is None:
         return None
-    try:
-        data = read_capped(folder / STATS, FILE_MAX)
-        found: Any = json.loads(data) if data is not None else None
-    except Unreadable, ValueError, RecursionError:
-        return None
-    if not isinstance(found, dict):
-        return None
-    fields = cast(dict[str, Any], found)
     updated = fields.get("updated")
     if whole(fields.get("v"), 1, 1) is None or fields.get("instance") != instance or not valid_time(updated):
         return None

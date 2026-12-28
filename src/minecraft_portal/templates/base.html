@@ -53,6 +53,7 @@
 {%- if "server.join" in here.can %}{% set links = links + [("nav_join", here.server.href("join"), "door")] %}{% endif -%}
 {%- if "server.import" in here.can %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}
 {%- if mods_on and "server.packs" in here.can %}{% set links = links + [("nav_mods", here.server.href("mods"), "gear")] %}{% endif -%}
+{%- if logs_on and "server.log" in here.can %}{% set links = links + [("nav_log", here.server.href("log"), "log")] %}{% endif -%}
 {%- if "server.backups" in here.can %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest")] %}{% endif -%}
 {%- if "server.access" in here.can %}{% set links = links + [("nav_access", here.server.href("access"), "key")] %}{% endif -%}
 {%- endif -%}

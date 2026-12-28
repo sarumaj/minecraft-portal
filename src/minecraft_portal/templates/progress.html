@@ -34,7 +34,7 @@
 <p><strong>{{ item.stage }}</strong>{% if item.detail %} <small>{{ item.detail }}</small>{% endif %}</p>
 {% if item.advice %}<p>{{ item.advice }}</p>{% endif %}
 {% if item.excerpt %}<details class="excerpt"><summary>{{ t("excerpt_" + item.excerpt.source, count=item.excerpt.lines | length) }}</summary>
-<ol class="log">{% for line in item.excerpt.lines %}<li{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>
+<ol class="log">{% for line in item.excerpt.lines %}<li data-n="{{ line.number }}"{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>
 <p class="hint">{{ t("excerpt_hint") }}</p></details>{% endif %}
 <button type="button" class="quiet small" data-dismiss="{{ item.key }}" hidden>{{ t("failure_dismiss") }}</button></div></section>
 {% endfor %}

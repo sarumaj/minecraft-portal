@@ -1,0 +1,21 @@
+{#- A server's log page (server.log: its admins, owner and managers; SERVER_LOGS_DIR): the host's
+    redacted tail of its output (tail, logs.Tail; None: none yet), the newest at the bottom,
+    refreshed in place by portal.js (data-live: part_href, every seconds); only: the errors and
+    warnings alone; the download of every line. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% from "log_lines.html" import lines with context %}
+{% set title = t("log_title") %}
+{% set current = "nav_log" %}
+{% block cards %}
+<h1>{{ t("log_title") }}</h1>
+<p class="muted">{{ t("log_intro") }}</p>
+<section class="card" aria-labelledby="h-log">
+<div class="card-head">{{ icon("log") }}<h2 id="h-log">{{ here.server.title }}</h2></div>
+<p class="log-tools">
+{%- if only %}<a class="button quiet small" href="{{ here.server.href('log') }}">{{ t("log_all") }}</a>
+{%- else %}<a class="button quiet small" href="{{ here.server.href('log') }}?only=problems">{{ t("log_problems") }}</a>{% endif %}
+</p>
+<div data-live="{{ part_href }}" data-every="{{ every }}">{{ lines(tail, only, here.server.href("log.txt")) }}</div>
+</section>
+{% endblock %}

@@ -192,6 +192,9 @@ still answer).
 | GET    | `/s/<id>/mods`                                                                                             | `view`    | the mods page ([Mods](#mods); family, maintainers; the search: managers, maintainers)                                            |
 | GET    | `/s/<id>/mods/<project>`                                                                                   | `view`    | a mod's versions that fit the server (managers, maintainers)                                                                     |
 | GET    | `/s/<id>/usage`                                                                                            | `view`    | the usage card's content alone, refreshed by the script (`SERVER_STATS_DIR`; `server.stats`)                                     |
+| GET    | `/s/<id>/log`                                                                                              | `view`    | the server's log: the host's redacted tail, refreshed by the script (`SERVER_LOGS_DIR`; `server.log`)                            |
+| GET    | `/s/<id>/log/part`                                                                                         | `view`    | the log's lines alone, for the script (`?only=problems`: errors and warnings)                                                    |
+| GET    | `/s/<id>/log.txt`                                                                                          | `view`    | the log's lines as a text file                                                                                                   |
 | GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                    |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
@@ -615,7 +618,7 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `OAUTH2_DISCORD_CLIENT_SECRET_FILE` | (none)                               | a file with its client secret (else `OAUTH2_DISCORD_CLIENT_SECRET`)                                              |
 | `OAUTH2_DISCORD_REDIRECT_URI`       | `<PUBLIC_URL>/auth/discord/callback` | the redirect URI registered at Discord, when another than the portal's own                                       |
 | `MODS_DIR`                          | (none: no mods pages)                | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
-| `SERVER_LOGS_DIR`                   | (none: no log shown)                 | the host's redacted log files, `<id>/failure.json` (`view` reads; [Logs](#logs))                                 |
+| `SERVER_LOGS_DIR`                   | (none: no log shown)                 | the host's redacted log files, `<id>/latest.json`, `<id>/failure.json` (`view` reads; [Logs](#logs))             |
 | `SERVER_STATS_DIR`                  | (none: no usage shown)               | the host's samples of each server's usage, `<id>/stats.json` (`view` reads; [Usage](#usage))                     |
 | `MODRINTH_API`                      | `https://api.modrinth.com/v2`        | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`                  | (none)                               | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
@@ -1267,6 +1270,27 @@ failure ([Logs](#logs)). The pack job's `applied/<id>/.failed` marker (below) is
 way, as long as the host keeps it, also from a host that writes no `result`.
 
 ### Logs
+
+**`server-logs/<id>/latest.json`** (optional, `SERVER_LOGS_DIR`, the host's, read only by `view`,
+at most 512 KB): the tail of the server's output, **redacted by the host**, rewritten every few
+seconds while it runs and kept from its last run while it does not:
+
+```json
+{"v": 1, "instance": "<32 hex>", "updated": "2026-12-28T10:00:05Z", "running": true,
+ "started": "2026-12-28T09:12:00Z", "lines": ["[10:00:01] [Server thread/INFO]: Done (12.3s)!"]}
+```
+
+`instance` the server's (another one's file is not shown), `updated` when written, `running`
+whether the server ran then, `started` (optional) since when; at most 500 `lines`, oldest first, of
+at most 500 characters. The log page (`/s/<id>/log`, "Log" in the server's menu, for `server.log`)
+shows them numbered with errors and warnings marked, the newest at the bottom; the script asks
+`/s/<id>/log/part` again every 5 s while the server runs (every 30 s while it does not) and keeps
+the list at its end unless the reader scrolled up. "Errors and warnings" (`?only=problems`) shows
+those alone, their numbers kept; `/s/<id>/log.txt` downloads every line as text.
+
+![The log page of a running server: twenty numbered lines of its output, a mod's warning and the
+server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
+a player's address hidden](docs/screenshots/log.png)
 
 **`server-logs/<id>/failure.json`** (optional, `SERVER_LOGS_DIR`, the host's, read only by `view`,
 at most 256 KB): the lines around a server's last failure, from its log or its crash report,

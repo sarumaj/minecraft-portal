@@ -22,6 +22,9 @@ one without its form's token, and answers only its own routes:
             GET  /s/<id>/mods/<project>  a mod's versions that fit it          (maintainers, managers)
             GET  /s/<id>/usage           its usage card's content alone, for portal.js to refresh
                                          (SERVER_STATS_DIR; server.stats)
+            GET  /s/<id>/log             its log: the host's redacted tail (SERVER_LOGS_DIR;
+                                         server.log: admins, owners, managers); /log/part the
+                                         lines alone for portal.js, /log.txt as a text file
             GET  /s/<id>/access          its owner, managers, tier, title and deletion
                                          (maintainers; managers: the title alone)
             GET  /new                    the form for a new server         (maintainers)
@@ -210,6 +213,8 @@ PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
 # The control forms: a start (the family's too), the stop and restart, the settings, the
 # players, the backups.
 PURPOSE_START, PURPOSE_SERVER, PURPOSE_SETTINGS = "start", "server", "settings"
+# How often the log page asks for its lines again, in seconds: while the server runs, and else.
+LOG_RUNNING, LOG_IDLE = 5, 30
 PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 # A server's extra mods (mods.py): their form, and the searches at Modrinth a person may make a
 # minute; the mods pages' images (the projects' icons) from Modrinth's CDN too.
@@ -401,6 +406,17 @@ def paths_of(config: Config, server_id: str) -> Paths:
         logs=None if config.server_logs_dir is None else config.server_logs_dir / server_id,
         stats=None if config.server_stats_dir is None else config.server_stats_dir / server_id,
     )
+
+
+def log_every(tail: logs.Tail | None) -> int:
+    """How often the log page asks again, in seconds: LOG_RUNNING while the server runs, else
+    LOG_IDLE (a start shows within that)."""
+    return LOG_RUNNING if tail is not None and tail.running else LOG_IDLE
+
+
+def log_part_href(here: Here, only: bool) -> str:
+    """The address of the log page's lines alone."""
+    return here.server.href("log/part") + ("?only=problems" if only else "")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -780,6 +796,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             here=here,
             owner=servers.owner_shown(here.server, here.people, self.config.admin_groups) if here else "",
             mods_on=here is not None and self.mods_target(here) is not None,
+            logs_on=self.config.server_logs_dir is not None,
             person_name=name,
             person_user=who().user or "",
             initial=name[:1].upper(),
@@ -926,6 +943,52 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         every = shown.usage.refresh if shown.usage else 30
         headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(every), "Cache-Control": "no-store"}
         return Response(html, 200, headers, content_type="text/html; charset=utf-8")
+
+    def log_visit(self, server_id: str) -> tuple[Here, logs.Tail | None, bool] | Response:
+        """A log page's checks (server.log; 404 without SERVER_LOGS_DIR), the host's tail and
+        whether the errors and warnings alone are asked for (?only=problems)."""
+        here = self.visit(server_id, "server.log")
+        if isinstance(here, Response):
+            return here
+        folder = paths_of(self.config, here.server.id).logs
+        if folder is None:
+            return self.page_error(404, "not_found", here)
+        return here, logs.read_latest(folder, here.server.instance), request.args.get("only") == "problems"
+
+    def log_page(self, server_id: str) -> Response:
+        """A server's log page: the host's redacted tail, refreshed by portal.js while it runs."""
+        visited = self.log_visit(server_id)
+        if isinstance(visited, Response):
+            return visited
+        here, tail, only = visited
+        return self.page(
+            "log.html", here=here, tail=tail, only=only, every=log_every(tail), part_href=log_part_href(here, only)
+        )
+
+    def log_part(self, server_id: str) -> Response:
+        """The log page's lines alone, for portal.js (X-Portal-Fragment: live)."""
+        visited = self.log_visit(server_id)
+        if isinstance(visited, Response):
+            return visited
+        here, tail, only = visited
+        download = here.server.href("log.txt")
+        html = render_template("log_lines.html", t=self.words, tail=tail, only=only, part=True, download_href=download)
+        headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(log_every(tail)), "Cache-Control": "no-store"}
+        return Response(html, 200, headers, content_type="text/html; charset=utf-8")
+
+    def log_download(self, server_id: str) -> Response:
+        """The host's redacted tail as a text file (the lines the page shows, every one)."""
+        visited = self.log_visit(server_id)
+        if isinstance(visited, Response):
+            return visited
+        here, tail, _ = visited
+        if tail is None:
+            return self.page_error(404, "not_found", here)
+        headers = {
+            "Content-Disposition": f'attachment; filename="{here.server.id}-log.txt"',
+            "Cache-Control": "no-store",
+        }
+        return Response(tail.text(), 200, headers, content_type="text/plain; charset=utf-8")
 
     def pack_download(self, name: str) -> Response:
         """A server's current modpack for anybody (/p/<id>.mrpack; who(): nobody), under its own
@@ -4142,6 +4205,9 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/access", "access_page", portal.access_page)
         route("/s/<server_id>/mods", "mods_page", portal.mods_page)
         route("/s/<server_id>/usage", "usage_part", portal.usage_part)
+        route("/s/<server_id>/log", "log_page", portal.log_page)
+        route("/s/<server_id>/log/part", "log_part", portal.log_part)
+        route("/s/<server_id>/log.txt", "log_download", portal.log_download)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
         route("/new", "new_page", portal.new_page)
         route("/roles", "roles_page", portal.roles_page)
