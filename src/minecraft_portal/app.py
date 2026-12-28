@@ -25,6 +25,8 @@ one without its form's token, and answers only its own routes:
             GET  /s/<id>/log             its log: the host's redacted tail (SERVER_LOGS_DIR;
                                          server.log: admins, owners, managers); /log/part the
                                          lines alone for portal.js, /log.txt as a text file
+            GET  /s/<id>/options         its options: server.properties' settings beyond the
+                                         server page's                     (maintainers, managers)
             GET  /s/<id>/access          its owner, managers, tier, title and deletion
                                          (maintainers; managers: the title alone)
             GET  /new                    the form for a new server         (maintainers)
@@ -147,8 +149,13 @@ from .security import (
     token_valid,
 )
 
-# A form's body at most (the requests', the decisions', a deletion's).
+# A form's body at most (the requests', the decisions', a deletion's), and its fields.
 BODY_MAX = 4096
+FIELDS_MAX = 16
+# The settings' forms (the options page's: every setting with the value it showed, the free texts
+# percent-encoded twice over): their body and fields at most.
+SETTINGS_BODY_MAX = 16384
+SETTINGS_FIELDS_MAX = 40
 # What an upload's body may hold besides the file: the token and the parts' headers.
 UPLOAD_OVERHEAD = 65536
 # An upload's parts at most (the token, the file, and a few a browser may add), a part's
@@ -2342,6 +2349,33 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             message=self.message(),
         )
 
+    def options_page(self, server_id: str) -> Response:
+        """A server's options page (server.settings): the settings of its server.properties
+        beyond the server page's, as the server has them, and those asked for that apply at its
+        next start."""
+        here = self.visit(server_id, "server.settings")
+        if isinstance(here, Response):
+            return here
+        server = here.server
+        status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+        command_blocks = here.role in console.FULL_ROLES
+        return self.page(
+            "options.html",
+            here=here,
+            server=status,
+            groups=control.options_of(status, command_blocks),
+            command_blocks=command_blocks,
+            motd_parts=control.motd_parts,
+            motd_lines=control.motd_lines,
+            motd_line=control.MOTD_LINE,
+            motd_max=control.MOTD_MAX,
+            settings_token=self.token(here, PURPOSE_SETTINGS),
+            server_token=self.token(here, PURPOSE_SERVER, "server.restart" in here.can),
+            sent=self.sent_op(server, status, self.clock(), False),
+            when=ui.when,
+            message=self.message(),
+        )
+
     # Long operations under way (progress.py): what the pages show and /progress reports.
 
     def server_op(
@@ -3024,9 +3058,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     # Forms.
 
-    def form(self, limit: int = BODY_MAX) -> dict[str, str] | Response:
+    def form(self, limit: int = BODY_MAX, most: int = FIELDS_MAX) -> dict[str, str] | Response:
         """A form's fields (the first of each name), or the answer to a body that is none (larger
-        than limit among them)."""
+        than limit, or more than most fields, among them)."""
         if request.mimetype != "application/x-www-form-urlencoded":
             return plain(415, "unsupported media type\n")
         length = request.content_length or 0
@@ -3039,7 +3073,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 if not chunk:
                     raise BodyError("short")
                 data += chunk
-            fields = urllib.parse.parse_qs(data.decode("utf-8"), max_num_fields=16, keep_blank_values=True)
+            fields = urllib.parse.parse_qs(data.decode("utf-8"), max_num_fields=most, keep_blank_values=True)
         except BodyError, UnicodeDecodeError, ValueError:
             return plain(400, "bad request\n")
         g.form_lists = fields
@@ -3112,15 +3146,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         page: str,
         permission: str,
         usable: tuple[str, ...] = ("active",),
+        limits: tuple[int, int] = (BODY_MAX, FIELDS_MAX),
     ) -> tuple[dict[str, str], Here] | Response:
         """A writer's form and its server when the person may send it (a member, allowed on the
         server it names), it comes from the page, its token is theirs, and a request may be made
-        for the server now (target's usable); else the answer."""
+        for the server now (target's usable); else the answer. limits: its body and fields at
+        most."""
         if not self.member():
             return self.page_error(403, "forbidden")
         if not same_site(browser()):
             return plain(403, "refused\n")
-        form = self.form()
+        form = self.form(*limits)
         if isinstance(form, Response):
             return form
         here = self.target(form, page, permission, usable)
@@ -3307,20 +3343,25 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.control_request(checked[1], "", {"action": action}, f"{action}_asked")
 
     def post_settings(self) -> Response:
-        """The settings by the server's manager or a maintainer (control): the ones the form
-        gives that the deployment does not set, each one of its values."""
-        checked = self.checked_form(PURPOSE_SETTINGS, "", "server.settings")
+        """The settings by the server's manager or a maintainer (control), from the server page
+        or the options page (?page=options: back there): the ones the form gives that the
+        deployment does not set, each one of its values; command blocks switched on by owners
+        and admins alone."""
+        page = "options" if request.args.get("page") == "options" else ""
+        limits = (SETTINGS_BODY_MAX, SETTINGS_FIELDS_MAX)
+        checked = self.checked_form(PURPOSE_SETTINGS, page, "server.settings", limits=limits)
         if isinstance(checked, Response):
             return checked
         form, here = checked
+        done = "options_asked" if page else "settings_asked"
         chosen: dict[str, str] = {}
 
         def check(status: control.Status) -> None:
-            chosen.update(control.settings_request(form, status))
+            chosen.update(control.settings_request(form, status, here.role in console.FULL_ROLES))
 
         # Checked against the status read under the lock: check fills chosen before the write.
         fields = {"action": "settings", "settings": chosen}
-        return self.control_request(here, "", fields, "settings_asked", check)
+        return self.control_request(here, page, fields, done, check)
 
     def post_players(self) -> Response:
         """An op, deop, kick, ban or pardon of a Minecraft name by the server's manager or a
@@ -4017,8 +4058,8 @@ def software_offers(every: servers.Servers) -> dict[str, servers.Offer]:
 def software_choice(form: dict[str, str], every: servers.Servers) -> tuple[str, str] | str:
     """A form's software and Minecraft version (its "choice", "<software>:<version>" from the
     picker, else its "software" and "version"), one the host offers: vanilla "" (the newest, only
-    while the host lists no versions) or one of its versions, Paper and Purpur one of theirs; else the message key (vanilla_bad: no
-    such software or no version field; version_not_offered)."""
+    while the host lists no versions) or one of its versions, Paper and Purpur one of theirs; else
+    the message key (vanilla_bad: no such software or no version field; version_not_offered)."""
     if "choice" in form:
         name, colon, version = form["choice"].partition(":")
         if not colon:
@@ -4366,6 +4407,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/backups", "backups_page", portal.backups_page)
         route("/s/<server_id>/backups/<name>", "backup_download", portal.backup_download)
         route("/s/<server_id>/access", "access_page", portal.access_page)
+        route("/s/<server_id>/options", "options_page", portal.options_page)
         route("/s/<server_id>/mods", "mods_page", portal.mods_page)
         route("/s/<server_id>/usage", "usage_part", portal.usage_part)
         route("/s/<server_id>/log", "log_page", portal.log_page)

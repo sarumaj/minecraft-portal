@@ -188,14 +188,14 @@ class Portal:
     ) -> Reply:
         """A form's POST with the person's token for the path's form (unless form has one), for
         the server (its id and instance, unless form has them; None: neither)."""
-        purpose = purpose or PURPOSES.get(path, "packs")
+        purpose = purpose or PURPOSES.get(path.split("?")[0], "packs")
         form.setdefault("token", make_token(SECRET, purpose, headers.get("remote-user", ""), now))
         if server is not None:
             form.setdefault("server", server)
             form.setdefault("instance", INSTANCES.get(server, ""))
         body = urllib.parse.urlencode(form).encode()
         all_headers = {"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin"} | headers
-        return handle(self.by_path("POST", path), "POST", path, all_headers, body, now)
+        return handle(self.by_path("POST", path.split("?")[0]), "POST", path, all_headers, body, now)
 
     def upload(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # the form's parts
         self,

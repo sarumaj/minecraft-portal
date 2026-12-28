@@ -231,10 +231,10 @@ details.confirm[open]{display:block;flex-basis:100%}
 /* ---------- forms ---------- */
 label{display:block;margin:.8rem 0;font-weight:600}
 label small,.hint{display:block;font-weight:400;font-size:.9rem;color:var(--muted)}
-input[type=text],input[type=password],input[type=email],input[type=file],select{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
+input[type=text],input[type=password],input[type=email],input[type=file],select,textarea{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
   font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:3px solid var(--line);border-radius:0;
   box-shadow:inset 3px 3px 0 var(--drop)}
-input[type=text]:focus-visible,input[type=password]:focus-visible,input[type=email]:focus-visible,select:focus-visible{border-color:var(--focus);outline-offset:2px}
+input[type=text]:focus-visible,input[type=password]:focus-visible,input[type=email]:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus);outline-offset:2px}
 input[type=file]{padding:.35rem}
 input[type=file]::file-selector-button{margin-right:.75rem;min-height:2.4rem;padding:0 .9rem;font:700 .95rem var(--body-font);color:var(--stone-ink);background:var(--stone);
   border:3px solid var(--edge);box-shadow:inset 3px 3px 0 var(--stone-hi),inset -3px -3px 0 var(--stone-lo);cursor:pointer}
@@ -426,6 +426,19 @@ li.is-current{background:var(--accent-soft);margin:0 -.6rem;padding-left:.6rem;p
 .when.now{color:var(--ok)}
 .when.later{color:var(--warn)}
 .when.locked{color:var(--muted)}
+/* the options page's message of the day as the server list shows it: on dark, in Minecraft's colours */
+.motd{display:block;margin-top:.3rem;padding:.4rem .6rem;background:#1e1e1e;color:#aaaaaa;font:1rem var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.motd-line{display:block;min-height:1.2em}
+.settings .wide{grid-column:1/-1}
+textarea#opt-motd{font-family:var(--mono);resize:vertical}
+.mc-0{color:#000000}.mc-1{color:#0000aa}.mc-2{color:#00aa00}.mc-3{color:#00aaaa}.mc-4{color:#aa0000}.mc-5{color:#aa00aa}
+.mc-6{color:#ffaa00}.mc-7{color:#aaaaaa}.mc-8{color:#555555}.mc-9{color:#5555ff}.mc-a{color:#55ff55}.mc-b{color:#55ffff}
+.mc-c{color:#ff5555}.mc-d{color:#ff55ff}.mc-e{color:#ffff55}.mc-f{color:#ffffff}
+.mc-l{font-weight:700}.mc-m{text-decoration:line-through}.mc-n{text-decoration:underline}.mc-o{font-style:italic}
+.mc-m.mc-n{text-decoration:underline line-through}
+.motd-legend{display:flex;flex-wrap:wrap;gap:.3rem;list-style:none;padding:.5rem;margin:0;background:#1e1e1e;color:#aaaaaa}
+.motd-legend li{padding:0 .4rem;font-family:var(--mono)}
+.motd-legend code{color:#aaaaaa}
 
 /* the maintainers' area: set apart, calm */
 .zone{margin:2.5rem 0 1.25rem;display:flex;align-items:center;gap:.75rem;color:var(--muted);font:600 1rem var(--pixel-font)}

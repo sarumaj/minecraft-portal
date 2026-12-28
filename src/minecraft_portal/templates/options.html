@@ -1,0 +1,70 @@
+{#- A server's options page (server.settings: its managers and the maintainers): the settings of
+    server.properties beyond the server page's, in groups (groups: control.options_of), each with
+    the value the server has now (its own server.properties when the host reports it) and the one
+    asked for that applies at the next start; the message of the day with a preview of its
+    formatting codes; command blocks switched on by owners and admins alone (command_blocks). The
+    form sends only what was changed (shown_<key>) to /server/settings, back here (?page=options). -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% from "progress.html" import bar with context %}
+{% from "restart.html" import restart_now with context %}
+{% set title = t("options_title") %}
+{% set current = "nav_options" %}
+{% macro preview(value) -%}
+<span class="motd">{% for runs in motd_parts(value) %}<span class="motd-line">{% for classes, piece in runs %}<span{% if classes %} class="{{ classes }}"{% endif %}>{{ piece }}</span>{% endfor %}</span>{% endfor %}</span>
+{%- endmacro %}
+{% set hinted = ("hardcore", "force_gamemode", "spawn_protection", "allow_flight", "motd", "resource_pack", "resource_pack_sha1") %}
+{% block cards %}
+<section class="card" aria-labelledby="h-options">
+<div class="card-head">{{ icon("sliders") }}<h1 id="h-options">{{ t("options_title") }}</h1></div>
+<p>{{ t("options_intro") }}</p>
+{% if server.properties is none %}<p class="muted">{{ t("options_not_read") }}</p>
+{% elif server.properties_read %}<p class="muted">{{ t("options_read", time=when(server.properties_read)) }}</p>{% endif %}
+{% if server.restart_pending %}<p><span class="badge pending">{{ icon("clock") }}<span>{{ t("settings_pending") }}</span></span></p>
+{{ restart_now(server.state, server_token) }}{% endif %}
+{{ bar(sent) }}
+</section>
+{% if groups %}
+<form method="post" action="/server/settings?page=options"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
+{% for group, options in groups %}
+<section class="card" aria-labelledby="h-options-{{ group }}">
+<div class="card-head"><h2 id="h-options-{{ group }}">{{ t("options_" + group) }}</h2></div>
+<div class="settings">
+{% for option in options %}
+{% set id = "opt-" + option.key %}
+{% set disabled = option.locked or not settings_token %}
+<label for="{{ id }}"{% if option.key in ("motd", "resource_pack") %} class="wide"{% endif %}>{{ t("option_" + option.key) }}
+{%- if option.key in hinted %}<small>{{ t("option_" + option.key + "_hint") }}</small>{% endif %}
+<input type="hidden" name="shown_{{ option.key }}" value="{{ option.value }}">
+{% if option.key == "motd" %}
+<textarea id="{{ id }}" name="motd" rows="2" maxlength="{{ motd_max }}" spellcheck="false"{% if disabled %} disabled{% endif %}>
+{{ motd_lines(option.value) | join("\n") }}</textarea>
+{% elif not option.values %}
+<input type="text" id="{{ id }}" name="{{ option.key }}" value="{{ option.value }}" autocomplete="off" spellcheck="false"
+ {% if option.key == "resource_pack" %}maxlength="512" placeholder="https://"{% else %}maxlength="40" pattern="[0-9A-Fa-f]{40}"{% endif %}{% if disabled %} disabled{% endif %}>
+{% else %}
+<select id="{{ id }}" name="{{ option.key }}"{% if disabled %} disabled{% endif %}>
+{% if not option.value %}<option value="" selected>{{ t("setting_unknown") }}</option>{% endif %}
+{% for value in option.values %}<option value="{{ value }}"{% if value == option.value %} selected{% endif %}>{{ t("value_" + value) if value in ("true", "false") else value }}</option>{% endfor %}
+</select>
+{% endif %}
+{% if option.locked %}<span class="when locked">{{ icon("lock") }} {{ t("setting_locked") }}</span>
+{%- elif option.asked is not none %}<span class="when later">{{ icon("clock") }} {{ t("option_asked", value=t("value_" + option.current) if option.current in ("true", "false") else (option.current or t("option_none"))) }}</span>
+{%- else %}<span class="when later">{{ icon("clock") }} {{ t("setting_next_start") }}</span>{% endif %}
+{% if option.key == "enable_command_block" and not command_blocks %}<small class="hint">{{ t("option_command_blocks_owners") }}</small>{% endif %}
+{% if option.key == "motd" and option.current %}<span class="hint">{{ t("motd_preview") }} {{ preview(option.current) }}</span>
+{% if option.asked %}<span class="hint">{{ t("motd_asked") }} {{ preview(option.asked) }}</span>{% endif %}{% endif %}
+</label>
+{% endfor %}
+</div>
+{% if group == "look" %}<details class="motd-codes"><summary>{{ t("motd_codes") }}</summary>
+<p class="muted">{{ t("motd_codes_hint", line=motd_line) }}</p>
+<ul class="motd-legend">{% for code in "0123456789abcdeflmnor" %}<li><code>§{{ code }}</code> <span class="mc-{{ code }}">{{ t("motd_code_" + code) }}</span></li>{% endfor %}</ul>
+</details>{% endif %}
+</section>
+{% endfor %}
+{% if settings_token %}<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div>{% endif %}
+</form>
+{% else %}<section class="card"><p class="muted">{{ t("options_none") }}</p></section>
+{% endif %}
+{% endblock %}
