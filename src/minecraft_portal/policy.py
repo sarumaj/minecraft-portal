@@ -16,9 +16,14 @@ The roles (no custom ones):
   actions. Held by ADMIN_GROUPS (by the sign-in and, while it is there, by people.json): never
   granted in the portal.
 - owner (per server): everything on that server but what only admins do (the ownership's
-  transfer, the last backup before a deletion), and the grant of manager, player and viewer there.
+  transfer, the last backup before a deletion), and the grant of manager, moderator, player and
+  viewer there.
 - manager (per server): start, stop, restart, settings, players and operators, mods, sign-ups,
-  backups (not restored), the title; not delete, restore, tier, import, the modpack, grants.
+  backups (not restored), the title; not delete, restore, tier, import, worlds, files, the
+  modpack, grants.
+- moderator (per server): keeps it running for the others: start, stop, restart, its log, kick
+  and ban players, a backup now and its download; not settings, operators, mods, sign-ups, the
+  console, access.
 - player (per server, or global: PLAYER_GROUPS, or granted): sees the server, downloads its pack,
   signs up, starts it while asleep (once on its whitelist: the caller checks that).
 - viewer (per server, or global): the server's status page alone.
@@ -46,15 +51,18 @@ from casbin.persist import Adapter  # type: ignore[import-untyped]
 from .security import USER, Unreadable, read_capped
 
 ADMIN, OWNER, MANAGER, PLAYER, VIEWER = "admin", "owner", "manager", "player", "viewer"
+# Between manager and player: runs the server for the others (not "operator": the panel's word
+# for Minecraft's op).
+MODERATOR = "moderator"
 # From the most to the least.
-ROLES = (ADMIN, OWNER, MANAGER, PLAYER, VIEWER)
+ROLES = (ADMIN, OWNER, MANAGER, MODERATOR, PLAYER, VIEWER)
 # The roles a grant may give: per server, globally (admin comes from ADMIN_GROUPS alone).
-SERVER_ROLES = (OWNER, MANAGER, PLAYER, VIEWER)
+SERVER_ROLES = (OWNER, MANAGER, MODERATOR, PLAYER, VIEWER)
 GLOBAL_ROLES = (PLAYER, VIEWER)
 # The domain of the portal as a whole (the global roles and permissions).
 GLOBAL = "*"
 # The roles a host-managed server takes from nobody but admins.
-MANAGING_ROLES = frozenset({OWNER, MANAGER})
+MANAGING_ROLES = frozenset({OWNER, MANAGER, MODERATOR})
 
 # The global permissions: the admins' alone.
 GLOBAL_PERMISSIONS = frozenset(
@@ -74,24 +82,26 @@ SERVER_PERMISSIONS: dict[str, str] = {
     "server.join": PLAYER,  # its sign-up page, a sign-up
     "server.start": PLAYER,  # a start (a player's: once on its whitelist)
     "server.stats": PLAYER,  # its usage: CPU, memory, ticks per second (stats.py)
-    "server.stop": MANAGER,  # a stop (also of the running server, for this one)
-    "server.restart": MANAGER,
+    "server.stop": MODERATOR,  # a stop (also of the running server, for this one)
+    "server.restart": MODERATOR,
     "server.settings": MANAGER,
-    "server.players": MANAGER,  # kick, ban, pardon
+    "server.players": MODERATOR,  # kick, ban, pardon
     "server.ops": MANAGER,  # operator rights given and taken
     "server.mods": MANAGER,  # its extra mods (Modrinth)
     "server.signups": MANAGER,  # the sign-ups' decisions
-    "server.backups": MANAGER,  # the backups page, a download, a backup now
+    "server.backups": MODERATOR,  # the backups page, a download, a backup now
     "server.title": MANAGER,
     "server.access": MANAGER,  # its access page (owner, managers, roles)
     "server.console": MANAGER,  # the live console: any command (admin, owner), a list's (manager)
-    "server.log": MANAGER,  # its log: a failure's excerpt, the log page (logs.py, redacted by the host)
+    "server.log": MODERATOR,  # its log: a failure's excerpt, the log page (logs.py, redacted by the host)
     "server.backups.restore": OWNER,
     "server.packs.upload": OWNER,  # a modpack uploaded or deleted
     "server.import": OWNER,  # a world imported, an import cancelled
+    "server.worlds": OWNER,  # a new world, the Nether or the End reset (worlds.py)
+    "server.files": OWNER,  # its files: the allowlisted folders read and edited (the files page)
     "server.tier": OWNER,
     "server.delete": OWNER,
-    "server.grants": OWNER,  # manager, player and viewer granted and revoked there
+    "server.grants": OWNER,  # manager, moderator, player and viewer granted and revoked there
     "server.transfer": ADMIN,  # the host's owner handed to another admin
     "server.backups.final": ADMIN,  # the last backup before a deletion: listed, downloaded, restored
 }
@@ -107,9 +117,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 # The files' lines: a permission line of rbac_policy.csv, a grouping line of the snapshot. A
 # grant's subject is "u:<name>" in Casbin's model, apart from the roles' names: a person named
 # like a role (a "viewer") never stands for that role.
-PERMISSION_LINE = re.compile(r"^p, (admin|owner|manager|player|viewer), \*, ([a-z.]{1,40})$")
+PERMISSION_LINE = re.compile(r"^p, (admin|owner|manager|moderator|player|viewer), \*, ([a-z.]{1,40})$")
 GRANT_LINE = re.compile(
-    r"^g, (u:[A-Za-z0-9._:-]{1,80}), (owner|manager|player|viewer), (\*|[a-z0-9][a-z0-9-]{0,31}:[0-9a-f]{32})$"
+    r"^g, (u:[A-Za-z0-9._:-]{1,80}), (owner|manager|moderator|player|viewer),"
+    r" (\*|[a-z0-9][a-z0-9-]{0,31}:[0-9a-f]{32})$"
 )
 SUBJECT = "u:"
 SNAPSHOT_MAX = 1_000_000
@@ -329,7 +340,7 @@ class Policy:
         """Whether the granter may grant (or revoke) the role on the server (None: globally) to a
         person (local: a local account). Admins: any role but admin (ADMIN_GROUPS alone), owner and
         manager never on a host-managed server, a global one player or viewer and never to a local
-        account. A server's owner: manager, player and viewer there."""
+        account. A server's owner: manager, moderator, player and viewer there."""
         if role not in SERVER_ROLES or not granter.user:
             return False
         if server is None:

@@ -110,7 +110,7 @@
 <li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
 {%- if name in server.ops or name in server.inventory_ops %}<span class="badge role">{{ t("operator") }}</span>{% endif %}</span></span>
 <span class="actions">
-{%- if name not in server.ops and name not in server.inventory_ops %}
+{%- if name not in server.ops and name not in server.inventory_ops and "server.ops" in here.can %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="op" class="quiet small">{{ t("player_op") }}</button></form>
 {%- if name in op_managers and roles_token %}
@@ -145,8 +145,10 @@
 {% for name in server.ops %}
 {% set initials, colour = face(name) %}
 <li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong></span></span><span class="actions">
+{%- if "server.ops" in here.can %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="deop" class="quiet small">{{ t("player_deop") }}</button></form>
+{%- endif %}
 </span></li>
 {% endfor %}
 </ul>
@@ -193,7 +195,7 @@
 <label for="player-name">{{ t("name_label") }}<small>{{ t("player_name_hint") }}</small></label>
 <input type="text" id="player-name" name="player" required minlength="3" maxlength="16"
  pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false">
-<div class="form-actions"><button name="action" value="op" class="quiet">{{ t("player_op") }}</button>
+<div class="form-actions">{% if "server.ops" in here.can %}<button name="action" value="op" class="quiet">{{ t("player_op") }}</button>{% endif %}
 <details class="confirm"><summary><span class="when-closed">{{ t("player_ban") }}…</span><span class="when-open">{{ t("player_ban_keep") }}</span></summary>
 <div class="confirm-body"><p>{{ t("player_ban_typed_what") }}</p>
 <label for="reason-typed">{{ t("ban_reason") }}<small>{{ t("ban_reason_hint") }}</small>
@@ -211,6 +213,7 @@
 <button name="action" value="reset_player" class="danger">{{ t("player_reset_button") }}</button></form></div></details>
 {%- endif %}
 </section>
+{% if "server.settings" in here.can %}
 <section class="card" aria-labelledby="h-settings">
 <div class="card-head">{{ icon("gear") }}<h2 id="h-settings">{{ t("settings_heading") }}</h2></div>
 <p class="muted">{{ t("settings_hint") }}</p>
@@ -234,6 +237,7 @@
 </div>
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div></form>
 </section>
+{% endif %}
 {% endif %}
 <section class="card" aria-labelledby="h-recent">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-recent">{{ t("requests_heading") }}</h2></div>

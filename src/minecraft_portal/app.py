@@ -367,7 +367,12 @@ MANAGING = frozenset({"server.stop", "server.restart", "server.settings", "serve
 def only_for(permission: str) -> str:
     """The refusal's text key for a server permission: who holds it (by its least role)."""
     least = policy.SERVER_PERMISSIONS.get(permission, policy.ADMIN)
-    keys = {policy.VIEWER: "forbidden", policy.PLAYER: "forbidden", policy.MANAGER: "managers_only"}
+    keys = {
+        policy.VIEWER: "forbidden",
+        policy.PLAYER: "forbidden",
+        policy.MODERATOR: "moderators_only",
+        policy.MANAGER: "managers_only",
+    }
     return (keys | {policy.OWNER: "owners_only"}).get(least, "maintainers_only")
 
 
@@ -2405,7 +2410,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.page(
             "import.html",
             world=status.world,
-            world_token=self.token(here, PURPOSE_WORLD, status.world is not None),
+            world_token=self.token(here, PURPOSE_WORLD, status.world is not None and "server.worlds" in here.can),
             level_types=control.LEVEL_TYPES,
             reset_dimensions=control.RESET_DIMENSIONS,
             here=here,
@@ -3727,7 +3732,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         role sent; the host checks it again), the server's id typed (worlds.world_request), only
         while the host reports the world (its marker that it takes these): then 303 to the server
         page, which shows the stop, the backup and the start."""
-        checked = self.checked_form(PURPOSE_WORLD, "import", "server.import")
+        checked = self.checked_form(PURPOSE_WORLD, "import", "server.worlds")
         if isinstance(checked, Response):
             return checked
         form, here = checked

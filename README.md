@@ -241,7 +241,7 @@ still answer).
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
 | POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                     |
 | POST   | `/server/start` (`awake=1`)                                                                                | `control` | a keep-awake of the online server (who may start it, `KEEP_AWAKE_PER_HOUR` an hour each), then 303                               |
-| POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (managers, maintainers), then 303 to `/s/<id>/`                                                                |
+| POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (moderators, maintainers), then 303 to `/s/<id>/`                                                              |
 | POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers); IP bans, one player's data (owners, admins); then 303 back                  |
 | POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                |
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
@@ -808,24 +808,26 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `server.join`            | player         | the sign-up page, a sign-up                        |
 | `server.start`           | player         | a start (a player's once on its whitelist)         |
 | `server.stats`           | player         | the usage: CPU, memory, ticks per second           |
-| `server.stop`            | manager        | a stop, also of the running server for this one    |
-| `server.restart`         | manager        | a restart                                          |
+| `server.stop`            | moderator      | a stop, also of the running server for this one    |
+| `server.restart`         | moderator      | a restart                                          |
 | `server.settings`        | manager        | the settings                                       |
-| `server.players`         | manager        | kick, ban, pardon (owners, admins: IP bans, reset) |
+| `server.players`         | moderator      | kick, ban, pardon (owners, admins: IP bans, reset) |
 | `server.ops`             | manager        | operator rights given and taken                    |
 | `server.mods`            | manager        | the extra mods changed                             |
 | `server.signups`         | manager        | the sign-ups' decisions, a name let in at once     |
-| `server.backups`         | manager        | the backups page, a download, a backup now         |
+| `server.backups`         | moderator      | the backups page, a download, a backup now         |
 | `server.title`           | manager        | the title                                          |
 | `server.access`          | manager        | the access page                                    |
-| `server.log`             | manager        | the log: a failure's lines, the log page           |
+| `server.log`             | moderator      | the log: a failure's lines, the log page           |
 | `server.console`         | manager        | the console: any command, or the managers' list    |
 | `server.backups.restore` | owner          | a restore                                          |
 | `server.packs.upload`    | owner          | a modpack uploaded or deleted                      |
 | `server.import`          | owner          | a world imported or its import cancelled           |
+| `server.worlds`          | owner          | a new world, the Nether or the End reset           |
+| `server.files`           | owner          | the files page (allowlisted folders)               |
 | `server.tier`            | owner          | the memory tier                                    |
 | `server.delete`          | owner          | the deletion                                       |
-| `server.grants`          | owner          | manager, player, viewer given and taken back there |
+| `server.grants`          | owner          | manager, moderator, player, viewer given there     |
 | `server.transfer`        | admin          | the host's owner handed over                       |
 | `server.backups.final`   | admin          | the last backup before a deletion                  |
 | `servers.create`         | admin (global) | a new server                                       |
@@ -834,21 +836,24 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `accounts.invite`        | admin (global) | a local account made or invited again              |
 | `accounts.manage`        | admin (global) | local accounts renamed, disabled, removed          |
 
-Each role holds the permissions of the roles below it. The rules Casbin's model cannot say stay in
+The roles from the most to the least: admin, owner, manager, moderator, player, viewer. Each role
+holds the permissions of the roles below it. A **moderator** keeps a server running for the others
+(start, stop, restart, its log, kick and ban, a backup now and its download) without its settings,
+operators, mods, sign-ups, console or access page. The rules Casbin's model cannot say stay in
 the portal's own code around it:
 
 - **Admins** come from `ADMIN_GROUPS` alone (by the sign-in and, while `people.json` is there, by
   it too, so a former admin's session changes nothing) and are never granted in the portal.
 - **Host-managed servers** (`"kind": "role"`, such as `main`) are managed by the admins alone:
-  owner and manager are refused when granted there and ignored when found (also the host's
-  `managers` of such a server).
+  owner, manager and moderator are refused when granted there and ignored when found (also the
+  host's `managers` of such a server).
 - **The identity provider's people** keep their groups' roles: `ADMIN_GROUPS` are admins,
   `PLAYER_GROUPS` global players; the host's `owner` and `managers` in `servers-status` keep
   counting as before (read as they are, no migration needed: the portal kept no grants of its own
   before), the managers while players by the headers and `people.json` and not in `stale_grants`.
-- **Granting**: an admin grants owner, manager, player and viewer on a server and player or viewer
-  globally; a server's owner grants manager, player and viewer on it. The same rule takes a grant
-  back. A grant names a person of `people.json`.
+- **Granting**: an admin grants owner, manager, moderator, player and viewer on a server and player
+  or viewer globally; a server's owner grants manager, moderator, player and viewer on it. The same
+  rule takes a grant back. A grant names a person of `people.json`.
 - **Local accounts** ([Local accounts](#local-accounts)) are never admins and never hold a global
   role: only per-server ones (a global grant to one is refused, and ignored if found).
 
@@ -860,11 +865,11 @@ the portal's own code around it:
 | the database (`PORTAL_DB`, SQLite)   | the grants with who gave them and when                              | `view` alone, one transaction per change                  | `view` alone (no other container mounts it)             |
 | the policy snapshot (`POLICY_FILE`)  | the grants as Casbin's lines alone: `g, <person>, <role>, <domain>` | `view`, after each change (beside it, renamed into place) | every mode and the engine, loaded again when it changes |
 
-Roles are given on a server's access page (owner, manager, player, viewer) and on `/roles` (the
-admins: the global player and viewer, and an overview). Both forms post to `view`
-(`/roles/grant`, `/roles/revoke`): no new route at the proxy. Without `PORTAL_DB` and
-`POLICY_FILE` nothing is granted in the portal and everything works as before: the groups and the
-host's `servers-status` decide, and a manager's grant goes to the host as a lifecycle request.
+Roles are given on a server's access page (owner, manager, moderator, player, viewer) and on
+`/roles` (the admins: the global player and viewer, and an overview). Both forms post to `view`
+(`/roles/grant`, `/roles/revoke`): no new route at the proxy. Without `PORTAL_DB` and `POLICY_FILE`
+nothing is granted in the portal and everything works as before: the groups and the host's
+`servers-status` decide, and a manager's grant goes to the host as a lifecycle request.
 
 **Changes from before** (the same groups, a few rights moved to fit the roles): managers no longer
 restore backups (owners and admins do); nobody manages a host-managed server but the admins (its

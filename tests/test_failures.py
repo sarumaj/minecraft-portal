@@ -255,10 +255,10 @@ def test_control_characters_are_dropped() -> None:
     assert line.text == "[31mred[0m" and line.number == 1
 
 
-def test_server_log_is_held_by_admins_owners_and_managers_alone() -> None:
-    assert policy.SERVER_PERMISSIONS["server.log"] == policy.MANAGER
+def test_server_log_is_held_by_admins_owners_managers_and_moderators_alone() -> None:
+    assert policy.SERVER_PERMISSIONS["server.log"] == policy.MODERATOR
     held = {role for role, permissions in policy.ROLE_PERMISSIONS.items() if "server.log" in permissions}
-    assert held == {"admin", "owner", "manager"}
+    assert held == {"admin", "owner", "manager", "moderator"}
 
 
 def test_the_config_reads_server_logs_dir(site: Portal) -> None:
