@@ -183,7 +183,18 @@ def test_the_lines_are_escaped_cut_and_counted(logged: Portal) -> None:
         ("rcon.password=hunter2 set", "rcon.password=<hidden> set"),
         ('token: "abc def" given', "token: <hidden> given"),
         ("Authorization: Bearer abcdefghijkl", "Authorization: <hidden> <hidden>"),
-        ("key " + "A" * 40, "key <hidden>"),
+        ("Authorization: Bearer short", "Authorization: <hidden> <hidden>"),
+        ("access_token=abc123 now", "access_token=<hidden> now"),
+        ('{"token": "abc123", "x": 1}', '{"token": <hidden>, "x": 1}'),
+        ('token="abc\\"xyz" end', "token=<hidden> end"),
+        ("from 192.0.2.1.", "from <ip>."),
+        ("mapped 0:0:0:0:0:ffff:192.0.2.1 here", "mapped <ip> here"),
+        ("at [2001:db8::7]:25565 now", "at <ip>:25565 now"),
+        ("Packet net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket", None),
+        ("time 10:15:30 and 12:00", None),
+        ("hash 3f2a" + "9" * 40, "hash <hidden>"),
+        ("key " + "A1" * 20, "key <hidden>"),
+        ("key " + "A" * 40, None),
         ("[10:15:30] [Server thread/INFO]: Done (3.2s)!", "[10:15:30] [Server thread/INFO]: Done (3.2s)!"),
         ("UUID of player Alex_1 is 069a79f4-44e9-4726-a5be-fca90e38aaf5", None),
         ("Mod net.minecraft.server.MinecraftServer::tick failed", None),
@@ -192,6 +203,45 @@ def test_the_lines_are_escaped_cut_and_counted(logged: Portal) -> None:
 )
 def test_redaction(line: str, shown: str | None) -> None:
     assert logs.redact(line) == (line if shown is None else shown)
+
+
+def test_a_long_hostile_line_is_redacted_quickly() -> None:
+    for line in (":" * 2000, "a:" * 1000, "password=" * 300, "1." * 1000, '"' * 1000):
+        logs.lines_of([line])
+
+
+def test_a_lone_surrogate_does_not_break_the_page(logged: Portal) -> None:
+    (logged.root / "server-logs" / "main" / "failure.json").write_text(
+        '{"v": 1, "finished_at": "%s", "source": "log", "lines": ["bad \\ud800 line"]}' % ENDED
+    )
+    failed(logged)
+    assert "bad ? line" in card(logged, maintainer())
+
+
+def test_the_lines_are_never_in_progress(logged: Portal) -> None:
+    excerpt(logged, ["SENTINEL-LINE"])
+    failed(logged)
+    answer = logged.get("/progress", maintainer())
+    assert answer.status == 200 and b"SENTINEL-LINE" not in answer.body
+
+
+def test_a_detail_gets_no_modpack_advice(site: Portal) -> None:
+    failed(site, kind="crash", reason="", detail="watchdog")
+    assert "Upload a fixed modpack" not in card(site, family())
+
+
+def test_another_servers_manager_does_not_read_the_lines(logged: Portal) -> None:
+    # milo manages creative but not main: main's lines stay hidden from him.
+    excerpt(logged, ["main-only"])
+    failed(logged)
+    assert "main-only" not in text(logged.get("/s/main/", manager()))
+
+
+def test_the_pack_page_shows_a_switchs_lines_to_a_manager(logged: Portal) -> None:
+    excerpt(logged, ["switch-line"], server="creative")
+    failed(logged, server="creative", kind="pack", reason="unhealthy")
+    assert "switch-line" in text(logged.get("/s/creative/packs", manager()))
+    assert "switch-line" not in text(logged.get("/s/creative/packs", family("alice")))
 
 
 def test_control_characters_are_dropped() -> None:

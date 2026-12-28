@@ -14,6 +14,7 @@ line redacted once more (redact): the host's redaction is the rule, this one a s
 from __future__ import annotations
 
 import dataclasses
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -28,18 +29,18 @@ LINES_MAX = 200
 LINE_MAX = 500
 SOURCES = ("log", "crash_report")
 HIDDEN = "<hidden>"
-# What a log line may hold that nobody should read on a page: addresses, mail addresses, secrets
-# given by name (password=…, token: …), a bearer token, and long runs of key-like characters.
-IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
-IPV6 = re.compile(
-    r"(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}(?![\w:])|(?<![\w:])[0-9A-Fa-f:]*::[0-9A-Fa-f:.]*"
-)
+# What a log line may hold that nobody should read on a page: addresses (candidates checked by
+# ipaddress: v6 first, so a mapped v4 goes whole), mail addresses, secrets given by name
+# (password=…, "access_token": "…", Authorization: …), bearer and basic credentials, and long
+# runs of key-like characters with letters and digits (a Java class name has no digits).
+IPV6 = re.compile(r"\[?[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*\]?")
+IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)")
 EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
+SECRET_NAME = r"[\w.-]*?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|credential)[\w.-]*"
 NAMED_SECRET = re.compile(
-    r"(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|rcon[._-]?password)"
-    r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)"
+    rf"(?i)(?<![\w.-])(\"?{SECRET_NAME}\"?)(\s*[=:]\s*)(\"(?:[^\"\\]|\\.)*\"?|'(?:[^'\\]|\\.)*'?|\S+)"
 )
-BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+CREDENTIAL = re.compile(r"(?i)\b(bearer|basic)\s+\S+")
 KEY_LIKE = re.compile(r"[A-Za-z0-9+=_]{32,}")
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 # How a line reads in Minecraft's log ("[10:15:30] [Server thread/ERROR]: …"), and a stack trace.
@@ -68,12 +69,31 @@ class Excerpt:
 
 def redact(text: str) -> str:
     """A log line without what nobody should read on a page (the module's list)."""
-    text = BEARER.sub(lambda match: f"{match.group(1)} {HIDDEN}", text)
+    text = CREDENTIAL.sub(lambda match: f"{match.group(1)} {HIDDEN}", text)
     text = NAMED_SECRET.sub(lambda match: f"{match.group(1)}{match.group(2)}{HIDDEN}", text)
     text = EMAIL.sub("<email>", text)
-    text = IPV4.sub("<ip>", text)
-    text = IPV6.sub(lambda match: "<ip>" if match.group(0).count(":") >= 2 else match.group(0), text)
-    return KEY_LIKE.sub(HIDDEN, text)
+    text = IPV6.sub(lambda match: "<ip>" if address(match.group(0), 6) else match.group(0), text)
+    text = IPV4.sub(lambda match: "<ip>" if address(match.group(0), 4) else match.group(0), text)
+    return KEY_LIKE.sub(lambda match: HIDDEN if key_like(match.group(0)) else match.group(0), text)
+
+
+def address(candidate: str, version: int) -> bool:
+    """Whether a candidate is an IP address of the version (v6 in brackets or not, a zone or a
+    trailing colon of a log's punctuation left aside)."""
+    text = candidate.strip("[]").split("%")[0]
+    if version == 6 and (text.count(":") < 2 or not any(char.isalnum() for char in text)):
+        return False
+    for tried in (text, text.rstrip(":.")):
+        try:
+            return ipaddress.ip_address(tried).version == version
+        except ValueError:
+            continue
+    return False
+
+
+def key_like(run: str) -> bool:
+    """Whether a long run of key characters looks like a key: letters and digits both."""
+    return any(char.isdigit() for char in run) and any(char.isalpha() for char in run)
 
 
 def level_of(text: str) -> str:
@@ -90,7 +110,9 @@ def lines_of(value: Any) -> tuple[Line, ...]:
     found: list[Line] = []
     strings = [item for item in cast(list[Any], value)[: 2 * LINES_MAX] if isinstance(item, str)]
     for item in strings[:LINES_MAX]:
-        text = redact(CONTROL.sub("", item.replace("\t", "    "))[:LINE_MAX])
+        # A lone surrogate (JSON may escape one) would not encode: replaced.
+        clean = item.encode("utf-8", "replace").decode("utf-8")
+        text = redact(CONTROL.sub("", clean.replace("\t", "    "))[:LINE_MAX])
         found.append(Line(len(found) + 1, text, level_of(text)))
     return tuple(found)
 

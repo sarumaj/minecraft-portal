@@ -2223,14 +2223,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             f"sent-{asked}", stage, detail=detail, label=server.title, href=server.href(), stale=late, refresh=refresh
         )
 
-    def ended_badly(
-        self, server: servers.Server, status: control.Status, now: float, packs_only: bool = False
+    def ended_badly(  # pylint: disable=too-many-locals  # a result and a marker, each with its parts
+        self,
+        server: servers.Server,
+        status: control.Status,
+        now: float,
+        packs_only: bool = False,
+        excerpts: bool = True,
     ) -> list[ui.Op]:
         """What ended badly on a server, for those who see it, until dismissed (portal.js) or a
         day after it ended: the host's result of its last job when it failed (server.view), and the
         pack job's marker of a modpack the server did not become ready with (server.packs; shown
         while the host keeps it, also from a host that writes no result). packs_only: the modpack
-        page's, a modpack switch's result and the marker alone."""
+        page's, a modpack switch's result and the marker alone. excerpts: the host's log lines
+        around a failure for those who may read the log (a page's; /progress shows none)."""
         found: list[ui.Op] = []
         result = status.result
         shown = result is not None and result.state == "failed" and (result.kind == "pack" or not packs_only)
@@ -2242,7 +2248,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         ):
             key = f"failed-{server.id}-{result.finished_at.translate(str.maketrans('', '', '-:'))}"
             text = ui.failure_text(self.words, result)
-            reads_log = self.allowed("server.log", server)
+            reads_log = excerpts and self.allowed("server.log", server)
             excerpt = (
                 logs.read_failure(paths_of(self.config, server.id).logs, result.finished_at) if reads_log else None
             )
@@ -2271,6 +2277,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                     label=server.title,
                     href=server.href("packs"),
                     failed=True,
+                    advice=self.words.plain("result_what_now"),
                 )
             )
         return found
@@ -2344,7 +2351,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 continue
             status = control.read_status(control_file, now, server.id, server.instance, sections)
             found.append(self.server_op(every, server, now, status))
-            failures = self.ended_badly(server, status, now)
+            failures = self.ended_badly(server, status, now, excerpts=False)
             found.extend(failures)
             states |= server_watch(server, status, failures)
             states |= self.backups_state(server)
