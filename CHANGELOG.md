@@ -16,6 +16,7 @@ Unreleased section.
 - **logs:** a new permission `server.log` (admins, owners, managers) and the host's redacted lines around a failure (`SERVER_LOGS_DIR`, `<id>/failure.json`, its `finished_at` the result's) in the failure's alert: numbered, errors and warnings marked; the portal masks addresses, mail addresses and secrets once more.
 - **usage:** CPU, memory and ticks per second on the server page while it runs, each with a sparkline of the last minutes, refreshed in place (`/s/<id>/usage`), from the host's samples (`SERVER_STATS_DIR`, `<id>/stats.json`); a new permission `server.stats` (players and above, not viewers).
 - **logs:** a log page per server (`/s/<id>/log`, "Log" in the server's menu, for `server.log`): the host's redacted tail of the server's output (`<id>/latest.json`, at most 500 lines), numbered, errors and warnings marked, refreshed every 5 s while it runs and kept at its end unless scrolled up, the errors and warnings alone on asking, and a download as text.
+- **console:** a live console on the log page (`server.console`: admins and owners any command, managers those of `console_allowlist.txt`; host-managed servers admins alone): one line, checked, at most 10 a minute and 100 an hour per person and server, audited (the request with who and role, a line on stderr), left for the host as a control request (`action` `command`) whose answer (`output`, masked) the page lists, refreshed in place.
 
 ### Fixed
 

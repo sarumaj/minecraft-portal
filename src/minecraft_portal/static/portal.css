@@ -449,3 +449,9 @@ button.sending{opacity:.7;cursor:progress}
 .spark polyline{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke;opacity:.7}
 .log.tail{max-height:min(70vh,40rem)}
 .log-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}
+.console-form{margin-bottom:1.25rem}
+.console-line{display:flex;gap:.5rem;align-items:stretch}
+.console-line .prompt{display:grid;place-items:center;padding:0 .5rem;font-family:var(--mono);font-weight:700;border:2px solid var(--edge);background:var(--surface)}
+.console-line input{flex:1;min-width:0;font-family:var(--mono)}
+.console-history code.command{font-weight:700}
+.console-output{max-height:12rem}

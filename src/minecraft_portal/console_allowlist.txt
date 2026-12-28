@@ -1,0 +1,20 @@
+# The console commands a server's managers may send (the owner's decision, 2026-12-27; README,
+# Console): one command name per line, as Minecraft names it, without the slash. Admins and owners
+# may send any command. The host checks the same list again before it runs a manager's command.
+say
+tell
+msg
+w
+me
+list
+kick
+tp
+teleport
+gamemode
+time
+weather
+difficulty
+gamerule
+give
+effect
+save-all

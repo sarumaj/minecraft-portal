@@ -1,0 +1,40 @@
+{#- The live console on the log page (server.console: a server's admins, owner and managers): the
+    command form (console_token, none while the portal may not write; console_full: any command,
+    else manager_commands alone), its hints (the panel reads the server's state back; the
+    whitelist follows the sign-ups), and the commands sent lately with the host's answers
+    (commands: control.Request, the newest first; sent: the one just sent while the host does not
+    list it yet). history(): that list alone, which portal.js asks again (console_href; part). -#}
+{% from "icons.html" import icon %}
+{% macro history(commands, sent) %}
+{% if sent %}<p class="callout">{{ icon("clock") }}<span>{{ sent.stage }}{% if sent.detail %} {{ sent.detail }}{% endif %}</span></p>{% endif %}
+{% if commands %}
+<ul class="items console-history">
+{% for item in commands %}
+<li><span class="what"><code class="command">/{{ item.command or "?" }}</code>
+<small>{{ t("request_meta", user=item.by or "?", date=when(item.created)) }}{% if item.message and item.message != "done" %} · {{ t("ctl_" + item.message) }}{% endif %}</small>
+{% if item.output %}<ol class="log console-output">{% for line in item.output %}<li data-n="{{ line.number }}"{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>{% endif %}</span>
+<span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
+{% endfor %}
+</ul>
+{% elif not sent %}<p class="muted">{{ t("console_none") }}</p>{% endif %}
+{% endmacro %}
+{% macro card() %}
+<section class="card" aria-labelledby="h-console">
+<div class="card-head">{{ icon("gear") }}<h2 id="h-console">{{ t("console_heading") }}</h2></div>
+<p class="muted">{{ t("console_intro_full" if console_full else "console_intro_manager") }}</p>
+{% if not console_full %}<p class="hint">{{ t("console_allowed", commands=manager_commands | join(", ")) }}</p>{% endif %}
+<p class="hint">{{ t("console_state_hint") }}</p>
+{% if not console_running %}<p class="callout">{{ icon("bed") }}<span>{{ t("console_not_running") }}</span></p>{% endif %}
+{% if console_token %}
+<form method="post" action="/server/console" class="console-form">
+<input type="hidden" name="token" value="{{ console_token }}">{% include "ids.html" %}
+<label for="console-command">{{ t("console_label") }}</label>
+<div class="console-line"><span class="prompt" aria-hidden="true">/</span><input type="text" id="console-command" name="command" maxlength="{{ command_max }}" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="{{ t('console_placeholder') }}">
+<button class="go">{{ t("console_send") }}</button></div>
+</form>
+{% endif %}
+<h3>{{ t("console_recent") }}</h3>
+<div data-live="{{ console_href }}" data-every="5">{{ history(commands, sent) }}</div>
+</section>
+{% endmacro %}
+{% if part %}{{ history(commands, sent) }}{% endif %}

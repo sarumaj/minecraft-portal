@@ -544,6 +544,28 @@ TEXTS: dict[str, str] = {
     "log_all": "All lines",
     "log_problems": "Errors and warnings",
     "log_download": "Download as text",
+    # The live console (console.py), on the log page.
+    "console_heading": "Console",
+    "console_intro_full": (
+        "Send any command to the server's console, as an operator would in the game, without the slash. Every"
+        " command is recorded with your name."
+    ),
+    "console_intro_manager": (
+        "Send a command to the server's console, as an operator would in the game, without the slash. Every"
+        " command is recorded with your name."
+    ),
+    "console_allowed": "As a manager you may send: {commands}.",
+    "console_state_hint": (
+        "The panel reads the server's state back: operators, bans and settings changed here show on the server"
+        " page within a minute. The whitelist follows the approved sign-ups, so a name added here is dropped at"
+        " the next whitelist run: approve a sign-up on the Join page instead."
+    ),
+    "console_not_running": "The server does not run: start it to send commands.",
+    "console_label": "Command",
+    "console_placeholder": "say Dinner in five minutes!",
+    "console_send": "Send",
+    "console_recent": "Sent lately",
+    "console_none": "No command sent lately.",
     # The usage card (stats.py).
     "usage_heading": "Usage",
     "usage_not_running": "The server does not run: no usage to show.",
@@ -655,6 +677,7 @@ TEXTS: dict[str, str] = {
     "action_ban": "Ban",
     "action_pardon": "Ban lifted",
     "action_settings": "Settings",
+    "action_command": "Console command",
     # The host's messages on a request (its status file).
     "ctl_waiting": "Waiting for the server to take it.",
     "ctl_running": "Under way.",
@@ -770,6 +793,13 @@ TEXTS: dict[str, str] = {
     ),
     "m_settings_asked": "Sent; the recent actions below show when it is done.",
     "m_player_asked": "Sent; the recent actions below show when it is done.",
+    "m_command_asked": "Sent to the server's console; its answer shows below.",
+    "m_console_empty": "Type a command first.",
+    "m_console_long": "That command is too long (at most 256 characters).",
+    "m_console_bad": "That is no command: one line, starting with the command's name, without control characters.",
+    "m_console_not_allowed": "Managers may send the commands listed above alone; ask the server's owner for others.",
+    "m_console_not_running": "The server does not run: start it, then send the command.",
+    "m_console_rate": "That is many commands at once: wait a minute and send it again.",
     "backup_making": "A new backup is being made",
     "backup_making_hint": "It shows here when it is done (this page updates itself).",
     "m_backup_asked": "The world is backed up within a minute or two; the backup shows below when it is there.",
@@ -863,6 +893,7 @@ TEXTS: dict[str, str] = {
     "ctl_not_routed": "The server started but cannot be reached yet; tell a maintainer.",
     "ctl_stale_instance": "The request was for a server deleted since.",
     "ctl_not_allowed": "The person who asked may not do this on this server.",
+    "ctl_timeout": "The server's console did not answer in time.",
     # Self-service (the servers mode): the start while another server runs, a new server, the
     # deleted ones, a server's access page, the lifecycle requests.
     "nav_access": "Access",

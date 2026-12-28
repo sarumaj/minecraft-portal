@@ -55,6 +55,8 @@ one without its form's token, and answers only its own routes:
             POST /server/stop, /server/restart, /server/settings, /server/players,
                  /backups/create, /backups/restore   the controls          (maintainers, managers)
             POST /server/mods            add, remove or pin an extra mod view offered (signed)
+            POST /server/console         a console command (server.console: admins and owners any,
+                                         managers console_allowlist.txt's), audited, rate limited
                                                                            (maintainers, managers)
     servers POST /servers/create, /servers/undelete           a new server, an undeletion (maintainers)
             POST /servers/delete, /servers/grant, /servers/revoke, /servers/transfer,
@@ -104,6 +106,7 @@ from werkzeug.sansio.multipart import Data, Epilogue, Field, File, MultipartDeco
 from . import (
     __version__,
     branding,
+    console,
     control,
     engine,
     imports,
@@ -203,6 +206,8 @@ WRITER_PATHS = {
     "/backups/restore": "backups",
     # (its page, /s/<id>/mods, is there only for a server with a mod target: a GET goes to the server page)
     "/server/mods": "",
+    # (the console is on /s/<id>/log, there only with SERVER_LOGS_DIR: a GET goes to the server page)
+    "/server/console": "",
 }
 # The servers mode's paths, each with its action (its form's token purpose: servers-<action>).
 LIFECYCLE_PATHS = {f"/servers/{action}": action for action in servers.LIFECYCLE_ACTIONS}
@@ -215,10 +220,13 @@ PURPOSE_IMPORT, PURPOSE_CANCEL = "import", "import-cancel"
 PURPOSE_START, PURPOSE_SERVER, PURPOSE_SETTINGS = "start", "server", "settings"
 # How often the log page asks for its lines again, in seconds: while the server runs, and else.
 LOG_RUNNING, LOG_IDLE = 5, 30
+# The console commands the log page lists at most.
+CONSOLE_SHOWN = 10
 PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 # A server's extra mods (mods.py): their form, and the searches at Modrinth a person may make a
 # minute; the mods pages' images (the projects' icons) from Modrinth's CDN too.
 PURPOSE_MODS = "mods"
+PURPOSE_CONSOLE = "console"
 SEARCHES_PER_MINUTE = 20
 MODS_CSP = CSP.replace("img-src 'self';", f"img-src 'self' {mods.ICON_PREFIX.rstrip('/')};")
 # A person's own Minecraft names (their profile), and how many new ones a person may have looked
@@ -962,8 +970,46 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return visited
         here, tail, only = visited
         return self.page(
-            "log.html", here=here, tail=tail, only=only, every=log_every(tail), part_href=log_part_href(here, only)
+            "log.html",
+            here=here,
+            tail=tail,
+            only=only,
+            every=log_every(tail),
+            part_href=log_part_href(here, only),
+            message=self.message(),
+            request_class=ui.import_state_class,
+            **self.console_shown(here),
         )
+
+    def console_shown(self, here: Here) -> dict[str, Any]:
+        """The console's part of the log page for this person ({} without server.console): the
+        form's token (none while the portal may not write), whether any command may be sent, the
+        managers' commands, and the commands sent lately with the host's answers."""
+        if "server.console" not in here.can:
+            return {}
+        server, now = here.server, self.clock()
+        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        commands = [item for item in status.requests if item.action == "command"][:CONSOLE_SHOWN]
+        return {
+            "console_token": self.token(here, PURPOSE_CONSOLE, here.open),
+            "console_full": here.role in console.FULL_ROLES,
+            "manager_commands": sorted(console.manager_commands()),
+            "console_running": status.running,
+            "commands": commands,
+            "sent": self.sent_op(server, status, now, False),
+            "console_href": server.href("console") + (f"?c={request.args['c']}" if "c" in request.args else ""),
+            "command_max": control.COMMAND_MAX,
+        }
+
+    def console_part(self, server_id: str) -> Response:
+        """The console's commands sent lately alone, for portal.js (X-Portal-Fragment: live)."""
+        here = self.visit(server_id, "server.console")
+        if isinstance(here, Response):
+            return here
+        shown = self.console_shown(here)
+        html = render_template("console.html", t=self.words, part=True, request_class=ui.import_state_class, **shown)
+        headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(LOG_RUNNING), "Cache-Control": "no-store"}
+        return Response(html, 200, headers, content_type="text/html; charset=utf-8")
 
     def log_part(self, server_id: str) -> Response:
         """The log page's lines alone, for portal.js (X-Portal-Fragment: live)."""
@@ -3005,6 +3051,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("control", "/backups/create"): self.post_backup,
             ("control", "/backups/restore"): self.post_restore,
             ("control", "/server/mods"): self.post_mods,
+            ("control", "/server/console"): self.post_console,
             ("servers", "/servers/create"): self.post_create,
             ("servers", "/servers/delete"): self.post_server_delete,
             ("servers", "/servers/undelete"): self.post_undelete,
@@ -3244,6 +3291,41 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if not control.PLAYER.fullmatch(player):
             return back(here, "", "player_name")
         return self.control_request(here, "", {"action": action, "player": player}, "player_asked")
+
+    def post_console(self) -> Response:
+        """A console command by the server's admins, owner or managers (control): checked
+        (console.checked: one line, a managers' command from the list for a manager), at most
+        console.PER_MINUTE a minute and PER_HOUR an hour per person and server, logged (who, the
+        server, the command) and left for the host, which checks it again and runs it."""
+        checked = self.checked_form(PURPOSE_CONSOLE, "log", "server.console")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        role = here.role if here.role in console.FULL_ROLES else "manager"
+        typed = form.get("command", "")[: 2 * control.COMMAND_MAX]
+        user, server = here.user, here.server
+
+        def audit(outcome: str, command: str) -> None:
+            print(f"console: {user} ({role}) on {server.id}: {outcome}: {command!r}", file=sys.stderr, flush=True)
+
+        try:
+            command = console.checked(typed, role)
+        except control.ControlRefused as refusal_key:
+            audit(f"refused {refusal_key}", typed)
+            return back(here, "log", str(refusal_key))
+
+        def check(status: control.Status) -> None:
+            if not status.running:
+                raise control.ControlRefused("console_not_running")
+            # The time under the lock: the requests counted and the one written are of one moment.
+            console.check_rate(control.list_requests(self.config.control_dir), user, server.id, self.clock())
+
+        answer = self.control_request(
+            here, "log", {"action": "command", "command": command, "role": role}, "command_asked", check
+        )
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(answer.headers.get("Location", "")).query)
+        audit("sent" if "c" in query else f"refused {query.get('m', ['?'])[0]}", command)
+        return answer
 
     def post_backup(self) -> Response:
         """A backup of the server's world now, by its manager or a maintainer (control)."""
@@ -4208,6 +4290,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/log", "log_page", portal.log_page)
         route("/s/<server_id>/log/part", "log_part", portal.log_part)
         route("/s/<server_id>/log.txt", "log_download", portal.log_download)
+        route("/s/<server_id>/console", "console_part", portal.console_part)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
         route("/new", "new_page", portal.new_page)
         route("/roles", "roles_page", portal.roles_page)

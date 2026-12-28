@@ -84,6 +84,7 @@ SERVER_PERMISSIONS: dict[str, str] = {
     "server.backups": MANAGER,  # the backups page, a download, a backup now
     "server.title": MANAGER,
     "server.access": MANAGER,  # its access page (owner, managers, roles)
+    "server.console": MANAGER,  # the live console: any command (admin, owner), a list's (manager)
     "server.log": MANAGER,  # its log: a failure's excerpt, the log page (logs.py, redacted by the host)
     "server.backups.restore": OWNER,
     "server.packs.upload": OWNER,  # a modpack uploaded or deleted
