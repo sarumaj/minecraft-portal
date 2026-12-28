@@ -202,7 +202,7 @@ still answer).
 | POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                   |
 | POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`; with `&step=…` a resumable upload's step (JSON; Resumable uploads)         |
 | POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                                            |
-| POST   | `/packs/software` (`action`: `choose` with `software`, `version`; `clear`)                                 | `packs`   | vanilla chosen or taken back (maintainers), then 303 to `/s/<id>/packs`                                                          |
+| POST   | `/packs/software` (`action`: `choose` with `choice`, `confirm`; `clear`)                                   | `packs`   | a software and version chosen or taken back (maintainers), then 303 to `/s/<id>/packs`                                           |
 | POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`; with `&step=…` a resumable upload's step (JSON)                   |
 | POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                          |
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
@@ -531,7 +531,7 @@ folder, and builds a path only from a server id the host lists.
 | `/data/imports`         | `<data>/imports`                | ro     | –        | –       | **rw**    | –         | –         |
 | `/data/import-status`   | `<data>/import-status`          | ro     | –        | –       | ro        | –         | –         |
 | `/data/control`         | `<data>/control` (flat)         | –      | –        | –       | –         | **rw**    | –         |
-| `/data/control-status`  | `<data>/control-status` (flat)  | ro     | –        | –       | –         | ro        | –         |
+| `/data/control-status`  | `<data>/control-status` (flat)  | ro     | –        | ro      | –         | ro        | –         |
 | `/data/backups`         | `<data>/world-backups`          | ro     | –        | –       | –         | –         | –         |
 | `/branding`             | `<config>/branding`             | ro     | –        | –       | –         | –         | –         |
 | `/data/profiles`        | `<data>/profiles` (optional)    | **rw** | –        | –       | –         | ro        | –         |
@@ -550,7 +550,9 @@ managers' and owners' groups, and for `servers` whom a grant or transfer may nam
 are the maintainers' alone, by the headers). `servers` writes only the flat `server-requests` folder
 (25565, 0750), like `control` its own. `decide` reads the requests (to decide on what the page
 showed); `control` reads the sign-ups (who is on a server's whitelist); `packs` reads `CURRENT.txt`
-in the server's packs folder (to never delete the server's pack); `imports` reads the host's status
+in the server's packs folder (to never delete the server's pack) and, optionally, the control
+status (to refuse a software or version older than the world; without it the host alone refuses
+it); `imports` reads the host's status
 (to cancel only an import that waits, and to count those not finished); `control` reads the host's
 control status (to start only a server that does not run, and to count the requests not finished).
 The statuses are the host's alone, in folders of their own that no container writes: none can report
@@ -1170,6 +1172,12 @@ than the world's (`control-status`' `world_version`) is greyed out and explained
 both offer "the newest the server supports" alone (`"version": ""`), and a version is refused
 (`version_not_offered`) unless the host lists it.
 
+**Optional, Paper and Purpur:** `paper` and `purpur`, each as `vanilla` (`{"versions", "default"}`),
+the versions the host can run that software on (a Java image and Velocity's modern forwarding for
+each). Without a key that software is not offered. The pickers group the versions by software
+(`<software>:<version>`; `vanilla:`, the newest, only while the host lists no vanilla versions);
+the pack page selects the default of the software the server runs.
+
 **Optional, for self-service (0.7.0):** `limits`, `running.players`,
 `running.empty_since`, `deleted` and `requests`. Without them every page still works: the limits
 are four servers, the tiers `small` and `medium`, no disk figures (`limits.existing` missing:
@@ -1484,11 +1492,20 @@ vanilla. With vanilla every upload may be deleted. The packs mode writes it (`PO
 `action` `choose`, `software` `vanilla`): `{"v": 1, "version": "<one of vanilla.versions>"}` or
 `""` (the host's newest), 0640, written as a hidden `.incoming-<16 hex>.mrpack` and renamed over
 an earlier choice, stamped newer than every upload; `action` `clear` removes it (a regular file
-alone, never a link): the server goes back to the newest upload.
+alone, never a link): the server goes back to the newest upload. **Paper and Purpur** are chosen
+the same way as `SOFTWARE.json` (`{"v": 1, "software": "paper"|"purpur", "version": "<one of
+paper.versions or purpur.versions>"}`, never `""`); the portal keeps at most one of the two choice
+files (writing one removes the other; `clear` removes both), and the newest of the uploads and the
+choice wins. `CURRENT.txt` then says `The server runs paper <version>` (or `purpur`). A choice is a
+switch (a backup first, one way): the form takes the `choice` (`<software>:<version>`) and the
+server's id typed as `confirm` (`switch_confirm_mismatch` otherwise); a version older than the
+world's (`control-status`' `world_version`, when the packs mode has the control status mounted,
+read only and optional) is refused (`version_downgrade`).
 
 ![The pack page as a maintainer: the running modpack, then "Run without a modpack" with the
-world's version explained and a Minecraft version picker (the host's versions, newest first, those
-older than the world greyed out)](docs/screenshots/pack-vanilla.png) An upload is written as
+world's version explained, a picker of software and Minecraft version (the host's versions of
+vanilla, Paper and Purpur, newest first, those older than the world greyed out) and the server's
+name to type](docs/screenshots/pack-vanilla.png) An upload is written as
 `.incoming-<16 hex>.mrpack` (hidden, so the pack job passes over it, and `.mrpack`, so its tidy-up
 leaves it), checked whole, then linked to its name (never over another file, nor one differing only
 in case) and so appears at once and complete.
@@ -1611,11 +1628,11 @@ into place whole, never over another file; at most 4 KB:
 | `title`    | `server`, `instance`, `title` (not its own)                                   | maintainers, the server's managers |
 
 No other field is ever written, every one a string. `by` is the person (`[A-Za-z0-9._-]{1,64}`);
-`created` a UTC time; `create`'s optional `software` (`vanilla`) comes with `version`, one of
-`servers-status`' `vanilla.versions`, never beside `pack_from` (whose modpack brings its version;
-without either the host starts the new server on its newest vanilla); `instance` and
-`pack_from_instance` 32 hex digits, those `servers-status`
-lists for `server` and `pack_from` (an `active` server; `delete` also a `failed` one; for
+`created` a UTC time; `create`'s optional `software` (`vanilla`, `paper`, `purpur`) comes with
+`version`, one of that software's versions in `servers-status`, never beside `pack_from` (whose
+modpack brings its version; without either the host starts the new server on its newest
+vanilla); `instance` and `pack_from_instance` 32 hex digits, those `servers-status` lists for
+`server` and `pack_from` (an `active` server; `delete` also a `failed` one; for
 `undelete` the instance under `deleted`). A **new server's name** (`create`'s `server`) is
 `^[a-z][a-z0-9-]{1,18}[a-z0-9]$` without `--` (3 to 20 characters, a DNS label), not one of the
 reserved names (`www`, `mail`, `api`, `admin`, `portal`, `proxy`, `velocity`, `apps`,

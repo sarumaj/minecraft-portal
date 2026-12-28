@@ -5,7 +5,7 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import upload_box, failures as failure_cards with context %}
-{% from "software.html" import software_line with context %}
+{% from "software.html" import software_line, software_picker with context %}
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
 {% block cards %}
@@ -51,14 +51,13 @@
 <div class="card-head">{{ icon("book") }}<h2 id="h-vanilla">{{ t("vanilla_heading") }}</h2></div>
 <p class="muted">{{ t("vanilla_intro") }}</p>
 {% if world_version %}<p class="hint">{{ t("world_version_hint", version=world_version) }}</p>{% endif %}
-{% if vanilla_choices and vanilla_choices | rejectattr("refused") | list | length == 0 %}<p class="callout">{{ t("vanilla_none_for_world") }}</p>
+{% if not any_allowed %}<p class="callout">{{ t("vanilla_none_for_world") }}</p>
 {% else %}<form method="post" action="/packs/software">
-<input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="choose"><input type="hidden" name="software" value="vanilla">
+<input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="choose">
 <label for="vanilla-version">{{ t("vanilla_version_label") }}</label>
-<select id="vanilla-version" name="version">
-{% if not vanilla_choices %}<option value="" selected>{{ t("vanilla_newest") }}</option>{% endif %}
-{% for choice in vanilla_choices %}<option value="{{ choice.version }}"{% if choice.default %} selected{% endif %}{% if choice.refused %} disabled{% endif %}>{{ choice.version }}{% if choice.refused %} {{ t("version_older_than_world") }}{% endif %}</option>{% endfor %}
-</select>
+{{ software_picker("vanilla-version", software_groups) }}
+<label for="switch-confirm">{{ t("switch_confirm_label", name=here.server.id) }}</label>
+<input type="text" id="switch-confirm" name="confirm" required autocomplete="off" autocapitalize="off" spellcheck="false">
 <div class="form-actions"><button class="go">{{ t("vanilla_button") }}</button></div></form>{% endif %}
 {% if vanilla_set and page.rows %}<form method="post" action="/packs/software">
 <input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="clear">
@@ -68,6 +67,7 @@
 <section class="card" aria-labelledby="h-upload">
 <div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("upload_heading") }}</h2></div>
 <p class="muted">{{ t("upload_hint", size=max_upload) }}</p>
+{% if page.plain in ("paper", "purpur") %}<p class="hint">{{ t("plain_upload_hint") }}</p>{% endif %}
 <form method="post" action="/packs/upload?{{ upload_query }}" enctype="multipart/form-data" data-upload>
 <input type="hidden" name="token" value="{{ token }}">
 <label for="pack-file">{{ t("file_label") }}</label>

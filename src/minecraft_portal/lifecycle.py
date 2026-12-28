@@ -25,8 +25,8 @@ from .packs import PackRefused
 from .security import read_object
 from .servers import GAME_VERSION, LIFECYCLE_ACTIONS, TIERS, title_ok
 
-# The software a new server may be made with (vanilla; Paper and Purpur when the host offers them).
-SOFTWARE = re.compile(r"^vanilla$")
+# The software a new server may be made with (Paper and Purpur when the host offers them).
+SOFTWARE = re.compile(r"^(vanilla|paper|purpur)$")
 
 VERSION = 1
 # The names no server may take (the deployment may add more, RESERVED_SERVERS):

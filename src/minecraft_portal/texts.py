@@ -30,16 +30,31 @@ TEXTS: dict[str, str] = {
         " no mods needed."
     ),
     "vanilla_next_hint": "The server switches to vanilla Minecraft, without a modpack, after a backup of the world.",
+    "paper_next_hint": "The server switches to Paper, without a modpack, after a backup of the world.",
+    "purpur_next_hint": "The server switches to Purpur, without a modpack, after a backup of the world.",
+    "paper_current": (
+        "The server runs Paper {version}, without a modpack: a normal Minecraft Java client joins it. Paper takes"
+        " plugins, not mods; the panel does not manage plugins yet."
+    ),
+    "purpur_current": (
+        "The server runs Purpur {version}, without a modpack: a normal Minecraft Java client joins it. Purpur"
+        " takes plugins, not mods; the panel does not manage plugins yet."
+    ),
+    "plain_upload_hint": "An upload switches the server to that modpack (Fabric) after a backup of the world.",
     "unknown_current": "Which modpack the server runs is not known yet.",
     "vanilla_heading": "Run without a modpack",
     "vanilla_intro": (
-        "Vanilla is Minecraft without mods: a normal Minecraft Java client joins. The server switches after a"
-        " backup of the world; an upload after this choice runs the modpack again."
+        "Vanilla is Minecraft without mods; Paper and Purpur are faster servers for plugins (where the server"
+        " offers them). A normal Minecraft Java client joins each. The server switches after a backup of the"
+        " world; an upload after this choice runs the modpack again. Choosing a newer version here updates it."
     ),
-    "vanilla_version_label": "Minecraft version",
+    "vanilla_version_label": "Software and Minecraft version",
+    "switch_confirm_label": "Type the server's name to confirm: {name}",
     "vanilla_newest": "the newest the server supports",
-    "vanilla_button": "Run vanilla",
-    "vanilla_clear_hint": "Vanilla is chosen. Taking it back runs the newest uploaded modpack again.",
+    "vanilla_button": "Switch",
+    "vanilla_clear_hint": (
+        "A software is chosen instead of a modpack. Taking it back runs the newest uploaded modpack again."
+    ),
     "vanilla_clear_button": "Back to the newest modpack",
     "world_version_hint": (
         "The world was last saved by Minecraft {version}. Minecraft cannot go back: an older version would"
@@ -47,7 +62,9 @@ TEXTS: dict[str, str] = {
         " the switch."
     ),
     "version_older_than_world": "(older than the world)",
-    "vanilla_none_for_world": "Every version vanilla can run is older than the world: vanilla cannot be chosen.",
+    "vanilla_none_for_world": "Every version offered is older than the world: none can be chosen.",
+    "software_choice": "{software} {version}",
+    "build_version": "(build {version})",
     "fact_world": "World",
     "fact_world_value": "last saved by Minecraft {version}",
     "download": "Download",
@@ -222,7 +239,7 @@ TEXTS: dict[str, str] = {
         " backwards: use a modpack (or vanilla) for the world's version or newer. Going back to an older"
         " version means restoring the backup made before the update."
     ),
-    "result_detail_bad_choice": "The choice of vanilla could not be read: choose it again on the modpack page.",
+    "result_detail_bad_choice": "The choice of software could not be read: choose it again on the modpack page.",
     "result_detail_unsupported_version": (
         "This Minecraft version is not supported here yet (the proxy players connect through does not know it):"
         " choose a modpack for a supported version."
@@ -450,9 +467,11 @@ TEXTS: dict[str, str] = {
     "m_upload_refused": "You may no longer upload here: nothing was kept.",
     "m_nofile": "Choose a .mrpack file first.",
     "m_missing": "There is no such modpack.",
-    "m_vanilla_chosen": "Vanilla chosen: the server switches after a backup of the world, within a few minutes.",
-    "m_vanilla_cleared": "Vanilla taken back: the server goes back to the newest modpack.",
-    "m_vanilla_missing": "Vanilla was not chosen.",
+    "m_vanilla_chosen": "Chosen: the server switches after a backup of the world, within a few minutes.",
+    "m_switch_confirm_mismatch": "The name typed was not the server's: nothing was switched.",
+    "m_version_downgrade": "That version is older than the world: Minecraft cannot go back.",
+    "m_vanilla_cleared": "Choice taken back: the server goes back to the newest modpack.",
+    "m_vanilla_missing": "Nothing was chosen instead of a modpack.",
     "m_vanilla_bad": "That is no choice.",
     "m_version_not_offered": "That Minecraft version is not offered (any more).",
     "m_current": "The server runs that modpack; it cannot be deleted.",
@@ -982,11 +1001,12 @@ TEXTS: dict[str, str] = {
     "tier_hint": "Small suits a few players and light modpacks; medium more.",
     "pack_from_label": "Start with the modpack of",
     "pack_from_hint": "Optional: the new server gets a copy of that server's modpack; else upload one later.",
-    "pack_from_none": "none: vanilla Minecraft (upload a modpack later)",
-    "new_version_label": "Minecraft version",
+    "pack_from_none": "none: the software below (upload a modpack later)",
+    "new_version_label": "Software and Minecraft version",
     "new_version_hint": (
-        "For vanilla (no modpack to copy): a normal Java client of this version joins. A copied modpack brings"
-        " its own version. Minecraft cannot go back to an older version once the world is made."
+        "Without a modpack to copy: vanilla, or Paper or Purpur for plugins where offered; a normal Java client of"
+        " this version joins. A copied modpack brings its own version. Minecraft cannot go back to an older"
+        " version once the world is made."
     ),
     "new_button": "Make the server",
     "reserved_heading": "Names that cannot be taken",

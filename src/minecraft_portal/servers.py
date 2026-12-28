@@ -162,6 +162,9 @@ class Limits:  # pylint: disable=too-many-instance-attributes  # the host's limi
         )
 
 
+# The software a server may run instead of a modpack (the host's offers; Paper and Purpur only
+# while the host lists versions for them).
+SOFTWARE = ("vanilla", "paper", "purpur")
 # The versions the host offers for a software at most (servers-status vanilla.versions).
 OFFERED_MAX = 50
 
@@ -226,7 +229,7 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     portal may write (a fresh status: not missing, not older than STALE_SECONDS); the server that
     runs, how many play on it and since when it is empty (None, "": not reported), the limits,
     the deleted servers in their grace period, the lifecycle requests (newest first) and the
-    versions vanilla may run on."""
+    versions vanilla, Paper and Purpur may run on."""
 
     servers: tuple[Server, ...] = ()
     running: str = ""
@@ -238,6 +241,12 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     deleted: tuple[Deleted, ...] = ()
     requests: tuple[Lifecycle, ...] = ()
     vanilla: Offer = Offer()
+    paper: Offer = Offer()
+    purpur: Offer = Offer()
+
+    def offer(self, software: str) -> Offer:
+        """The versions the host offers for a software of SOFTWARE (an empty Offer for another)."""
+        return {"vanilla": self.vanilla, "paper": self.paper, "purpur": self.purpur}.get(software, Offer())
 
     def get(self, server_id: str) -> Server | None:
         """The server of this id, None when there is none."""
@@ -287,6 +296,8 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
         deleted=read_deleted(section(data, "deleted")),
         requests=read_lifecycle(section(data, "requests")),
         vanilla=read_offer(data.get("vanilla")),
+        paper=read_offer(data.get("paper")),
+        purpur=read_offer(data.get("purpur")),
     )
 
 

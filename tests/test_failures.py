@@ -75,7 +75,7 @@ def test_a_mod_that_crashed_the_server_is_named(site: Portal) -> None:
     ("detail", "words"),
     [
         ("downgrade", "Minecraft cannot load a world backwards"),
-        ("bad_choice", "The choice of vanilla could not be read"),
+        ("bad_choice", "The choice of software could not be read"),
         ("unsupported_version", "This Minecraft version is not supported here yet"),
         ("port_in_use", "Another program holds the server&#39;s port"),
         ("world_corrupt", "The world&#39;s files are damaged"),
