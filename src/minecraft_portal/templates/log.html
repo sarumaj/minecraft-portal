@@ -1,10 +1,12 @@
 {#- A server's log page (server.log: its admins, owner and managers; SERVER_LOGS_DIR): the host's
     redacted tail of its output (tail, logs.Tail; None: none yet), the newest at the bottom,
     refreshed in place by portal.js (data-live: part_href, every seconds); only: the errors and
-    warnings alone; the download of every line. -#}
+    warnings alone; the download of every line; below, the live console for those who may send
+    commands (console.html, console_href and the rest of app.console_shown). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "log_lines.html" import lines with context %}
+{% from "console.html" import card as console_card with context %}
 {% set title = t("log_title") %}
 {% set current = "nav_log" %}
 {% block cards %}
@@ -18,4 +20,5 @@
 </p>
 <div data-live="{{ part_href }}" data-every="{{ every }}">{{ lines(tail, only, here.server.href("log.txt")) }}</div>
 </section>
+{% if console_href %}{{ console_card() }}{% endif %}
 {% endblock %}

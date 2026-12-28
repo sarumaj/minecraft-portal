@@ -60,6 +60,7 @@ EXPECTED["manager"] = EXPECTED["player"] | {
     "server.title",
     "server.access",
     "server.log",
+    "server.console",
 }
 EXPECTED["owner"] = EXPECTED["manager"] | {
     "server.backups.restore",

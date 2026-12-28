@@ -24,6 +24,7 @@ from typing import Any, cast
 from . import packs
 from .imports import stamp, write_json
 from .packs import PackRefused
+from .logs import Line, lines_of, redact
 from .progress import Progress, Result, read_progress, read_result
 from .security import Unreadable, read_capped, read_object
 
@@ -35,7 +36,20 @@ MAIN = "main"
 # A request's id: its UTC time and 8 random hex digits (sorts as it was made).
 ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 INCOMING = re.compile(r"^\.incoming-[0-9a-f]{16}\.json$")
-ACTIONS = ("start", "stop", "restart", "backup", "restore", "op", "deop", "kick", "ban", "pardon", "settings")
+ACTIONS = (
+    "start",
+    "stop",
+    "restart",
+    "backup",
+    "restore",
+    "op",
+    "deop",
+    "kick",
+    "ban",
+    "pardon",
+    "settings",
+    "command",
+)
 PLAYER_ACTIONS = ("op", "deop", "kick", "ban", "pardon")
 # A Minecraft name (online mode: Mojang's accounts).
 PLAYER = re.compile(r"^[A-Za-z0-9_]{3,16}$")
@@ -79,6 +93,7 @@ MESSAGES = frozenset(
         "not_routed",
         "stale_instance",
         "not_allowed",
+        "timeout",
     }
 )
 # The settings the maintainers may change, each with the values it may take (the host checks
@@ -93,6 +108,11 @@ SETTINGS: dict[str, tuple[str, ...]] = {
     "max_players": tuple(str(number) for number in range(1, 101)),
 }
 LIVE_SETTINGS = ("difficulty", "gamemode")
+# A console command (console.py) at most, the characters it may not hold, and the lines of the
+# host's answer shown at most.
+COMMAND_MAX = 256
+UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+OUTPUT_LINES = 20
 # Requests not finished at most (each person's starts are capped besides).
 WAITING_MAX = 10
 # The actions refused while one of the same is not finished for the server (a double click would
@@ -120,6 +140,9 @@ class Request:
     created: str
     state: str
     message: str
+    # A console command's (action command): what was sent, and the host's redacted answer.
+    command: str = ""
+    output: tuple[Line, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -277,6 +300,14 @@ def read_status(
     )
 
 
+def command_text(value: Any) -> str:
+    """A console command as the host reports it back: one line of at most COMMAND_MAX printable
+    characters, masked like the log (logs.redact), else ""."""
+    if not isinstance(value, str) or not 0 < len(value) <= COMMAND_MAX or UNSAFE.search(value):
+        return ""
+    return redact(value)
+
+
 def parse_time(value: str) -> float:
     """A UTC time as the files keep it, in seconds; 0 for one that is no time (no such day)."""
     try:
@@ -304,6 +335,8 @@ def request_states(found: dict[str, Any]) -> tuple[Request, ...]:
                 created=text(entry.get("created"), TIME),
                 state=str(entry["state"]),
                 message=message if isinstance(message, str) and message in MESSAGES else "",
+                command=command_text(entry.get("command")) if entry["action"] == "command" else "",
+                output=lines_of(entry.get("output"), OUTPUT_LINES),
             )
         )
     return tuple(sorted(listed, key=lambda item: item.id, reverse=True))

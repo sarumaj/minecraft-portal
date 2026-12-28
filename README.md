@@ -195,6 +195,7 @@ still answer).
 | GET    | `/s/<id>/log`                                                                                              | `view`    | the server's log: the host's redacted tail, refreshed by the script (`SERVER_LOGS_DIR`; `server.log`)                            |
 | GET    | `/s/<id>/log/part`                                                                                         | `view`    | the log's lines alone, for the script (`?only=problems`: errors and warnings)                                                    |
 | GET    | `/s/<id>/log.txt`                                                                                          | `view`    | the log's lines as a text file                                                                                                   |
+| GET    | `/s/<id>/console`                                                                                          | `view`    | the console's commands sent lately with the host's answers, for the script (`server.console`)                                    |
 | GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                    |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
@@ -209,6 +210,7 @@ still answer).
 | POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers), then 303 back                                                               |
 | POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/`                                                                     |
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
+| POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                               |
 | POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                   |
 | POST   | `/servers/create`, `/servers/undelete`                                                                     | `servers` | a new server, an undeletion (maintainers), then 303 to `/servers`, `/deleted`                                                    |
 | POST   | `/servers/delete`                                                                                          | `servers` | a deletion, its name typed (maintainers), then 303 to `/servers`                                                                 |
@@ -749,6 +751,7 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `server.title`           | manager        | the title                                          |
 | `server.access`          | manager        | the access page                                    |
 | `server.log`             | manager        | the log: a failure's lines, the log page           |
+| `server.console`         | manager        | the console: any command, or the managers' list    |
 | `server.backups.restore` | owner          | a restore                                          |
 | `server.packs.upload`    | owner          | a modpack uploaded or deleted                      |
 | `server.import`          | owner          | a world imported or its import cancelled           |
@@ -1292,6 +1295,42 @@ those alone, their numbers kept; `/s/<id>/log.txt` downloads every line as text.
 server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
 a player's address hidden](docs/screenshots/log.png)
 
+### Console
+
+The **live console** is on the log page (so it needs `SERVER_LOGS_DIR`), for **`server.console`**
+(the owner's decision): a server's **admins and owner** may send **any** command, also those the panel
+has its own forms for; its **managers** the commands of `console_allowlist.txt` in the package,
+beside `rbac_policy.csv` (`say`, `tell`, `msg`, `w`, `me`, `list`, `kick`, `tp`, `teleport`,
+`gamemode`, `time`, `weather`, `difficulty`, `gamerule`, `give`, `effect`, `save-all`). A
+host-managed server has no owner or manager in the portal: its admins alone. Players and viewers
+never.
+
+- **The command:** one line of at most 256 characters, no control characters (nor U+2028,
+  U+2029), a leading `/` dropped; its first word (`minecraft:` dropped, `[a-z0-9_.-]{1,32}`) is its
+  name, which decides for a manager. Refusals: `console_empty`, `console_long`, `console_bad`,
+  `console_not_allowed`, `console_not_running` (the control status says the server neither runs
+  nor starts), `console_rate`.
+- **Rate:** at most 10 commands a minute and 100 an hour per person and server (counted from the
+  control folder's requests), besides the ten unfinished requests of every request.
+- **Audit:** each command is a control request (`action` `command`, `command`, `role`: the role the
+  portal checked, `by`, `created`) and a line on the portal's standard error (`console: <person>
+  (<role>) on <server>: '<command>'`); the host keeps its own journal line with the result.
+- **The host** checks it all again (the role, the list for a manager), runs it through RCON as
+  one argument (never a shell) and reports it in `control-status` like every request, with the
+  command and its answer: `"command": "<as sent>"`, `"output": ["<line>"]` (at most 20 lines,
+  redacted like the log), `message` `done`, `not_running`, `not_allowed`, `rate_limited`,
+  `bad_request`, `timeout` or `error`. The page lists the last ten commands with their state and
+  answer (masked once more), refreshed every 5 s (`/s/<id>/console`).
+- **State read back:** the panel shows what the server's files say (operators, bans, settings,
+  running), so a change made in the console shows within a minute; the whitelist follows the
+  approved sign-ups, so the console's hint says a name added there is dropped at the next whitelist
+  run.
+
+![The log page as a server's manager: the log's last lines, then the console with the commands a
+manager may send, the hint that the panel reads the state back and the whitelist follows the
+sign-ups, the command field, and the commands sent lately (time set day, list, say) with the
+server's answers](docs/screenshots/console.png)
+
 **`server-logs/<id>/failure.json`** (optional, `SERVER_LOGS_DIR`, the host's, read only by `view`,
 at most 256 KB): the lines around a server's last failure, from its log or its crash report,
 **redacted by the host** before the portal can read them:
@@ -1490,10 +1529,11 @@ over) and linked into place whole, never over another file:
 
 ```json
 {"id": "<id>", "server": "main", "instance": "<32 hex>",
- "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings",
+ "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
  "player": "<Minecraft name, op|deop|kick|ban|pardon>",
  "backup": "<a name in the backups folder, restore>",
+ "command": "<one line, command>", "role": "admin|owner|manager",
  "settings": {"difficulty": "peaceful|easy|normal|hard", "gamemode": "survival|creative|adventure",
               "pvp": "true|false", "view_distance": "3…32", "simulation_distance": "3…32",
               "max_players": "1…100"}}
@@ -1513,8 +1553,9 @@ person asked fewer than `STARTS_PER_HOUR` times in the last hour (each server's 
 unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
 (`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is no
 person's name of `[A-Za-z0-9._-]{1,64}` is refused before (Security, Who). The host treats every
-request as untrusted (its checks are its own) and does the work; nothing a person typed is ever sent
-to the server's console but a checked Minecraft name. Leftovers of a broken-off write are removed
+request as untrusted (its checks are its own) and does the work; nothing a person typed is sent
+to the server's console but a checked Minecraft name and a console command ([Console](#console)).
+Leftovers of a broken-off write are removed
 after a day.
 
 A **start that replaces** another server adds
