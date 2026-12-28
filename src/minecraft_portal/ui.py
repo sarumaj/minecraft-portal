@@ -231,7 +231,7 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     newest = packs[0] if packs else None
     vanilla = vanilla_version(current)
     # Vanilla chosen after the newest upload: the server goes (or stays) there, not to the upload.
-    to_vanilla = vanilla_chosen is not None and (newest is None or vanilla_chosen >= newest.mtime)
+    to_vanilla = vanilla_chosen is not None and (newest is None or vanilla_chosen > newest.mtime)
     upcoming = newest is not None and current is not None and newest.name.casefold() != key and not to_vanilla
     is_failed = upcoming and newest is not None and bool(failed) and safe_name(newest.name) == failed
     rows: list[PackRow] = []

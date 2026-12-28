@@ -2039,19 +2039,24 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if isinstance(here, Response):
             return here
         files = self.paths(here)
+        server, now = here.server, self.clock()
+        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        current = packs.current_pack(files.packs)
+        # The control status says an upload runs: CURRENT.txt's vanilla line is an old one, and
+        # which upload runs is not known yet (no deletions meanwhile).
+        if status.software == "modpack" and software.vanilla_version(current):
+            current = None
         content = ui.pack_page(
             self.words,
             here.server,
             packs.list_packs(files.packs),
-            packs.current_pack(files.packs),
+            current,
             packs.failed_pack(files.applied),
             "server.packs.upload" in here.can and here.open,
             packs.vanilla_chosen(files.packs),
         )
         max_upload = ui.size(self.config.max_upload)
         token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
-        server, now = here.server, self.clock()
-        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
         content = dataclasses.replace(content, software=self.observed_software(server, status))
         ended = self.ended_badly(server, status, now, packs_only=True)
         return self.page(

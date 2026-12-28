@@ -16,15 +16,15 @@ none of the newer ones) shows less, never something wrong.
 from __future__ import annotations
 
 import dataclasses
-import functools
 import json
+import os
 import re
 import zipfile
 import zlib
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, BinaryIO, cast
 
-from .packs import INDEX, INDEX_MAX, find_pack
+from .packs import INDEX, INDEX_MAX, SUFFIX, find_pack, open_listed
 from .security import Unreadable
 
 # The software a server may run, by the key the pages have a text for (loader_<key>).
@@ -70,7 +70,9 @@ def version_text(value: Any) -> str:
 def vanilla_version(current: str | None) -> str:
     """The Minecraft version of CURRENT.txt's vanilla line (packs.current_pack's name for it),
     "" for an upload's name or none."""
-    match = VANILLA.fullmatch(current or "")
+    if not current or current.casefold().endswith(SUFFIX):
+        return ""
+    match = VANILLA.fullmatch(current)
     return match.group(1) if match else ""
 
 
@@ -99,19 +101,25 @@ def from_index(data: bytes) -> Software:
     return Software(loader, version_text(found.get("minecraft")), loader_version)
 
 
-@functools.lru_cache(maxsize=64)
-def cached_index(path: str, size: int, mtime_ns: int) -> Software:
-    """An upload's software, read once per file as it is (its path, size and time)."""
-    del size, mtime_ns  # the cache's key alone: a file replaced under the name is read again
+# The uploads' software read before, by the file's identity (device, inode, size, change and
+# modification times): a file replaced under its name, even with the same size and time, is read
+# again. Only what was read whole is kept (a failure is tried again), at most CACHE_MAX.
+CACHE: dict[tuple[int, ...], Software] = {}
+CACHE_MAX = 64
+
+
+def read_index(file: BinaryIO) -> Software | None:
+    """An opened upload's software; None when it cannot be read (no zip, no index, too large)."""
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(file) as archive:
             info = archive.getinfo(INDEX)
             if info.file_size > INDEX_MAX:
-                return Software()
-            with archive.open(info) as file:
-                data = file.read(INDEX_MAX + 1)
+                return None
+            with archive.open(info) as member:
+                data = member.read(INDEX_MAX + 1)
     except (
         KeyError,
+        ValueError,
         zipfile.BadZipFile,
         zipfile.LargeZipFile,
         OSError,
@@ -120,22 +128,35 @@ def cached_index(path: str, size: int, mtime_ns: int) -> Software:
         EOFError,
         zlib.error,
     ):
-        return Software()
-    return from_index(data) if len(data) <= INDEX_MAX else Software()
+        return None
+    return from_index(data) if len(data) <= INDEX_MAX else None
 
 
 def upload_software(packs_dir: Path | None, name: str | None) -> Software:
-    """The software of the upload of exactly this name (listed in the packs folder), else none."""
+    """The software of the upload of exactly this name (listed in the packs folder, opened never
+    through a link: packs.open_listed), else none."""
     if packs_dir is None or not name:
         return Software()
     try:
         pack = find_pack(packs_dir, name)
-        if pack is None:
-            return Software()
-        info = (packs_dir / pack.name).stat(follow_symlinks=False)
-    except Unreadable, OSError:
+    except Unreadable:
         return Software()
-    return cached_index(str(packs_dir / pack.name), info.st_size, info.st_mtime_ns)
+    opened = None if pack is None else open_listed(packs_dir / pack.name)
+    if opened is None:
+        return Software()
+    file = opened[0]
+    with file:
+        info = os.fstat(file.fileno())
+        key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        if key in CACHE:
+            return CACHE[key]
+        found = read_index(file)
+    if found is None:
+        return Software()
+    if len(CACHE) >= CACHE_MAX:
+        CACHE.clear()
+    CACHE[key] = found
+    return found
 
 
 def observed(

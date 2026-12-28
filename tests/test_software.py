@@ -193,3 +193,68 @@ def test_the_front_page_shows_the_version_alone(site: Portal) -> None:
     body = text(site.get("/"))
     assert "Minecraft 1.21.11" in body
     assert "Fabric" not in body and "0.18.4" not in body
+
+
+# Review findings: an upload named like vanilla, a link, a stale vanilla line, a tie, a failure.
+
+
+def test_an_upload_named_like_vanilla_is_an_upload(site: Portal) -> None:
+    upload(site, "vanilla 1.21.mrpack")
+    current(site, "The server runs vanilla 1.21.mrpack")
+    assert software.vanilla_version("vanilla 1.21.mrpack") == ""
+    assert software.vanilla_version("vanilla 1.21.MRPACK") == ""
+    body = page(site, "/s/main/packs")
+    assert "without a modpack" not in body
+    assert ">current<" in body
+
+
+def test_an_upload_behind_a_link_is_not_read(site: Portal) -> None:
+    upload(site, "Real.mrpack")
+    (site.packs_dir / "Link.mrpack").symlink_to(site.packs_dir / "Real.mrpack")
+    assert software.upload_software(site.packs_dir, "Link.mrpack") == Software()
+
+
+def test_a_failed_read_is_not_kept(site: Portal) -> None:
+    (site.packs_dir / "Late.mrpack").write_text("not yet a zip")
+    assert software.upload_software(site.packs_dir, "Late.mrpack") == Software()
+    upload(site, "Late.mrpack")
+    assert software.upload_software(site.packs_dir, "Late.mrpack").loader == "fabric"
+
+
+def test_a_replacement_with_the_same_size_and_time_is_read_again(site: Portal) -> None:
+    fabric: dict[str, Any] = {
+        "game": "minecraft",
+        "files": [],
+        "dependencies": {"minecraft": "1.21.11", "fabric-loader": "0.18.4"},
+    }
+    upload(site, "Same.mrpack", fabric, mtime=1_000_000)
+    first = software.upload_software(site.packs_dir, "Same.mrpack")
+    index: dict[str, Any] = {
+        "game": "minecraft",
+        "files": [],
+        "dependencies": {"minecraft": "1.21.11", "quilt-loader": "0.18.40"},
+    }
+    replacement = site.packs_dir / "replacement"
+    replacement.write_bytes(modpack(index))
+    os.utime(replacement, (1_000_000, 1_000_000))
+    assert replacement.stat().st_size == (site.packs_dir / "Same.mrpack").stat().st_size
+    replacement.replace(site.packs_dir / "Same.mrpack")
+    assert first.loader == "fabric"
+    assert software.upload_software(site.packs_dir, "Same.mrpack").loader == "quilt"
+
+
+def test_a_vanilla_line_the_status_contradicts_offers_no_deletion(site: Portal) -> None:
+    control_status(site, software="modpack", version="1.21.11", pack="Family_1.0.mrpack")
+    current(site, "The server runs vanilla 1.21.11")
+    upload(site, "Family 1.0.mrpack")
+    body = page(site, "/s/main/packs", maintainer())
+    assert "without a modpack" not in body
+    assert 'name="name" value="Family 1.0.mrpack"' not in body
+
+
+def test_a_vanilla_choice_as_old_as_the_newest_upload_leaves_the_upload_next(site: Portal) -> None:
+    current(site, "The server runs vanilla 1.21.11")
+    upload(site, "Family 1.0.mrpack", mtime=1_000_000)
+    (site.packs_dir / "VANILLA.json").write_text('{"v": 1, "version": ""}')
+    os.utime(site.packs_dir / "VANILLA.json", (1_000_000, 1_000_000))
+    assert ">next<" in page(site, "/s/main/packs")
