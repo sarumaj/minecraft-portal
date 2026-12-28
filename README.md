@@ -24,6 +24,17 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   servers) or when the host says the disk is too full.
 - **`/deleted` the deleted servers** (maintainers): those in their grace period (14 days), with
   their purge date and their undeletion.
+- **`/s/<id>/options` a server's options** (its managers and the maintainers): the settings of
+  `server.properties` beyond the server page's (hardcore, forced game mode, command blocks,
+  flight, spawn protection, the Nether, monsters, animals, villagers, the message of the day with
+  a preview of its formatting codes, a resource pack), as the server's own `server.properties`
+  has them, and what was asked for that applies at the next start. Only owners and admins
+  switch command blocks on.
+
+  ![The Creative server's options as its manager: Game, World, Server list with the message of
+  the day and its preview in colour, Resource pack; spawn protection asked for 4 at the next
+  start](docs/screenshots/options.png)
+
 - **`/s/<id>/access` a server's access page** (its managers and the maintainers): its owner and
   managers; the maintainers grant and revoke its management, hand its ownership to another
   maintainer, change its memory tier and delete it (its name typed; neither for a server the
@@ -167,6 +178,7 @@ still answer).
 | GET    | `/s/<id>/backups`                                                                                          | `view`    | the world backups page (managers, maintainers)                                                                                   |
 | GET    | `/s/<id>/backups/<name>`                                                                                   | `view`    | a world backup's download, as an attachment (managers, maintainers)                                                              |
 | GET    | `/p/<id>.mrpack`                                                                                           | `view`    | the server's current modpack, for anybody (no person; Public modpack)                                                            |
+| GET    | `/s/<id>/options`                                                                                          | `view`    | the options page (managers, maintainers)                                                                                         |
 | GET    | `/s/<id>/access`                                                                                           | `view`    | the access page (managers, maintainers)                                                                                          |
 | GET    | `/new`                                                                                                     | `view`    | the form for a new server (maintainers)                                                                                          |
 | GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                          |
@@ -209,7 +221,7 @@ still answer).
 | POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                     |
 | POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (managers, maintainers), then 303 to `/s/<id>/`                                                                |
 | POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers), then 303 back                                                               |
-| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/`                                                                     |
+| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                |
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
 | POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                               |
 | POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                   |
@@ -1574,18 +1586,31 @@ over) and linked into place whole, never over another file:
  "command": "<one line, command>", "role": "admin|owner|manager",
  "settings": {"difficulty": "peaceful|easy|normal|hard", "gamemode": "survival|creative|adventure",
               "pvp": "true|false", "view_distance": "3…32", "simulation_distance": "3…32",
-              "max_players": "1…100"}}
+              "max_players": "1…100", "hardcore": "true|false", "force_gamemode": "true|false",
+              "enable_command_block": "true|false", "allow_flight": "true|false",
+              "spawn_protection": "0…64", "allow_nether": "true|false", "spawn_monsters": "true|false",
+              "spawn_animals": "true|false", "spawn_npcs": "true|false", "motd": "<text>",
+              "resource_pack": "https://…|", "resource_pack_sha1": "<40 hex>|",
+              "require_resource_pack": "true|false"}}
 ```
 
 `server` is the server the request is for, an `active` one of `servers-status`, and `instance` its
 instance there (the form's, checked against the status: the host refuses another one,
 `stale_instance`). `player` matches `[A-Za-z0-9_]{3,16}`; `backup`
 `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz` (no `..`; a `-final` one only a maintainer's);
-`settings` holds those a manager or maintainer changed (any of the six, never one the status says
-the deployment sets, nor one left as the page showed it, so a page shown before another maintainer's
-change does not undo it), each one of its values. A start is written only while the status says the
-server neither runs nor is being changed (`online`, `starting`, `busy`), the person may start it (a
-maintainer, its manager, or on its whitelist), no start waits already for that server, and the
+`settings` holds those a manager or maintainer changed (never one the status says the deployment
+sets, nor one left as the page showed it, so a page shown before another maintainer's change does
+not undo it), each one of its values; `enable_command_block` `true` only from an owner or admin.
+The free texts may be `""` (none): `motd` at most 256 characters in two lines joined by the two
+characters `\n`, each at most 59 characters besides its `§` codes (`§` followed by `0-9`, `a-f`,
+`k-o` or `r` alone), without control characters, `"`, `\`, `$` or `` ` ``; `resource_pack` an
+`https://` address of at most 512 printable ASCII characters without spaces, quotes, `$`, `<`,
+`>` or `` ` ``, with a host name and no user part;
+`resource_pack_sha1` 40 hexadecimal digits in lower case.
+
+A start is written only while the status says the server neither runs nor is being changed
+(`online`, `starting`, `busy`), the person may start it (a maintainer, its manager, or on its
+whitelist), no start waits already for that server, and the
 person asked fewer than `STARTS_PER_HOUR` times in the last hour (each server's starts apart)
 (counted from the files: the host keeps finished requests' files a day). At most ten requests may be
 unfinished (no state, `queued` or `running`). The checks and the write hold the folder's lock
@@ -1664,7 +1689,9 @@ future), and reports the outcome under `requests`.
             "world_version": "<level.dat's version name>", "sleep_minutes": 15, "updated": "<time>",
             "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"]},
- "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false},
+ "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false,
+              "properties": {"difficulty": "normal", "spawn-protection": "16", "motd": "<text>"},
+              "properties_read": "<time>"},
  "requests": {"<id>": {"action": "<action>", "by": "<Remote-User>", "created": "<time>",
                        "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}}}
 ```
@@ -1692,7 +1719,12 @@ downgrade check refuses (an older release; for a world of a snapshot, every othe
 differs), `failed` the projects it could not install. `ops` are the portal's operators (a maintainer
 may take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the
 settings as they apply (the deployment's over the portal's over an imported server's), `locked`
-those the deployment sets. Every field is checked (names, versions, the known values); a status
+those the deployment sets. `properties` (optional): the server's own `server.properties` as the
+host last read it (`properties_read`), the settings' keys there (`spawn-protection` for
+`spawn_protection`), values as strings (the MOTD as sent, `\n` between its lines): the options page
+shows these as the current values and a value asked for that differs as applying at the next
+start, and leaves out a setting the server's version lacks; without it, it shows `values`. Every
+field is checked (names, versions, the known values); a status
 older than five minutes is shown as old. The page shows fixed texts for the message keys it knows
 (`waiting`, `running`, `done`, `next_start`, `already_running`, `not_running`, `rate_limited`,
 `no_pack`, `start_failed`, `stop_failed`, `unknown_backup`, `bad_backup`, `too_new`, `no_space`,

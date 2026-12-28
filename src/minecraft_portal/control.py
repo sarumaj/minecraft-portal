@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import urllib.parse
 from pathlib import Path
 from typing import Any, cast
 
@@ -108,6 +109,47 @@ SETTINGS: dict[str, tuple[str, ...]] = {
     "max_players": tuple(str(number) for number in range(1, 101)),
 }
 LIVE_SETTINGS = ("difficulty", "gamemode")
+# The options page's settings (/s/<id>/options): switches and numbers, each with the values it
+# may take, and the free texts (OPTION_TEXTS' checks: option_text); all apply at the next start.
+# Only owners and admins switch command blocks on (enable_command_block: a manager could
+# otherwise build machines that run any command); anyone with server.settings switches them off.
+BOOLEAN = ("true", "false")
+OPTIONS: dict[str, tuple[str, ...]] = {
+    "hardcore": BOOLEAN,
+    "force_gamemode": BOOLEAN,
+    "enable_command_block": BOOLEAN,
+    "allow_flight": BOOLEAN,
+    "spawn_protection": tuple(str(number) for number in range(0, 65)),
+    "allow_nether": BOOLEAN,
+    "spawn_monsters": BOOLEAN,
+    "spawn_animals": BOOLEAN,
+    "spawn_npcs": BOOLEAN,
+    "require_resource_pack": BOOLEAN,
+}
+OPTION_TEXTS = ("motd", "resource_pack", "resource_pack_sha1")
+COMMAND_BLOCKS = "enable_command_block"
+# The options page's groups, in its order.
+OPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("game", ("hardcore", "force_gamemode", "enable_command_block", "allow_flight", "spawn_protection")),
+    ("world", ("allow_nether", "spawn_monsters", "spawn_animals", "spawn_npcs")),
+    ("look", ("motd",)),
+    ("resource_pack", ("resource_pack", "resource_pack_sha1", "require_resource_pack")),
+)
+# Every setting's key in server.properties (its key with "-" for "_").
+PROPERTIES = {key: key.replace("_", "-") for key in (*SETTINGS, *OPTIONS, *OPTION_TEXTS)}
+# The message of the day: at most two lines (sent with the two characters \n between them) of
+# MOTD_LINE characters each, the § formatting codes not counted; no control characters, nor the
+# characters an env file or a shell treats specially.
+MOTD_LINE = 59
+MOTD_MAX = 256
+MOTD_UNSAFE = re.compile(r'[\x00-\x1f\x7f-\x9f\u2028\u2029"\\$`]')
+FORMATTING = re.compile(r"§[0-9a-fk-or]")
+# A resource pack's address (https, printable ASCII without quotes, spaces and the like) and its
+# SHA-1; "" for none.
+RESOURCE_PACK = re.compile(r"^(?:https://[A-Za-z0-9._~:/?#\[\]@!&()*+,;=%-]{1,504})?$")
+RESOURCE_PACK_SHA1 = re.compile(r"^(?:[0-9a-f]{40})?$")
+# A value the server's own server.properties holds, as the host reports it.
+PROPERTY_MAX = 512
 # A console command (console.py) at most, the characters it may not hold, and the lines of the
 # host's answer shown at most.
 COMMAND_MAX = 256
@@ -170,6 +212,10 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     inventory_ops: tuple[str, ...] = ()
     bans: tuple[str, ...] = ()
     settings: dict[str, str] = dataclasses.field(default_factory=dict[str, str])
+    # The settings as the server's own server.properties holds them (by their keys here), None
+    # while the host does not report it; when it was read.
+    properties: dict[str, str] | None = None
+    properties_read: str = ""
     locked: frozenset[str] = frozenset()
     restart_pending: bool = False
     requests: tuple[Request, ...] = ()
@@ -285,11 +331,20 @@ def read_status(
         ops=names(players.get("ops")),
         inventory_ops=names(players.get("inventory_ops")),
         bans=names(players.get("bans"), 1000),
-        settings={key: str(values[key]) for key, allowed in SETTINGS.items() if str(values.get(key)) in allowed},
+        settings={
+            key: str(values[key]) for key, allowed in (SETTINGS | OPTIONS).items() if str(values.get(key)) in allowed
+        }
+        | {
+            key: values[key]
+            for key in OPTION_TEXTS
+            if isinstance(values.get(key), str) and option_text(key, values[key])
+        },
+        properties=read_properties(settings.get("properties")),
+        properties_read=text(settings.get("properties_read"), TIME),
         locked=frozenset(
             item
             for item in cast(list[Any], locked if isinstance(locked, list) else [])
-            if isinstance(item, str) and item in SETTINGS
+            if isinstance(item, str) and item in PROPERTIES
         ),
         restart_pending=settings.get("restart_pending") is True,
         requests=request_states(section(root, "requests")),
@@ -302,6 +357,61 @@ def read_status(
             if isinstance(item, str) and MOD_PROJECT.fullmatch(item)
         )[:100],
     )
+
+
+def read_properties(value: Any) -> dict[str, str] | None:
+    """The settings of the host's copy of server.properties (keys as there, PROPERTIES'), by
+    their keys here: each one a string of at most PROPERTY_MAX characters without control
+    characters (a value outside this portal's choices too: it is what the server has), others
+    left out; None for no object."""
+    if not isinstance(value, dict):
+        return None
+    found = cast(dict[str, Any], value)
+    return {
+        key: found[name]
+        for key, name in PROPERTIES.items()
+        if isinstance(found.get(name), str) and len(found[name]) <= PROPERTY_MAX and not UNSAFE.search(found[name])
+    }
+
+
+def motd_of(typed: str) -> str:
+    """A message of the day as typed (lines in a text box) as it is sent: its lines joined by
+    the two characters \\n, a last empty line left out (not checked: option_text)."""
+    return typed.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n").replace("\n", "\\n")
+
+
+def motd_lines(value: str) -> list[str]:
+    """A message of the day as sent or reported (motd_of) in its lines."""
+    return value.split("\\n")
+
+
+def option_text(key: str, value: str) -> bool:
+    """Whether a free text option's value (motd_of's for the MOTD) may be sent: MOTD's
+    lines and characters, an https resource pack, a SHA-1 in lower case; "" for each (none)."""
+    if key == "motd":
+        lines = motd_lines(value)
+        return (
+            len(value) <= MOTD_MAX
+            and len(lines) <= 2
+            and all(
+                not MOTD_UNSAFE.search(line)
+                and "§" not in FORMATTING.sub("", line)
+                and len(FORMATTING.sub("", line)) <= MOTD_LINE
+                for line in lines
+            )
+        )
+    if key == "resource_pack":
+        if not value:
+            return True
+        if not RESOURCE_PACK.fullmatch(value):
+            return False
+        try:
+            address = urllib.parse.urlsplit(value)
+            port = address.port
+        except ValueError:
+            return False
+        return bool(address.hostname) and "@" not in address.netloc and port != 0
+    return key == "resource_pack_sha1" and bool(RESOURCE_PACK_SHA1.fullmatch(value))
 
 
 def command_text(value: Any) -> str:
@@ -472,22 +582,116 @@ def write_request(
     return request_id
 
 
-def settings_request(form: dict[str, str], status: Status) -> dict[str, str]:
-    """The settings of the form a maintainer changed (each field's value other than the one the
-    page showed, shown_<key>), but those the deployment sets, each one of its values; so a page
-    shown before another maintainer's change does not undo it. ControlRefused("settings_invalid")
-    for a value that is none of its values, ("settings_none") for nothing to change."""
+def settings_request(form: dict[str, str], status: Status, command_blocks: bool = False) -> dict[str, str]:
+    """The settings of the form (the server page's or the options page's) a maintainer changed
+    (each field's value other than the one the page showed, shown_<key>), but those the
+    deployment sets, each one of its values or a text option_text allows; so a page shown before
+    another maintainer's change does not undo it. A free text left empty is sent as "" (none).
+    command_blocks: whether the person may switch command blocks on (owners and admins).
+    ControlRefused("settings_invalid") for a value that is none of its values,
+    ("settings_command_blocks") for command blocks switched on by someone else, ("settings_none")
+    for nothing to change."""
     chosen: dict[str, str] = {}
-    for key, allowed in SETTINGS.items():
+    for key, allowed in (SETTINGS | OPTIONS).items():
         value = form.get(key, "").strip()
         if not value or key in status.locked or value == form.get(f"shown_{key}", "").strip():
             continue
         if value not in allowed:
             raise ControlRefused("settings_invalid")
         chosen[key] = value
+    for key in OPTION_TEXTS:
+        if key not in form or key in status.locked:
+            continue
+        value = text_of(key, form[key])
+        if value == text_of(key, form.get(f"shown_{key}", "")):
+            continue
+        if not option_text(key, value):
+            raise ControlRefused("settings_invalid")
+        chosen[key] = value
+    if chosen.get(COMMAND_BLOCKS) == "true" and not command_blocks:
+        raise ControlRefused("settings_command_blocks")
     if not chosen:
         raise ControlRefused("settings_none")
     return chosen
+
+
+def text_of(key: str, typed: str) -> str:
+    """A free text option as typed, as it is sent and compared (motd_of; the others without the
+    spaces around them, the SHA-1 in lower case)."""
+    if key == "motd":
+        return motd_of(typed)
+    return typed.strip().lower() if key == "resource_pack_sha1" else typed.strip()
+
+
+@dataclasses.dataclass(frozen=True)
+class Option:
+    """An options page's setting: its key, the values to choose from (() for a free text), the
+    value the server has now (its server.properties, else the one asked for; "" not known), the
+    one asked for that applies at the next start (None: none other; "" for a text: none), and
+    whether the deployment sets it. The form starts from (and compares with) value: the one
+    asked for while one is, so that sending the page again leaves it, and choosing the server's
+    own takes it back."""
+
+    key: str
+    values: tuple[str, ...]
+    current: str
+    asked: str | None
+    locked: bool
+
+    @property
+    def value(self) -> str:
+        """The value the form starts from: the one asked for, else the server's."""
+        return self.current if self.asked is None else self.asked
+
+
+def options_of(status: Status, command_blocks: bool) -> list[tuple[str, list[Option]]]:
+    """The options page's groups (OPTION_GROUPS) with their settings; with the server's
+    server.properties reported, a setting it lacks (the server's version has none) left out.
+    command_blocks: whether the person may switch command blocks on; else they are offered
+    "false" alone (and the value the server has)."""
+    observed = status.properties
+    groups: list[tuple[str, list[Option]]] = []
+    for group, keys in OPTION_GROUPS:
+        shown: list[Option] = []
+        for key in keys:
+            if observed is not None and key not in observed:
+                continue
+            asked = status.settings.get(key, "")
+            current = asked if observed is None else observed[key]
+            values = OPTIONS.get(key, ())
+            if key == COMMAND_BLOCKS and not command_blocks:
+                values = ("false",)
+            pending = asked if key in status.settings and asked != current else None
+            start = current if pending is None else pending
+            if values and start and start not in values:
+                values = (start, *values)
+            shown.append(Option(key, values, current, pending, key in status.locked))
+        if shown:
+            groups.append((group, shown))
+    return groups
+
+
+def motd_parts(value: str) -> list[list[tuple[str, str]]]:
+    """A message of the day's lines for its preview: each line's runs of text with their
+    formatting (the classes mc-<code> of the § codes in force: one colour, then bold, strikethrough,
+    underlined and italic; §r resets, an obfuscated run is shown as it is)."""
+    shown: list[list[tuple[str, str]]] = []
+    for line in motd_lines(value):
+        runs: list[tuple[str, str]] = []
+        colour, styles = "", ""
+        for index, piece in enumerate(re.split(r"(§[0-9a-fk-or])", line)):
+            if index % 2:
+                code = piece[1]
+                if code in "0123456789abcdef":
+                    colour, styles = code, ""
+                elif code == "r":
+                    colour, styles = "", ""
+                elif code not in styles:
+                    styles += code
+            elif piece:
+                runs.append((" ".join(f"mc-{code}" for code in colour + styles), piece))
+        shown.append(runs)
+    return shown
 
 
 # The world backups.
