@@ -54,6 +54,7 @@ ACTIONS = (
     "ban_ip",
     "pardon_ip",
     "reset_player",
+    "keep_awake",
 )
 PLAYER_ACTIONS = ("op", "deop", "kick", "ban", "pardon", "ban_ip", "pardon_ip", "reset_player")
 # The player actions for a server's owner and the admins alone: an IP ban and its pardon (an
@@ -111,6 +112,7 @@ MESSAGES = frozenset(
         "stale_instance",
         "not_allowed",
         "timeout",
+        "awake_max",
     }
 )
 # The settings the maintainers may change, each with the values it may take (the host checks
@@ -173,6 +175,12 @@ UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 OUTPUT_LINES = 20
 # Requests not finished at most (each person's starts are capped besides).
 WAITING_MAX = 10
+# How often a person may keep a server awake an hour (each keep_awake postpones its sleep by
+# AWAKE_MINUTES; the host caps it at an hour from now and counts every person's).
+KEEP_AWAKE_PER_HOUR = 4
+AWAKE_MINUTES = 15
+# The reserved by of a start the host made for a player joining in Minecraft (wake on join).
+BY_JOIN = "join"
 # The actions refused while one of the same is not finished for the server (a double click would
 # mean two countdowns and two starts, two backups rotating the kept ones, two restores).
 ONCE_ACTIONS = ("stop", "restart", "backup", "restore")
@@ -201,6 +209,13 @@ class Request:  # pylint: disable=too-many-instance-attributes  # the host's req
     # A console command's (action command): what was sent, and the host's redacted answer.
     command: str = ""
     output: tuple[Line, ...] = ()
+    # A start the host made for a player who joined in Minecraft (by BY_JOIN, via "join"): their name.
+    player: str = ""
+
+    @property
+    def by_join(self) -> bool:
+        """Whether the host made it for a player joining in Minecraft (wake on join)."""
+        return self.by == BY_JOIN and bool(self.player)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -234,6 +249,11 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     # the host refuses anything older.
     world_version: str = ""
     sleep_minutes: int = 0
+    # Since when nobody plays, when the host puts it to sleep if nobody joins (keep-awakes
+    # included) and until when a keep-awake holds it ("": not reported).
+    empty_since: str = ""
+    sleeps_at: str = ""
+    awake_until: str = ""
     updated: str = ""
     stale: bool = True
     ops: tuple[str, ...] = ()
@@ -366,6 +386,9 @@ def read_status(
         loader_version=text(server.get("loader_version"), VERSION),
         world_version=text(server.get("world_version"), VERSION),
         sleep_minutes=whole(server.get("sleep_minutes"), 0, 100_000),
+        empty_since=text(server.get("empty_since"), TIME),
+        sleeps_at=text(server.get("sleeps_at"), TIME),
+        awake_until=text(server.get("awake_until"), TIME),
         updated=updated,
         stale=not updated or now - parse_time(updated) > STALE_SECONDS,
         ops=names(players.get("ops")),
@@ -575,6 +598,7 @@ def request_states(found: dict[str, Any]) -> tuple[Request, ...]:
                 message=message if isinstance(message, str) and message in MESSAGES else "",
                 command=command_text(entry.get("command")) if entry["action"] == "command" else "",
                 output=lines_of(entry.get("output"), OUTPUT_LINES),
+                player=text(entry.get("player"), PLAYER) if entry.get("via") == "join" else "",
             )
         )
     return tuple(sorted(listed, key=lambda item: item.id, reverse=True))
@@ -659,6 +683,42 @@ def check_start(
     mine = [r for r in requests if r["action"] == "start" and r["by"] == user and str(r["created"]) >= hour_ago]
     if len(mine) >= per_hour:
         raise ControlRefused("start_limit")
+
+
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a keep-awake's parts
+def check_awake(
+    requests: list[dict[str, Any]], status: Status, instance: str, user: str, now: float, per_hour: int
+) -> None:
+    """ControlRefused unless the person may keep the server awake now: a fresh status says it is
+    online and when it sleeps (a host that reports sleeps_at takes keep_awake), none of theirs is
+    unfinished, and they asked fewer than per_hour times in the last hour."""
+    if status.stale or status.state != "online" or not status.sleeps_at:
+        raise ControlRefused("awake_not_online")
+    requests = [
+        request
+        for request in of_server(requests, status.server_id, instance)
+        if request["action"] == "keep_awake" and request["by"] == user
+    ]
+    if unfinished(requests, {item.id: item.state for item in status.requests}):
+        raise ControlRefused("awake_waiting")
+    if sum(1 for request in requests if str(request["created"]) >= stamp(now - 3600)) >= per_hour:
+        raise ControlRefused("awake_limit")
+
+
+def woken(status: Status) -> Request | None:
+    """The start that made the server run now (the newest start done or under way, with no stop,
+    restart or restore done or under way after it), while it is online or starting; None when
+    not known."""
+    if not status.running:
+        return None
+    for item in status.requests:
+        if item.state not in ("running", "done"):
+            continue
+        if item.action == "start":
+            return item
+        if item.action in ("stop", "restart", "restore"):
+            return None
+    return None
 
 
 def check_once(requests: list[dict[str, Any]], status: Status, instance: str, action: str) -> None:

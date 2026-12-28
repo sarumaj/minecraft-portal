@@ -99,6 +99,13 @@ Restart and Stop](docs/screenshots/server.png)
 ![The same server page at phone width: the pages' links wrap into rows above the state scene and
 the players](docs/screenshots/server-phone.png)
 
+An empty server says when it goes to sleep, and anyone who may start it can keep it awake longer;
+the page names who started it, a player joining in Minecraft too:
+
+![A family member's view of an empty Survival server: started by Steve joining in Minecraft, it
+goes to sleep at 10:22 UTC in 22 minutes unless someone joins, and a button keeps it awake 15
+more minutes](docs/screenshots/server-sleep.png)
+
 Two kinds of groups of the proxy matter, both configurable ([People and roles](#people-and-roles)):
 the players (`PLAYER_GROUPS`, else `FAMILY_GROUP`, default `family`), who use the portal and ask
 to be let in, and the maintainers (`ADMIN_GROUPS`, else `MAINTAINER_GROUP`, default
@@ -229,6 +236,7 @@ still answer).
 | POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                          |
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
 | POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                     |
+| POST   | `/server/start` (`awake=1`)                                                                                | `control` | a keep-awake of the online server (who may start it, `KEEP_AWAKE_PER_HOUR` an hour each), then 303                               |
 | POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (managers, maintainers), then 303 to `/s/<id>/`                                                                |
 | POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers); IP bans, one player's data (owners, admins); then 303 back                  |
 | POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                |
@@ -1178,13 +1186,18 @@ read on every request. The portal reads these fields and ignores the others (`al
                       "address": "main.minecraft.example.org", "kind": "role|panel",
                       "state": "creating|active|deleting|failed",
                       "tier": "medium", "owner": "<person>", "managers": ["<person>"],
-                      "stale_grants": ["<person>"], "mods": {"loader": "fabric", "minecraft": "1.21.4"}}},
+                      "stale_grants": ["<person>"], "mods": {"loader": "fabric", "minecraft": "1.21.4"},
+                      "wake_on_join": true}},
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
  "requests": {"<request id>": {"action": "create", "server": "creative", "by": "<person>",
                                "state": "queued|running|done|failed", "message": "<key>",
                                "updated": "<time>"}}},
- "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}}
+ "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}, "wake_on_join": true}
 ```
+
+**Optional, wake on join:** `wake_on_join` `true` (at the top for every server, or in a server's
+entry) says the host starts a sleeping or stopped server when a player on its whitelist joins it
+in Minecraft; the server page then says so while it sleeps. Without it the page says nothing.
 
 **Optional, vanilla's versions:** `vanilla.versions` (oldest first, each `[0-9A-Za-z._+-]{1,32}`,
 at most 50, the rest left out) are the Minecraft versions the host can run vanilla on, `default`
@@ -1589,7 +1602,7 @@ over) and linked into place whole, never over another file:
 
 ```json
 {"id": "<id>", "server": "main", "instance": "<32 hex>",
- "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player",
+ "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player|keep_awake",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
  "player": "<Minecraft name, op|deop|kick|ban|pardon|ban_ip|reset_player>",
  "reason": "<≤ 100 characters, ban|ban_ip, optional>", "ip": "<a listed address, pardon_ip>",
@@ -1635,6 +1648,13 @@ request as untrusted (its checks are its own) and does the work; nothing a perso
 to the server's console but a checked Minecraft name and a console command ([Console](#console)).
 Leftovers of a broken-off write are removed
 after a day.
+
+A **keep-awake** (`{"action": "keep_awake", …}`) asks the host to postpone the server's sleep by
+`AWAKE_MINUTES` (15; the host caps it at an hour from now and answers `awake_max` there). It is
+written only for who may start the server, while a fresh status says it is `online` and names
+`sleeps_at` (a host that reports it takes `keep_awake`), none of the person's is unfinished, and
+they asked fewer than `KEEP_AWAKE_PER_HOUR` (4) times in the last hour (each server's apart, as
+the starts).
 
 A **start that replaces** another server adds
 `"replace": {"server": "<id>", "instance": "<32 hex>"}` to `{"action": "start", …}`: the server
@@ -1702,6 +1722,7 @@ future), and reports the outcome under `requests`.
             "max_players": 20, "version": "<Minecraft version>", "pack": "<the server's copy>.mrpack",
             "software": "vanilla|modpack|<loader>", "loader": "fabric", "loader_version": "0.18.4",
             "world_version": "<level.dat's version name>", "sleep_minutes": 15, "updated": "<time>",
+            "empty_since": "<time>", "sleeps_at": "<time>", "awake_until": "<time>",
             "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"],
              "ban_list": [{"name": "<name>", "created": "<time>", "source": "<who>", "reason": "<text>",
@@ -1711,7 +1732,8 @@ future), and reports the outcome under `requests`.
  "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false,
               "properties": {"difficulty": "normal", "spawn-protection": "16", "motd": "<text>"},
               "properties_read": "<time>"},
- "requests": {"<id>": {"action": "<action>", "by": "<Remote-User>", "created": "<time>",
+ "requests": {"<id>": {"action": "<action>", "by": "<Remote-User>|join", "created": "<time>",
+                       "via": "join", "player": "<name>",
                        "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}}}
 ```
 
@@ -1733,7 +1755,13 @@ A host that writes none of them shows the version alone, or nothing.
 `Data.Version.Name`), shown on the server page; the pickers grey out every version the host's
 downgrade check refuses (an older release; for a world of a snapshot, every other version).
 
-`sleep_minutes` 0: the server never sleeps. `mods` (optional): `applied` the `updated` of the
+`sleep_minutes` 0: the server never sleeps. Optional, while it runs: `empty_since` (when the last
+player left), `sleeps_at` (when the host puts it to sleep if nobody joins, keep-awakes included) and
+`awake_until` (until when a keep-awake holds it); the server page shows "goes to sleep at … (in N
+min)" from `sleeps_at`, else from `empty_since` (else `running.empty_since`) plus `sleep_minutes`,
+and offers "Keep it awake" only with `sleeps_at`. A start the host made for a player joining in
+Minecraft has `by` `join`, `via` `join` and the `player`: the page says "Started by *player* joining
+in Minecraft"; otherwise it names who started it. `mods` (optional): `applied` the `updated` of the
 `mods.json` the server started with (the mods page says it waits for the next start while the list's
 differs), `failed` the projects it could not install. `ops` are the portal's operators (a maintainer
 may take them back), `inventory_ops` the deployment's (shown, not changed). Optional, the server's
@@ -1746,13 +1774,13 @@ server's), `locked` those the deployment sets. `properties` (optional): the serv
 (`spawn-protection` for `spawn_protection`), values as strings (the MOTD as sent, `\n` between its
 lines): the options page shows these as the current values and a value asked for that differs as
 applying at the next start, and leaves out a setting the server's version lacks; without it, it
-shows `values`. Every field is checked (names, versions, the known values); a status older than
-five minutes is shown as old. The page shows fixed texts for the message keys it knows (`waiting`,
+shows `values`. Every field is checked (names, versions, the known values); a status older than five
+minutes is shown as old. The page shows fixed texts for the message keys it knows (`waiting`,
 `running`, `done`, `next_start`, `already_running`, `not_running`, `rate_limited`, `no_pack`,
 `start_failed`, `stop_failed`, `unknown_backup`, `bad_backup`, `too_new`, `no_space`, `unhealthy`,
 `rollback_failed`, `locked`, `inventory_op`, `unknown_player`, `bad_request`, `error`, and for
 several servers `other_running`, `replace_refused`, `waiting_slot`, `not_routed`, `stale_instance`,
-`not_allowed`), a generic text for another.
+`not_allowed`, `awake_max`), a generic text for another.
 
 **A server's backups folder** (`world-backups/<id>/`, the host's, read only): the world backups,
 `*.tar.gz` of the names above (hidden files, links and folders left out). The time is the one in the
