@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-28
+
 ### Added
 
 - **uploads:** pack and world uploads are resumable: the script sends the file in 8 MiB chunks, each with its SHA-256, to the same writer address with a `step` (`start`, `chunk`, `status`, `finish`, `abort`; no new proxy rule), and the writer keeps them (`.resume-<id>-<size>[.mrpack]`, hidden). A lost connection pauses and resumes by itself; after a reload, another page or a closed tab the page offers to go on (the ticket kept in `localStorage`) and the same file chosen again (name, size, first and last MiB checked; for a world also the parts and player chosen) goes on from where it stopped. While an upload runs, the page's other links and forms open in a new tab; the top bar of every page lists unfinished uploads (uploading or paused, with their percent) to whoever may upload there. Tickets are signed and bound to the person, server, instance and writer for a day; at most three unfinished uploads per server and writer, their room kept from every other upload; unused ones removed after a day (at the next upload). Without the script, or without `crypto.subtle`, the form posts as before.
