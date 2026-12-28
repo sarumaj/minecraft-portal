@@ -12,6 +12,12 @@ Unreleased section.
 
 - **servers:** what each server runs is shown: its Minecraft version and software ("Minecraft 1.21.11 · Fabric", "Vanilla") on the servers list, the server page (with the loader's version, and that vanilla needs no mods) and the pack page; the front page shows the version alone. It comes from what the host observes (the control status's `version`, optional `software`, `loader`, `loader_version`; `CURRENT.txt`'s `The server runs vanilla <version>`; the running upload's index; the mod target), each source filling only what the ones before leave unknown.
 - **packs:** a server on vanilla (no modpack) says so on the pack page, and every upload may then be deleted; a vanilla choice (`VANILLA.json`) newer than the newest upload marks no upload as next and says the server switches to vanilla.
+- **failures:** a crash of the running server (the host's result of kind `crash`) and finer causes say what happened and what to do: `downgrade` (a world newer than the modpack), `bad_choice`, `unsupported_version`, `port_in_use`, `world_corrupt`, `mod_crash` (with the mod), `watchdog` (the server hung); a failure without a finer cause says what to do for its reason (instead of the modpack advice for every failure).
+- **logs:** a new permission `server.log` (admins, owners, managers) and the host's redacted lines around a failure (`SERVER_LOGS_DIR`, `<id>/failure.json`, its `finished_at` the result's) in the failure's alert: numbered, errors and warnings marked; the portal masks addresses, mail addresses and secrets once more.
+
+### Fixed
+
+- **progress:** a failure's alert is red again (the message style had painted it green).
 
 ## 0.11.0 - 2026-12-28
 
@@ -43,7 +49,6 @@ Unreleased section.
 
 ### Fixed
 
-- **progress:** a failure's alert is red again (the message style had painted it green).
 - **progress:** a stage's text with an apostrophe ("Starting the server's container") is no longer escaped twice on the pages and in `/progress`.
 
 ## 0.10.0 - 2026-12-27
