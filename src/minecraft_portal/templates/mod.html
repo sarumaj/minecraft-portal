@@ -2,7 +2,8 @@
     first; target: the loader and Minecraft version), for its managers and the maintainers: on the
     list (mod: mods.Mod) each version pins it, "The newest that fits" unpins it; else each adds it
     with that version (offers: the signed offers by version id, "" the newest; none for a mod
-    without a version that fits). failed: why Modrinth gave no answer (a text key), "" when it
+    without a version that fits). dependencies: what the newest of them needs (mods.Dependency);
+    kind: a mod, data pack or plugin. failed: why Modrinth gave no answer (a text key), "" when it
     did. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
@@ -15,11 +16,27 @@
 {% if failed %}<p class="callout">{{ icon("cross") }}<span>{{ t(failed) }}</span></p>
 {% else %}
 {% if hit.summary %}<p>{{ hit.summary }}</p>{% endif %}
-<p class="hint">{{ t("mod_client_" + hit.client) }} · <a href="https://modrinth.com/mod/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
+<p class="hint">{{ t("mod_client_" + hit.client) }} · <a href="https://modrinth.com/{{ kind }}/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
 {% if mod %}<p>{% if mod.version %}{{ t("mod_pinned", version=mod.version_number) }}{% if mod.outdated(target) %} {{ t("mod_pin_outdated") }}{% endif %}{% else %}{{ t("mod_latest") }}{% endif %}</p>{% endif %}
 {% endif %}
 <p><a href="{{ here.server.href('mods') }}">{{ t("mods_back") }}</a></p>
 </section>
+{% if hit and not failed and versions %}
+<section class="card" aria-labelledby="h-needs">
+<div class="card-head">{{ icon("book") }}<h2 id="h-needs">{{ t("mod_dependencies") }}</h2></div>
+{% if dependencies %}
+<ul class="items">
+{% for need in dependencies %}
+<li><span class="what"><strong>{% if need.title %}<a href="{{ here.server.href('mods/' + need.project) }}?kind={{ kind }}">{{ need.title }}</a>{% else %}{{ t("mod_dependency_unnamed", project=need.project) }}{% endif %}</strong>
+<small>{{ t("mod_dependency_" + need.type) }}</small></span>
+<span class="actions">{% if need.listed %}<span class="badge {{ 'bad' if need.type == 'incompatible' else 'approved' }}">{{ icon("cross" if need.type == "incompatible" else "check") }}<span>{{ t("mod_dependency_listed") }}</span></span>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% for need in dependencies if need.listed and need.type == "incompatible" %}<p class="callout">{{ icon("cross") }}<span>{{ t("mod_incompatible_listed", title=need.title or need.project) }}</span></p>{% endfor %}
+{% else %}<p class="muted">{{ t("mod_dependencies_none") }}</p>
+{% endif %}
+</section>
+{% endif %}
 {% if hit and not failed %}
 <section class="card" aria-labelledby="h-versions">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-versions">{{ t("mod_versions_heading", loader=t("loader_" + target.loader), version=target.minecraft) }}</h2></div>

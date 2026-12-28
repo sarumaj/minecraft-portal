@@ -344,15 +344,8 @@ def choose_software(packs_dir: Path, software: str, version: str) -> None:
     data = json.dumps(content).encode()
     with locked(packs_dir) as folder:
         temp = f".incoming-{secrets.token_hex(8)}{SUFFIX}"
-        handle = os.open(
-            temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640, dir_fd=folder
-        )
         try:
-            with os.fdopen(handle, "wb") as file:
-                file.write(data)
-                file.flush()
-                os.fchmod(file.fileno(), 0o640)
-                os.fsync(file.fileno())
+            write_new(folder, temp, data)
             # Newer than every upload and earlier choice, also one stamped as now or later (the
             # pack job takes the newest by modification time; a tie would be the other's), so an
             # earlier choice left behind (a failure before its removal below) never wins.
@@ -367,6 +360,17 @@ def choose_software(packs_dir: Path, software: str, version: str) -> None:
             raise
         remove_regular(folder, other)
         os.fsync(folder)
+
+
+def write_new(folder: int, name: str, data: bytes) -> None:
+    """A new file of the folder (never over one, never through a link), written whole, 0640, and
+    synced; the caller renames it into place, or removes it after a failure."""
+    handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640, dir_fd=folder)
+    with os.fdopen(handle, "wb") as file:
+        file.write(data)
+        file.flush()
+        os.fchmod(file.fileno(), 0o640)
+        os.fsync(file.fileno())
 
 
 def remove_regular(folder: int, name: str) -> bool:

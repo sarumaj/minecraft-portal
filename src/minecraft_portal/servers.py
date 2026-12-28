@@ -54,6 +54,10 @@ def title_ok(value: str) -> bool:
 # The mod loaders a server may report for its extra mods, and a Minecraft version as the host
 # writes it.
 LOADERS = ("fabric", "forge", "neoforge", "quilt")
+# The software a server runs plugins on: its mod target's loader then (servers-status "mods").
+PLUGIN_LOADERS = ("paper", "purpur")
+# What a server's list may hold (mods.py): mods for its loader, data packs, plugins (Paper, Purpur).
+KINDS = ("mod", "datapack", "plugin")
 GAME_VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
 
 
@@ -64,6 +68,9 @@ class ModTarget:
 
     loader: str
     minecraft: str
+    # The kinds of content the host applies from the list (servers-status "kinds"; without it
+    # mods, plugins for a Paper or Purpur server).
+    kinds: tuple[str, ...] = ("mod",)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -245,6 +252,8 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     vanilla: Offer = Offer()
     paper: Offer = Offer()
     purpur: Offer = Offer()
+    # Whether the host fetches a modpack from Modrinth on request (packs/<id>/FETCH.json).
+    modpack_fetch: bool = False
 
     def offer(self, software: str) -> Offer:
         """The versions the host offers for a software of SOFTWARE (an empty Offer for another)."""
@@ -302,6 +311,7 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
         vanilla=read_offer(data.get("vanilla")),
         paper=read_offer(data.get("paper")),
         purpur=read_offer(data.get("purpur")),
+        modpack_fetch=data.get("modpack_fetch") is True,
     )
 
 
@@ -411,13 +421,23 @@ def entry(server_id: str, value: dict[str, Any]) -> Server | None:
 
 
 def mod_target(value: Any) -> ModTarget | None:
-    """A server's mod target ({"loader", "minecraft"}), None without one or for one not as it
-    should be (then the server has no mod browser)."""
+    """A server's mod target ({"loader", "minecraft", "kinds"}), None without one or for one not
+    as it should be (then the server has no mod browser). Its kinds: those the host names that fit
+    the loader (plugins only on Paper or Purpur, mods never there; none of them: no target), the
+    loader's own without the key."""
     if not isinstance(value, dict):
         return None
     fields = cast(dict[str, Any], value)
     loader, minecraft = fields.get("loader"), text(fields.get("minecraft"), GAME_VERSION)
-    return ModTarget(str(loader), minecraft) if loader in LOADERS and minecraft else None
+    if loader not in LOADERS + PLUGIN_LOADERS or not minecraft:
+        return None
+    own = "plugin" if loader in PLUGIN_LOADERS else "mod"
+    if "kinds" not in fields:
+        return ModTarget(str(loader), minecraft, (own,))
+    named: Any = fields.get("kinds")
+    listed = cast(list[Any], named) if isinstance(named, list) else []
+    kinds = tuple(kind for kind in KINDS if kind in listed and kind in (own, "datapack"))
+    return ModTarget(str(loader), minecraft, kinds) if kinds else None
 
 
 def people_names(value: Any) -> tuple[str, ...]:

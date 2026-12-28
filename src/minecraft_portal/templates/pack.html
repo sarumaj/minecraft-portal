@@ -75,5 +75,15 @@
 <div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("upload_button") }}</button></div>
 {{ upload_box() }}</form>
 </section>
+{% if modpack_fetch %}
+<section class="card" aria-labelledby="h-catalogue">
+<div class="card-head">{{ icon("chest") }}<h2 id="h-catalogue">{{ t("modpacks_find") }}</h2></div>
+<p class="muted">{{ t("modpacks_intro") }}</p>
+{% if fetch %}<p class="callout">{{ icon("clock") }}<span>{{ t("fetch_pending", title=fetch.title, version=fetch.version_number, user=fetch.by) }}</span></p>
+{% elif fetched and fetched.result == "done" and fetched.name %}<p class="hint">{{ t("fetch_done", name=fetched.name) }}</p>
+{% elif fetched and fetched.result == "failed" %}<p class="callout">{{ icon("cross") }}<span>{{ t("fetch_failed_" + fetched.reason) }}</span></p>{% endif %}
+<p><a class="button quiet small" href="{{ here.server.href('modpacks') }}">{{ t("modpacks_open") }}</a></p>
+</section>
+{% endif %}
 {% endif %}
 {% endblock %}

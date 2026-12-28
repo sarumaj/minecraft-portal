@@ -73,7 +73,9 @@ two talk only through files ([File contracts](#file-contracts)). The host report
 - **`/s/<id>/mods` the mods page** (when the server has one, [Mods](#mods)): the extra mods
   from Modrinth the server loads besides its modpack, whether players need them too; its
   managers and the maintainers search Modrinth (filtered to the server's loader and Minecraft
-  version), add, remove and pin a version (`/s/<id>/mods/<project>`).
+  version; data packs and, on Paper or Purpur, plugins as the host takes them), see what a
+  project's newest version needs before adding it, add, remove and pin a version
+  (`/s/<id>/mods/<project>`), and a newer version of a pinned one is marked.
 - **`/s/<id>/backups` the world backups page** (its managers and the maintainers): every world
   backup with its time, why it was made and its size, its download, its restore, and a backup
   now. The last backup before a deletion (`-final`): the maintainers alone.
@@ -219,7 +221,8 @@ still answer).
 | GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                                             |
 | GET    | `/static/portal.js`                                                                                        | `view`    | the pages' script ([Progress](#progress); family, maintainers)                                                                   |
 | GET    | `/s/<id>/mods`                                                                                             | `view`    | the mods page ([Mods](#mods); family, maintainers; the search: managers, maintainers)                                            |
-| GET    | `/s/<id>/mods/<project>`                                                                                   | `view`    | a mod's versions that fit the server (managers, maintainers)                                                                     |
+| GET    | `/s/<id>/mods/<project>` (`kind`)                                                                          | `view`    | a mod's versions that fit the server and what the newest needs (managers, maintainers)                                           |
+| GET    | `/s/<id>/modpacks`, `/s/<id>/modpacks/<project>`                                                           | `view`    | Modrinth's Fabric modpacks, a modpack's versions to fetch (maintainers; the host's `modpack_fetch`)                              |
 | GET    | `/s/<id>/usage`                                                                                            | `view`    | the usage card's content alone, refreshed by the script (`SERVER_STATS_DIR`; `server.stats`)                                     |
 | GET    | `/s/<id>/log`                                                                                              | `view`    | the server's log: the host's redacted tail, refreshed by the script (`SERVER_LOGS_DIR`; `server.log`)                            |
 | GET    | `/s/<id>/log/part`                                                                                         | `view`    | the log's lines alone, for the script (`?only=problems`: errors and warnings)                                                    |
@@ -232,6 +235,7 @@ still answer).
 | POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`; with `&step=…` a resumable upload's step (JSON; Resumable uploads)         |
 | POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                                            |
 | POST   | `/packs/software` (`action`: `choose` with `choice`, `confirm`; `clear`)                                   | `packs`   | a software and version chosen or taken back (maintainers), then 303 to `/s/<id>/packs`                                           |
+| POST   | `/packs/modrinth` (a signed offer)                                                                         | `packs`   | a modpack from Modrinth left for the host to fetch (`FETCH.json`; maintainers), then 303 to `/s/<id>/packs`                      |
 | POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`; with `&step=…` a resumable upload's step (JSON)                   |
 | POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                          |
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
@@ -269,7 +273,7 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 | Rule                                                                                        | Container |
 |---------------------------------------------------------------------------------------------|-----------|
 | `` Host(…) && Path(`/join/decide`) ``                                                       | `decide`  |
-| `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/software`)) `` (the 3 paths)  | `packs`   |
+| `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/modrinth`)) `` (the 4 paths)  | `packs`   |
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
 | `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/server/world`)) `` (the 10 paths)   | `control` |
 | `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/title`)) `` (the 8 paths) | `servers` |
@@ -528,6 +532,35 @@ applies the list, so the portal offers it only where the host says it does.
   `?results=1`; without it a link, `?wait=1`), and the search form says "Searching Modrinth…".
   While the list waits for a restart, its managers see "Restart now to apply" (also beside the
   settings that wait for one); while the server sleeps, that it applies when it wakes up.
+- **Data packs and plugins:** where the host takes them (`mods.kinds`), the search switches
+  between mods and data packs (Modrinth's `project_type:datapack`, versions with the `datapack`
+  loader); a Paper or Purpur server (its software as the target's loader) searches plugins
+  (`project_type:plugin`, versions for `paper`, `spigot` or `bukkit`, on Purpur `purpur` too).
+  Each entry keeps its kind; the list shows a data pack's or plugin's beside its name.
+- **Before adding:** a found project's "Add…" opens its page, which lists what its newest
+  fitting version needs (Modrinth's `dependencies`, their titles asked in one call): required
+  ones come with it (the host installs them), optional ones may be added as well, incompatible
+  ones are marked, with a warning when one is on the list. Then "Add the newest that fits" or a
+  version.
+- **Newer versions:** for the managers, a pinned entry whose newest fitting version (a release,
+  else the newest) comes before the pin is marked "Newer: …" (the version), linking to its
+  versions. Kept answers cost nothing; at most 10 pins are asked about a page view, each counted
+  as one of the person's searches, none after Modrinth or that limit says no.
+- **Modpacks from Modrinth:** where the host fetches them (`modpack_fetch`), the pack page links
+  the maintainers to Modrinth's Fabric modpacks (`/s/<id>/modpacks`, a search; a modpack's page
+  lists its Fabric versions whose primary file at `cdn.modrinth.com` fits `MAX_UPLOAD_MB`, with its
+  Minecraft versions and size). "Fetch this version" leaves a signed request (`POST
+  /packs/modrinth`, `FETCH.json`); the host downloads and checks the file and places it as an
+  upload, checked as any other; the pack page shows the fetch under way and its result.
+
+![The mods page: the list with a data pack and "Newer" marks on pinned entries, then the search
+switched to data packs, each found one with "Add…"](docs/screenshots/mods-datapacks.png)
+
+![A mod's page: what its newest version needs (Fabric API comes with it, Mod Menu optional,
+Lithium on the list and incompatible), then its versions](docs/screenshots/mod-needs.png)
+
+![A modpack from Modrinth: its Fabric versions with their Minecraft versions and size, each with
+"Fetch this version"](docs/screenshots/modpack-fetch.png)
 
 `view` asks Modrinth (`MODRINTH_API`, with a User-Agent naming the portal and its version, and
 `MODRINTH_CONTACT` when set; through `HTTPS_PROXY` when the environment names one): at most four
@@ -1188,14 +1221,26 @@ read on every request. The portal reads these fields and ignores the others (`al
                       "address": "main.minecraft.example.org", "kind": "role|panel",
                       "state": "creating|active|deleting|failed",
                       "tier": "medium", "owner": "<person>", "managers": ["<person>"],
-                      "stale_grants": ["<person>"], "mods": {"loader": "fabric", "minecraft": "1.21.4"},
+                      "stale_grants": ["<person>"],
+                      "mods": {"loader": "fabric", "minecraft": "1.21.4", "kinds": ["mod", "datapack"]},
                       "wake_on_join": true}},
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
  "requests": {"<request id>": {"action": "create", "server": "creative", "by": "<person>",
                                "state": "queued|running|done|failed", "message": "<key>",
                                "updated": "<time>"}}},
- "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}, "wake_on_join": true}
+ "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}, "wake_on_join": true,
+ "modpack_fetch": true}
 ```
+
+**Optional, kinds of content:** a server's `mods.kinds` names what the host applies from its
+list: `mod`, `datapack`, and on a server whose `loader` is `paper` or `purpur`, `plugin` (never
+mods there, never plugins elsewhere; a `kinds` naming none of those leaves the server without a
+mods page). Without the key the list takes mods (plugins on Paper or Purpur), and the mods page
+offers no other kind; an entry of a kind the host no longer names can only be removed.
+
+**Optional, modpacks from Modrinth:** `modpack_fetch` `true` says the host fetches a modpack the
+maintainers chose from Modrinth's catalogue (`packs/<id>/FETCH.json`, below). Without it the pack
+page shows no catalogue.
 
 **Optional, wake on join:** `wake_on_join` `true` (at the top for every server, or in a server's
 entry) says the host starts a sleeping or stopped server when a player on its whitelist joins it
@@ -1468,23 +1513,25 @@ host, which applies it at the server's next start):
  "mods": [{"project": "AANobbMI", "slug": "sodium", "title": "Sodium", "version": "",
            "version_number": "", "loader": "fabric", "minecraft": "1.21.4",
            "client": "required|optional|unsupported|unknown",
-           "added_by": "<person>", "added": "2026-12-26T10:00:00Z"}]}
+           "added_by": "<person>", "added": "2026-12-26T10:00:00Z", "kind": "mod|datapack|plugin"}]}
 ```
 
 At most 100 entries, each `project` once, in the order they were added. `project` is Modrinth's
 project id (`[A-Za-z0-9]{8}`), `version` a version id (`[A-Za-z0-9]{8}`) or `""` for the newest
 version that fits; `slug` (`[A-Za-z0-9._+-]{1,64}`), `title` and `version_number` (1 to 64 printable
 characters) are for the pages alone; `loader` and `minecraft` the target the entry was chosen for (a
-pin made for another target no longer counts); `client` whether players need it. A file naming
-another `instance` (a server made again under the name) is passed over; one that is not as it should
-be is answered 503. **The host** builds itzg/minecraft-server's `MODRINTH_PROJECTS` from `project`
-and `version` alone (`<project>` or `<project>:<version>`, comma-separated; each marked optional,
-`<project>?`, so a project without a version that fits is skipped with a warning instead of stopping
-the start), checks both patterns again, drops a pin whose `loader`/`minecraft` differ from the
-server's, never uses `slug` or `title`, sets it even when the list is empty (so the image removes
-what it installed before), and adds `MODRINTH_DOWNLOAD_DEPENDENCIES=required`; nothing a person
-typed reaches the server's environment. It may report what it applied in `control-status`'s
-`server.mods` (below).
+pin made for another target no longer counts; a data pack's `loader` is `datapack`); `client`
+whether players need it; `kind` a mod (also when missing), a data pack or a plugin, one of the
+server's `mods.kinds` when it was added. A file naming another `instance` (a server made again under
+the name) is passed over; one that is not as it should be is answered 503. **The host** builds
+itzg/minecraft-server's `MODRINTH_PROJECTS` from `project` and `version` alone (`<project>` or
+`<project>:<version>`, comma-separated; each marked optional, `<project>?`, so a project without a
+version that fits is skipped with a warning instead of stopping the start; a data pack as
+`datapack:<project>?`, and an entry of a kind the server's `mods.kinds` does not name is skipped),
+checks both patterns again, drops a pin whose `loader`/`minecraft` differ from the server's, never
+uses `slug` or `title`, sets it even when the list is empty (so the image removes what it installed
+before), and adds `MODRINTH_DOWNLOAD_DEPENDENCIES=required`; nothing a person typed reaches the
+server's environment. It may report what it applied in `control-status`'s `server.mods` (below).
 
 **`<id>/requests.json`** (written by `view` alone, mode 0640, beside it `.requests.json.lock`): a
 JSON list, one object per request, appended:
@@ -1542,7 +1589,27 @@ read only and optional) is refused (`version_downgrade`).
 ![The pack page as a maintainer: the running modpack, then "Run without a modpack" with the
 world's version explained, a picker of software and Minecraft version (the host's versions of
 vanilla, Paper and Purpur, newest first, those older than the world greyed out) and the server's
-name to type](docs/screenshots/pack-vanilla.png) An upload is written as
+name to type](docs/screenshots/pack-vanilla.png)
+
+**`FETCH.json`** (optional, with `modpack_fetch`; the packs mode writes it, the host reads and
+removes it): a modpack from Modrinth the maintainers chose on `/s/<id>/modpacks/<project>`, for the
+host to download and place as an upload:
+
+```json
+{"v": 1, "instance": "<32 hex>", "by": "<person>", "at": "<time>", "project": "<8>", "version": "<8>",
+ "title": "<≤64>", "version_number": "<≤64>", "size": 27137701, "sha512": "<128 hex>",
+ "url": "https://cdn.modrinth.com/data/<project>/versions/<version>/<file>.mrpack",
+ "name": "<an upload name>"}
+```
+
+`view` took the fields from Modrinth's API (a Fabric version's primary file at Modrinth's CDN, at
+most `MAX_UPLOAD_MB`) and signed them as the mods' offers are; the packs mode writes only a signed
+offer (0640, renamed into place over an unfinished one), never calls out, and refuses a `name` an
+upload already has (`fetch_exists`). The host checks it all again, downloads the file from
+`cdn.modrinth.com` alone, at most `size` bytes, checks the SHA-512, places it as `<name>` and treats
+it as any upload; then it removes `FETCH.json` and writes `FETCH.result.json` (`{"v": 1, "at",
+"result": "done|failed", "reason": "too_big|hash|download|name|exists", "name"}`), which the pack
+page shows. An upload is written as
 `.incoming-<16 hex>.mrpack` (hidden, so the pack job passes over it, and `.mrpack`, so its tidy-up
 leaves it), checked whole, then linked to its name (never over another file, nor one differing only
 in case) and so appears at once and complete.

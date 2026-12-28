@@ -1,7 +1,7 @@
 {#- A server's extra mods (mods.py): the list (listed: mods.ModList) with whether players need
     each, its pin (outdated: made for another loader or Minecraft version) and, for its managers
     and the maintainers (may_change, token), its removal (behind a confirmation) and its versions'
-    page; whether the server runs it yet (waiting: changed since its start, reported: the host
+    page, a newer version of a pinned one (updates: mods.Version by project); whether the server runs it yet (waiting: changed since its start, reported: the host
     says what it started with; failed: those it could not install). Then the search at Modrinth
     (query; found: mods.SearchPage, offers: each hit's signed offer; search_error: a text key):
     the mods that fit the server's loader and Minecraft version (target), with their icon,
@@ -22,9 +22,10 @@
 <ul class="items mods">
 {% for mod in listed.mods %}
 <li><span class="lead"><span class="mod-icon" aria-hidden="true">{{ icon("gear") }}</span><span class="what"><strong><a href="{{ mod.page }}" rel="noreferrer noopener" target="_blank">{{ mod.title }}</a></strong>
-<small>{{ t("mod_client_" + mod.client) }}</small>
+<small>{% if mod.kind != "mod" %}{{ t("kind_tag_" + mod.kind) }} · {% endif %}{{ t("mod_client_" + mod.client) }}</small>
 <small>{% if mod.version %}{{ t("mod_pinned", version=mod.version_number) }}{% if mod.outdated(target) %} {{ t("mod_pin_outdated") }}{% endif %}{% else %}{{ t("mod_latest") }}{% endif %}</small>
-{% if mod.added_by %}<small>{{ t("mod_added_meta", user=mod.added_by, date=when(mod.added)) }}</small>{% endif %}</span></span>
+{% if mod.added_by %}<small>{{ t("mod_added_meta", user=mod.added_by, date=when(mod.added)) }}</small>{% endif %}
+{% if mod.project in updates %}<a class="badge pending" href="{{ here.server.href('mods/' + mod.project) }}" title="{{ t('mod_update_hint') }}">{{ icon("clock") }}<span>{{ t("mod_update", version=updates[mod.project].number) }}</span></a>{% endif %}</span></span>
 {% if may_change %}<span class="actions"><a class="button quiet small" href="{{ here.server.href('mods/' + mod.project) }}">{{ t("mod_versions") }}</a>
 <details class="confirm"><summary><span class="when-closed">{{ t("mod_remove") }}…</span><span class="when-open">{{ t("mod_keep") }}</span></summary>
 <div class="confirm-body"><p>{{ t("mod_remove_what", title=mod.title) }}</p>
@@ -43,8 +44,9 @@
 {% if may_change %}
 <p class="zone">{{ t("zone") }}</p>
 <section class="card" aria-labelledby="h-find">
-<div class="card-head">{{ icon("plus") }}<h2 id="h-find">{{ t("mods_find") }}</h2></div>
-<form method="get" action="{{ here.server.href('mods') }}" role="search" data-pending="{{ t('mods_searching') }}"><label for="mods-q">{{ t("mods_query") }}</label>
+<div class="card-head">{{ icon("plus") }}<h2 id="h-find">{{ t("mods_find_" + kind) }}</h2></div>
+{% if target.kinds | length > 1 %}<nav class="actions" aria-label="{{ t('mods_kinds') }}">{% for each in target.kinds %}<a class="button {{ 'go' if each == kind else 'quiet' }} small" href="{{ here.server.href('mods') }}?kind={{ each }}"{% if each == kind %} aria-current="page"{% endif %}>{{ t("kind_" + each) }}</a> {% endfor %}</nav>{% endif %}
+<form method="get" action="{{ here.server.href('mods') }}" role="search" data-pending="{{ t('mods_searching') }}"><input type="hidden" name="kind" value="{{ kind }}"><label for="mods-q">{{ t("mods_query") }}</label>
 <input type="text" id="mods-q" name="q" value="{{ query }}" maxlength="100" autocomplete="off" enterkeyhint="search">
 <div class="form-actions"><button class="go small">{{ t("mods_search") }}</button></div></form>
 {% if later %}<div class="mods-results" data-results="{{ results_href }}" data-failed="{{ t('mods_search_failed') }}" aria-live="polite">
