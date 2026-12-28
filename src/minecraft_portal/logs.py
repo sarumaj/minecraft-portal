@@ -5,6 +5,8 @@ server.log permission: its admins, owner and managers).
 - ``<id>/latest.json``: the tail of the server's output (its last LATEST_LINES lines), rewritten
   every few seconds while it runs: ``{"v": 1, "instance": "<32 hex>", "updated": "<UTC time>",
   "running": true, "started": "<UTC time>", "lines": ["…"]}``.
+- ``<id>/live-<instance>.log``: the same lines as they come, appended (live.md), rotated to
+  ``.1`` at LIVE_ROTATE: the log page's lines when it is there, and the live mode's stream of them.
 - ``<id>/failure.json``: the lines around a failure (the server's log or its crash report), beside
   the control status's result of that failure (the same ``finished_at``):
   ``{"v": 1, "finished_at": "<UTC time>", "source": "log|crash_report", "lines": ["…"]}``.
@@ -19,10 +21,12 @@ from __future__ import annotations
 import dataclasses
 import ipaddress
 import json
+import os
 import re
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, BinaryIO, cast
 
+from .packs import open_listed
 from .progress import valid_time
 from .security import Unreadable, read_capped, read_object
 
@@ -112,7 +116,7 @@ def level_of(text: str) -> str:
 def lines_of(value: Any, most: int = LINES_MAX, newest: bool = False) -> tuple[Line, ...]:
     """The strings of a list as lines (others left out), cleaned and redacted, at most most: the
     first ones, or (newest) the last ones."""
-    if not isinstance(value, list):
+    if not isinstance(value, list) or most <= 0:
         return ()
     found: list[Line] = []
     items = cast(list[Any], value)
@@ -189,3 +193,115 @@ def read_latest(folder: Path | None, instance: str) -> Tail | None:
         str(started) if valid_time(started) else "",
         lines_of(fields.get("lines"), LATEST_LINES, newest=True),
     )
+
+
+# The host's append-only tail of a server's output (live.md): the redacted lines as they come,
+# one per line, in live-<instance>.log; at LIVE_ROTATE bytes the host renames it to .1 (one kept)
+# and begins anew. A position in it is "<inode in hex>.<offset>" (an event's id on /live).
+LIVE_ROTATE = 1024 * 1024
+LIVE_READ = 256 * 1024
+POSITION = re.compile(r"^([0-9a-f]{1,16})\.(\d{1,12})$")
+
+
+@dataclasses.dataclass(frozen=True)
+class Position:
+    """Where a reader of the append-only tail is: the file's inode and the offset after the last
+    whole line read."""
+
+    inode: int
+    offset: int
+
+    def __str__(self) -> str:
+        return f"{self.inode:x}.{self.offset}"
+
+
+def parse_position(text: str) -> Position | None:
+    """A position as an event's id names it, None for anything else."""
+    match = POSITION.fullmatch(text)
+    return None if match is None else Position(int(match.group(1), 16), int(match.group(2)))
+
+
+def live_name(instance: str) -> str:
+    """The append-only tail's name for an instance (32 hex digits, checked by the callers)."""
+    return f"live-{instance}.log"
+
+
+def open_live(folder: Path, name: str) -> tuple[BinaryIO, os.stat_result] | None:
+    """A tail's file opened, never through a link, with its stat; None when there is none."""
+    opened = open_listed(folder / name)
+    if opened is None:
+        return None
+    return opened[0], os.fstat(opened[0].fileno())
+
+
+def whole_lines(data: bytes) -> tuple[list[str], int]:
+    """The whole lines of a chunk (a last one without its newline is not whole yet) and the bytes
+    they take."""
+    end = data.rfind(b"\n") + 1
+    return [line.decode("utf-8", "replace") for line in data[:end].split(b"\n")[:-1]], end
+
+
+def live_tail(folder: Path | None, instance: str, most: int = LATEST_LINES) -> tuple[tuple[Line, ...], Position] | None:
+    """The append-only tail's last lines (at most most, cleaned and redacted as lines_of) and the
+    position after them; None without the file."""
+    opened = None if folder is None else open_live(folder, live_name(instance))
+    if opened is None:
+        return None
+    file, info = opened
+    with file:
+        start = max(0, info.st_size - LIVE_READ)
+        file.seek(start)
+        data = file.read(info.st_size - start)
+    if start:
+        # The first line may be cut: it begins after the first newline.
+        cut = data.find(b"\n") + 1
+        data, start = data[cut:], start + cut
+    lines, used = whole_lines(data)
+    return lines_of(lines, most, newest=True), Position(info.st_ino, start + used)
+
+
+def live_since(
+    folder: Path | None, instance: str, position: Position
+) -> tuple[tuple[Line, ...], Position, bool] | None:
+    """The lines the append-only tail gained after position (from the rotated file first, when it
+    was rotated since), the position after them, and whether the reader must begin anew (the file
+    is another, or more came than LIVE_READ or LATEST_LINES: then its last lines); None without the
+    file."""
+    if folder is None:
+        return None
+    name = live_name(instance)
+    opened = open_live(folder, name)
+    if opened is None:
+        return None
+    file, info = opened
+    with file:
+        chunks: list[bytes] = []
+        if info.st_ino != position.inode:
+            older = open_live(folder, name + ".1")
+            if older is None or older[1].st_ino != position.inode or older[1].st_size < position.offset:
+                if older is not None:
+                    older[0].close()
+                found = live_tail(folder, instance)
+                return None if found is None else (found[0], found[1], True)
+            with older[0]:
+                older[0].seek(position.offset)
+                chunks.append(older[0].read(LIVE_READ + 1))
+            start = 0
+        elif info.st_size < position.offset:
+            found = live_tail(folder, instance)
+            return None if found is None else (found[0], found[1], True)
+        else:
+            start = position.offset
+        file.seek(start)
+        chunks.append(file.read(LIVE_READ + 1))
+    if sum(len(chunk) for chunk in chunks) > LIVE_READ:
+        found = live_tail(folder, instance)
+        return None if found is None else (found[0], found[1], True)
+    older_lines: list[str] = []
+    if len(chunks) == 2:
+        # The rotated file's rest: its last line is whole (the host rotates between lines).
+        older_lines = whole_lines(chunks[0] if chunks[0].endswith(b"\n") else chunks[0] + b"\n")[0]
+    lines, used = whole_lines(chunks[-1])
+    every = older_lines + lines
+    # More than a page keeps: its newest lines, the reader told to begin anew (none is lost unseen).
+    return lines_of(every, LATEST_LINES, newest=True), Position(info.st_ino, start + used), len(every) > LATEST_LINES

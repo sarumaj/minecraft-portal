@@ -21,7 +21,7 @@
 {%- if only %}<a class="button quiet small" href="{{ here.server.href('log') }}">{{ t("log_all") }}</a>
 {%- else %}<a class="button quiet small" href="{{ here.server.href('log') }}?only=problems">{{ t("log_problems") }}</a>{% endif %}
 </p>
-<div data-live="{{ part_href }}" data-every="{{ every }}">{{ lines(tail, only, here.server.href("log.txt")) }}</div>
+<div data-live="{{ part_href }}" data-every="{{ every }}" data-topic="log"{% if log_from %} data-log-from="{{ log_from }}"{% endif %}{% if only %} data-only="1"{% endif %}>{{ lines(tail, only, here.server.href("log.txt")) }}</div>
 </section>
 {% if remove_token is defined and not only %}
 <section class="card" aria-labelledby="h-share">

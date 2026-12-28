@@ -30,7 +30,7 @@
 {% macro card(shown) %}
 <section class="card usage" aria-labelledby="h-usage">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-usage">{{ t("usage_heading") }}</h2></div>
-<div data-live="{{ shown.href }}" data-every="{{ shown.usage.refresh if shown.usage else 30 }}" aria-live="off">{{ inner(shown) }}</div>
+<div data-live="{{ shown.href }}" data-every="{{ shown.usage.refresh if shown.usage else 30 }}" data-topic="usage" aria-live="off">{{ inner(shown) }}</div>
 </section>
 {% endmacro %}
 {% if part %}{{ inner(usage) }}{% endif %}

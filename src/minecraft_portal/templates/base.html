@@ -90,7 +90,7 @@
 </div>
 {% endif %}
 </header>
-<main id="main" data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}>
+<main id="main" data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}{% if stream %} data-stream="{{ stream }}"{% endif %}>
 {% if watch or running is not none %}<p class="callout news" aria-live="polite" data-news data-signed-out="{{ t('page_signed_out') }}" hidden>{{ icon("clock") }}<span class="news-text">{{ t("page_news") }}</span> <button type="button" class="small" data-news-show>{{ t("page_news_show") }}</button></p>{% endif %}
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>

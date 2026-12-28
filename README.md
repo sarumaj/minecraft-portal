@@ -152,18 +152,19 @@ front page) and the footer (`minecraft-portal <version>`, who is signed in).
 
 ## Modes
 
-One image, run as six containers, each with only the mounts it needs, so the one the family
-reaches with every page view can never approve a name, change a pack, import a world, act on a
-server or make or delete one:
+One image, run as six containers (a seventh, `live`, for the [live updates](#live-updates)), each
+with only the mounts it needs, so the one the family reaches with every page view can never approve
+a name, change a pack, import a world, act on a server or make or delete one:
 
-| `MODE`    | Answers                                          | Writes                               | Role checked                                         |
-|-----------|--------------------------------------------------|--------------------------------------|------------------------------------------------------|
-| `view`    | the pages, the downloads, the family's requests  | `<id>/requests.json`, profiles       | family (more for managers and maintainers)           |
-| `decide`  | the sign-up decisions                            | `<id>/decisions.json` only           | the server's managers, maintainers                   |
-| `packs`   | the maintainers' uploads and deletions, the icon | the packs' `<id>` folders only       | maintainers (the icon: managers)                     |
-| `imports` | the maintainers' world uploads and cancels       | the imports' `<id>` folders only     | maintainers                                          |
-| `control` | the starts, the server controls, the extra mods  | the control folder, `<id>/mods.json` | whitelisted players' starts, managers, maintainers   |
-| `servers` | the servers' lifecycle (create, delete, …)       | the server-requests folder only      | maintainers (a title: managers; a duplicate: owners) |
+| `MODE`    | Answers                                                                       | Writes                               | Role checked                                         |
+|-----------|-------------------------------------------------------------------------------|--------------------------------------|------------------------------------------------------|
+| `view`    | the pages, the downloads, the family's requests                               | `<id>/requests.json`, profiles       | family (more for managers and maintainers)           |
+| `decide`  | the sign-up decisions                                                         | `<id>/decisions.json` only           | the server's managers, maintainers                   |
+| `packs`   | the maintainers' uploads and deletions, the icon                              | the packs' `<id>` folders only       | maintainers (the icon: managers)                     |
+| `imports` | the maintainers' world uploads and cancels                                    | the imports' `<id>` folders only     | maintainers                                          |
+| `control` | the starts, the server controls, the extra mods                               | the control folder, `<id>/mods.json` | whitelisted players' starts, managers, maintainers   |
+| `servers` | the servers' lifecycle (create, delete, …)                                    | the server-requests folder only      | maintainers (a title: managers; a duplicate: owners) |
+| `live`    | the live updates (`/live`, Server-Sent Events; [Live updates](#live-updates)) | nothing                              | family (each topic its permission)                   |
 
 The privileged forms on the pages post to paths no page is at; the proxy sends those paths to
 the writer containers, which answer with a redirect (303) back to the server's page. Every form
@@ -233,6 +234,7 @@ still answer).
 | POST   | `/profile/notify` (`crash_mails`)                                                                          | `view`    | the person's crash mails (`PROFILES_DIR`, while the host mails crashes), then 303 to `/profile`                                       |
 | GET    | `/s/<id>/console`                                                                                          | `view`    | the console's commands sent lately with the host's answers, for the script (`server.console`)                                         |
 | GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                         |
+| GET    | `/live?s=<id>&on=<topics>`                                                                                 | `live`    | the page's live stream, Server-Sent Events ([Live updates](#live-updates); family, maintainers)                                       |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                            |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                      |
 | POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                        |
@@ -284,6 +286,7 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
 | `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/server/files`)) `` (the 11 paths)   | `control` |
 | `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/duplicate`)) `` (9 paths) | `servers` |
+| `` Host(…) && PathPrefix(`/live`) `` (no compression, no buffering)                         | `live`    |
 | `` Host(…) ``                                                                               | `view`    |
 
 ### Public front page
@@ -474,6 +477,56 @@ import page), `request-<id>` (the maintainers'), `lifecycle-<id>` (a lifecycle r
 the maintainers, and whoever may see its server's access page), `failed-<id>-…` (what ended
 badly), nobody's name, `no-store`.
 
+### Live updates
+
+With a `live` container and `LIVE=1` on `view`, a page shows changes **as the host writes them**
+instead of at its next poll. Each page of the signed-in opens one stream (`EventSource`,
+`main[data-stream]`) to **`GET /live?s=<id>&on=<topics>`**, answered by the `live` mode alone as
+`text/event-stream` (`Cache-Control: no-store`, `X-Accel-Buffering: no`):
+
+| Event      | When                                                                                                       | The page                                                                       |
+|------------|------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `hello`    | at once (`retry: 3000`; `data`: the topics it follows)                                                     | –                                                                              |
+| `progress` | `control-status`, `servers-status`, the server's import, sign-up, packs, applied or backups folder changed | asks `/progress` at once (bars, the header's list, a reload on a state change) |
+| `usage`    | `server-stats/<id>/` changed (`server.stats`)                                                              | asks its usage card again                                                      |
+| `console`  | `control-status` changed (`server.console`)                                                                | asks its console list again                                                    |
+| `log`      | the server's append-only log grew (`server.log`; [Logs](#logs))                                            | appends the new lines (`id`: where they end)                                   |
+| `end`      | after `LIVE_SECONDS`, or a right lost                                                                      | the browser opens it again (`Last-Event-ID`)                                   |
+
+- **Nothing new is shown through it:** `progress`, `usage` and `console` carry no data; the page
+  asks the portal's own, permission-checked addresses. `log` carries the lines the log page shows
+  (the host's append-only tail, cleaned and redacted again), at most 500 a time, with `reset` when
+  the reader must begin anew (the file is another, or more came at once than 256 KB or 500 lines):
+  the page then asks the log's part again, which names where its lines end
+  (`X-Portal-Log-From`), and reopens the stream from there.
+- **Who:** the person as on every page (the proxy's headers or the portal's session); a topic they
+  may not follow is left out (none left: 404); the server they may not see: 404. Their rights are
+  checked again every 30 s from the files as they are then (`people.json`, the grants, the
+  server; one lost ends the stream); a stream lasts `LIVE_SECONDS`, so the browser comes back
+  through the sign-in (and a session's end) regularly.
+- **Limits:** `LIVE_PER_PERSON` streams a person (429), `LIVE_CONNECTIONS` in all (503), both with
+  `Retry-After: 60`; a comment line every 15 s keeps the connection alive through the proxy.
+- **Resume:** a `log` event's `id` is `<inode hex>.<offset>` in the append-only tail; the browser
+  sends it back as `Last-Event-ID` when it reconnects (or `?last=` when the page opens it again,
+  starting from `data-log-from`, where the lines the page shows end), and gets the lines after it,
+  from the rotated file first when the host rotated meanwhile.
+- **How changes are seen:** one thread watches the folders with **inotify** (a folder it cannot
+  watch, not there yet or without inotify, is looked at every second) and wakes the streams that
+  follow it; a burst of writes is one event (100 ms). Events are per folder: a change of the shared
+  `control-status` tells every page that follows it, and the page asks `/progress` at most every
+  2 s, each part one ask at a time. From a file the host writes to the browser: well under a
+  second.
+- **Worker model:** the `live` mode is gunicorn's threaded worker with a thread for each stream it
+  holds (`LIVE_CONNECTIONS`, plus 4 for the health check and the refusals), in a container of its
+  own: the streams never take `view`'s threads, and `view` stays as it is.
+- **Fallback:** the pages poll as before beside the stream (their parts once a minute while it is
+  open, the log not at all); without `LIVE`, with the stream refused (tried again after a minute;
+  a lost connection: the browser's own retry after 3 s), or where the proxy buffers it, they poll
+  alone. A hidden tab closes its stream.
+- **The proxy:** route `PathPrefix(`/live`)` to `live` with the same forward authentication, no
+  compression and no buffering middleware on it (Traefik passes `text/event-stream` on at once by
+  itself), and a write timeout of 0 (Traefik's default) or above `LIVE_SECONDS`.
+
 ### Resumable uploads
 
 An upload is the one long action that runs in the browser, so the script makes it resumable:
@@ -590,60 +643,61 @@ server (`<folder>/<id>/`: layout v2), which the host makes (root-owned parents, 
 folders the portal writes belong to its user); the portal never makes, renames or removes a server's
 folder, and builds a path only from a server id the host lists.
 
-| Container path          | Host path (example)              | `view` | `decide` | `packs` | `imports` | `control` | `servers` |
-|-------------------------|----------------------------------|--------|----------|---------|-----------|-----------|-----------|
-| `/run/secrets/portal`   | the form secret (a file)         | ro     | ro       | ro      | ro        | ro        | ro        |
-| `/data/servers-status`  | `<data>/servers-status`          | ro     | ro       | ro      | ro        | ro        | ro        |
-| `/data/people`          | `<config>/people` (a folder)     | ro     | ro       | –       | –         | ro        | ro        |
-| `/data/requests`        | `<data>/signup`                  | **rw** | ro       | –       | –         | ro        | –         |
-| `/data/decisions`       | `<data>/signup-decisions`        | ro     | **rw**   | –       | –         | ro        | –         |
-| `/data/status`          | `<data>/signup-status`           | ro     | –        | –       | –         | –         | –         |
-| `/data/packs`           | `<data>/packs`                   | ro     | –        | **rw**  | –         | –         | –         |
-| `/data/applied`         | `<data>/applied` (optional)      | ro     | –        | –       | –         | –         | –         |
-| `/data/imports`         | `<data>/imports`                 | ro     | –        | –       | **rw**    | –         | –         |
-| `/data/import-status`   | `<data>/import-status`           | ro     | –        | –       | ro        | –         | –         |
-| `/data/control`         | `<data>/control` (flat)          | –      | –        | –       | –         | **rw**    | –         |
-| `/data/control-status`  | `<data>/control-status` (flat)   | ro     | –        | ro      | –         | ro        | –         |
-| `/data/backups`         | `<data>/world-backups`           | ro     | –        | –       | –         | –         | –         |
-| `/branding`             | `<config>/branding`              | ro     | –        | –       | –         | –         | –         |
-| `/data/profiles`        | `<data>/profiles` (optional)     | **rw** | –        | –       | –         | ro        | –         |
-| `/data/server-requests` | `<data>/server-requests` (flat)  | –      | –        | –       | –         | –         | **rw**    |
-| `/data/mods`            | `<data>/mods` (optional)         | ro     | –        | –       | –         | **rw**    | –         |
-| `/data/server-logs`     | `<data>/server-logs` (optional)  | ro     | –        | –       | –         | –         | –         |
-| `/data/server-stats`    | `<data>/server-stats` (optional) | ro     | –        | –       | –         | –         | –         |
-| `/data/policy`          | `<data>/policy` (optional)       | **rw** | ro       | ro      | ro        | ro        | ro        |
-| `/data/portal`          | `<data>/portal` (optional)       | **rw** | –        | –       | –         | –         | –         |
+| Container path          | Host path (example)              | `view` | `decide` | `packs` | `imports` | `control` | `servers` | `live` |
+|-------------------------|----------------------------------|--------|----------|---------|-----------|-----------|-----------|--------|
+| `/run/secrets/portal`   | the form secret (a file)         | ro     | ro       | ro      | ro        | ro        | ro        | ro     |
+| `/data/servers-status`  | `<data>/servers-status`          | ro     | ro       | ro      | ro        | ro        | ro        | ro     |
+| `/data/people`          | `<config>/people` (a folder)     | ro     | ro       | –       | –         | ro        | ro        | ro     |
+| `/data/requests`        | `<data>/signup`                  | **rw** | ro       | –       | –         | ro        | –         | –      |
+| `/data/decisions`       | `<data>/signup-decisions`        | ro     | **rw**   | –       | –         | ro        | –         | –      |
+| `/data/status`          | `<data>/signup-status`           | ro     | –        | –       | –         | –         | –         | ro     |
+| `/data/packs`           | `<data>/packs`                   | ro     | –        | **rw**  | –         | –         | –         | ro     |
+| `/data/applied`         | `<data>/applied` (optional)      | ro     | –        | –       | –         | –         | –         | ro     |
+| `/data/imports`         | `<data>/imports`                 | ro     | –        | –       | **rw**    | –         | –         | –      |
+| `/data/import-status`   | `<data>/import-status`           | ro     | –        | –       | ro        | –         | –         | ro     |
+| `/data/control`         | `<data>/control` (flat)          | –      | –        | –       | –         | **rw**    | –         | –      |
+| `/data/control-status`  | `<data>/control-status` (flat)   | ro     | –        | ro      | –         | ro        | –         | ro     |
+| `/data/backups`         | `<data>/world-backups`           | ro     | –        | –       | –         | –         | –         | ro     |
+| `/branding`             | `<config>/branding`              | ro     | –        | –       | –         | –         | –         | –      |
+| `/data/profiles`        | `<data>/profiles` (optional)     | **rw** | –        | –       | –         | ro        | –         | –      |
+| `/data/server-requests` | `<data>/server-requests` (flat)  | –      | –        | –       | –         | –         | **rw**    | –      |
+| `/data/mods`            | `<data>/mods` (optional)         | ro     | –        | –       | –         | **rw**    | –         | –      |
+| `/data/server-logs`     | `<data>/server-logs` (optional)  | ro     | –        | –       | –         | –         | –         | ro     |
+| `/data/server-stats`    | `<data>/server-stats` (optional) | ro     | –        | –       | –         | –         | –         | ro     |
+| `/data/policy`          | `<data>/policy` (optional)       | **rw** | ro       | ro      | ro        | ro        | ro        | ro     |
+| `/data/portal`          | `<data>/portal` (optional)       | **rw** | –        | –       | –         | –         | –         | –      |
 
 **rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
-parent. Every mode reads `servers-status` (which servers there are, their instances, owners and
-managers, whether the portal may write, and for `servers` the limits, the deleted servers and the
-lifecycle requests' states); `view`, `decide`, `control` and `servers` read `people.json` (the
-managers' and owners' groups, and for `servers` whom a grant or transfer may name; packs and imports
-are the maintainers' alone, by the headers). `servers` writes only the flat `server-requests` folder
-(25565, 0750), like `control` its own. `decide` reads the requests (to decide on what the page
-showed); `control` reads the sign-ups (who is on a server's whitelist); `packs` reads `CURRENT.txt`
-in the server's packs folder (to never delete the server's pack) and, optionally, the control
-status (to refuse a software or version older than the world; without it the host alone refuses
-it); `imports` reads the host's status
-(to cancel only an import that waits, and to count those not finished); `control` reads the host's
-control status (to start only a server that does not run, and to count the requests not finished).
-The statuses are the host's alone, in folders of their own that no container writes: none can report
-an import done or a server online. `view` reads the world backups for their download (the host makes
-them readable by the portal's user). `people.json` is mounted as its folder, so the host's atomic
-replace of the file is seen without a restart. The folders a mode writes must belong to the user it
-runs as (25565, the image's default). The optional profiles folder (`PROFILES_DIR`, flat, 25565,
-0750) holds `profiles.json`, which `view` writes and `control` reads (the names that let a person
-start a server). The optional portal folder (`PORTAL_DB`, 25565, 0700) holds the portal's SQLite
-database (with its `-wal` and `-shm` files), mounted in `view` alone; the optional policy folder
-(`POLICY_FILE`, 25565, 0750) holds the policy snapshot `view` writes and every other mode (and the
-engine) reads ([Roles and permissions](#roles-and-permissions)). The optional mods folder
-(`MODS_DIR`, a folder per server the host makes, 25565, 0750) holds each server's `mods.json`, which
-`control` writes and `view` and the host read ([Mods](#mods)). The root file system can be read-only
-(`read_only: true`); nothing else is written, no `/tmp` needed (gunicorn's worker heartbeat goes to
-`/dev/shm`, the tmpfs every container has). No network egress is needed: each container joins a
-network with the proxy alone (but `view`'s lookup of a profile's new Minecraft name at Mojang, with
-`PROFILES_DIR` and `MOJANG_CHECK=1`: [People and roles](#people-and-roles); and `view`'s search at
-Modrinth's API with `MODS_DIR`: [Mods](#mods)).
+parent. `live` (optional) reads its folders only to see them change and to read the log's
+append-only tail; it writes nothing. Every mode reads `servers-status` (which servers there are,
+their instances, owners and managers, whether the portal may write, and for `servers` the limits,
+the deleted servers and the lifecycle requests' states); `view`, `decide`, `control` and `servers`
+read `people.json` (the managers' and owners' groups, and for `servers` whom a grant or transfer may
+name; packs and imports are the maintainers' alone, by the headers). `servers` writes only the flat
+`server-requests` folder (25565, 0750), like `control` its own. `decide` reads the requests (to
+decide on what the page showed); `control` reads the sign-ups (who is on a server's whitelist);
+`packs` reads `CURRENT.txt` in the server's packs folder (to never delete the server's pack) and,
+optionally, the control status (to refuse a software or version older than the world; without it the
+host alone refuses it); `imports` reads the host's status (to cancel only an import that waits, and
+to count those not finished); `control` reads the host's control status (to start only a server that
+does not run, and to count the requests not finished). The statuses are the host's alone, in folders
+of their own that no container writes: none can report an import done or a server online. `view`
+reads the world backups for their download (the host makes them readable by the portal's user).
+`people.json` is mounted as its folder, so the host's atomic replace of the file is seen without a
+restart. The folders a mode writes must belong to the user it runs as (25565, the image's default).
+The optional profiles folder (`PROFILES_DIR`, flat, 25565, 0750) holds `profiles.json`, which `view`
+writes and `control` reads (the names that let a person start a server). The optional portal folder
+(`PORTAL_DB`, 25565, 0700) holds the portal's SQLite database (with its `-wal` and `-shm` files),
+mounted in `view` alone; the optional policy folder (`POLICY_FILE`, 25565, 0750) holds the policy
+snapshot `view` writes and every other mode (and the engine) reads ([Roles and
+permissions](#roles-and-permissions)). The optional mods folder (`MODS_DIR`, a folder per server the
+host makes, 25565, 0750) holds each server's `mods.json`, which `control` writes and `view` and the
+host read ([Mods](#mods)). The root file system can be read-only (`read_only: true`); nothing else
+is written, no `/tmp` needed (gunicorn's worker heartbeat goes to `/dev/shm`, the tmpfs every
+container has). No network egress is needed: each container joins a network with the proxy alone
+(but `view`'s lookup of a profile's new Minecraft name at Mojang, with `PROFILES_DIR` and
+`MOJANG_CHECK=1`: [People and roles](#people-and-roles); and `view`'s search at Modrinth's API with
+`MODS_DIR`: [Mods](#mods)).
 
 ## Environment
 
@@ -711,6 +765,10 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `MAX_IMPORT_MB`                     | `4096`                               | a world's archive's largest size (MB, 10^6 bytes)                                                                |
 | `IMPORT_SECONDS`                    | `7200`                               | the time a world's upload may take                                                                               |
 | `MAX_CONNECTIONS`                   | `32`                                 | connections served at once (more wait in the queue)                                                              |
+| `LIVE`                              | `0`                                  | `1`: `view`'s pages open the live stream (the proxy sends `/live` to the `live` container)                       |
+| `LIVE_CONNECTIONS`                  | `64`                                 | `live`: streams held at once (a thread each; more: 503 and the pages poll)                                       |
+| `LIVE_PER_PERSON`                   | `6`                                  | `live`: a person's streams at once (their tabs; more: 429 and those tabs poll)                                   |
+| `LIVE_SECONDS`                      | `300`                                | `live`: how long a stream lasts before the browser opens it again (at least 30)                                  |
 | `PORT`                              | `8080`                               | the port                                                                                                         |
 | `TITLE`                             | `Minecraft`                          | the name in the header and the tab                                                                               |
 | `SIGN_OUT_URL`                      | (none: no link)                      | the header's sign-out link, an `https://` address (see below)                                                    |
@@ -1450,6 +1508,14 @@ shows them numbered with errors and warnings marked, the newest at the bottom; t
 `/s/<id>/log/part` again every 5 s while the server runs (every 30 s while it does not) and keeps
 the list at its end unless the reader scrolled up. "Errors and warnings" (`?only=problems`) shows
 those alone, their numbers kept; `/s/<id>/log.txt` downloads every line as text.
+
+**`server-logs/<id>/live-<instance>.log`** (optional, the host's, read only by `view` and `live`):
+the same redacted lines **appended as the server prints them** (within a second), one per line,
+`\n` at each end, never rewritten; at 1 MiB, and at each new run of the server, the host renames it
+to `live-<instance>.log.1` (between two lines; one kept) and begins a new one. When it is there the
+log page's lines come from its end (its last 500, read from its last 256 KB; `latest.json` still
+gives `running`, `started` and `updated`), and the [live updates](#live-updates) stream its new
+lines; a last line without its `\n` waits until it is whole.
 
 ![The log page of a running server: twenty numbered lines of its output, a mod's warning and the
 server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
@@ -2244,6 +2310,27 @@ services:
       - *people
       - /srv/minecraft/data/server-requests:/data/server-requests
     networks: [minecraft-portal-servers]
+  portal-live:   # optional: the live updates (with LIVE: "1" on portal; the proxy's /live route)
+    <<: *portal
+    environment:
+      <<: *env
+      MODE: live
+      APPLIED_DIR: /data/applied
+      SERVER_LOGS_DIR: /data/server-logs
+      SERVER_STATS_DIR: /data/server-stats
+    volumes:
+      - *secret
+      - *status
+      - *people
+      - /srv/minecraft/data/control-status:/data/control-status:ro
+      - /srv/minecraft/data/server-logs:/data/server-logs:ro
+      - /srv/minecraft/data/server-stats:/data/server-stats:ro
+      - /srv/minecraft/data/import-status:/data/import-status:ro
+      - /srv/minecraft/data/signup-status:/data/status:ro
+      - /srv/minecraft/data/packs:/data/packs:ro
+      - /srv/minecraft/data/world-backups:/data/backups:ro
+      - /srv/minecraft/data/applied:/data/applied:ro
+    networks: [minecraft-portal-live]
 networks:      # each shared with the proxy alone, internal (no way out); fixed names
   minecraft-portal: {name: minecraft-portal, internal: true}
   minecraft-portal-decide: {name: minecraft-portal-decide, internal: true}
@@ -2251,6 +2338,7 @@ networks:      # each shared with the proxy alone, internal (no way out); fixed 
   minecraft-portal-imports: {name: minecraft-portal-imports, internal: true}
   minecraft-portal-control: {name: minecraft-portal-control, internal: true}
   minecraft-portal-servers: {name: minecraft-portal-servers, internal: true}
+  minecraft-portal-live: {name: minecraft-portal-live, internal: true}
 ```
 
 The proxy joins these six networks (in its own Compose project as `external` networks, by the
@@ -2277,6 +2365,7 @@ http:
     minecraft-portal-imports: {loadBalancer: {servers: [{url: "http://portal-imports:8080"}]}}
     minecraft-portal-control: {loadBalancer: {servers: [{url: "http://portal-control:8080"}]}}
     minecraft-portal-servers: {loadBalancer: {servers: [{url: "http://portal-servers:8080"}]}}
+    minecraft-portal-live: {loadBalancer: {servers: [{url: "http://portal-live:8080"}]}}
   routers:
     minecraft-view:
       entryPoints: [https]
@@ -2320,6 +2409,12 @@ http:
         || Path(`/servers/transfer`) || Path(`/servers/tier`) || Path(`/servers/title`))
       middlewares: [minecraft-auth]
       service: minecraft-portal-servers
+      tls: {certresolver: letsencrypt}
+    minecraft-live:   # no compress or buffering middleware here: events must pass at once
+      entryPoints: [https]
+      rule: Host(`portal.example.org`) && PathPrefix(`/live`)
+      middlewares: [minecraft-auth]
+      service: minecraft-portal-live
       tls: {certresolver: letsencrypt}
 ```
 

@@ -128,6 +128,7 @@ from . import (
     icons,
     imports,
     lifecycle,
+    live,
     logs,
     logshare,
     mailer,
@@ -272,6 +273,16 @@ PURPOSE_SHARE = "log-share"
 SHARES_PER_HOUR = 5
 SHARE_SHOWN = 86400
 PURPOSE_NOTIFY = "notify"
+# Live updates (MODE=live, live.py): each topic a stream may follow with the permission it needs
+# ("" none beyond the server's view), the browser's wait before it opens a stream again, the
+# heartbeat, how often a stream checks the person's rights again, and a burst's wait.
+LIVE_TOPICS = {"progress": "", "usage": "server.stats", "console": "server.console", "log": "server.log"}
+LIVE_RETRY_MS = 3000
+LIVE_HEARTBEAT = 15.0
+LIVE_RECHECK = 30.0
+LIVE_DEBOUNCE = 0.1
+# The topics each page follows besides progress (live.md).
+PAGE_TOPICS = {"server.html": ("usage",), "log.html": ("log", "console")}
 # How long the backups page offers the person's newest backup as ready to download, in seconds.
 READY_SECONDS = 3600
 SEARCHES_PER_MINUTE = 20
@@ -654,6 +665,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.share_limit = Limit(SHARES_PER_HOUR, 3600.0)
         self.shares: dict[tuple[str, str], list[logshare.Shared]] = {}
         self.shares_lock = threading.Lock()
+        # The live mode: its folders' watcher and its streams' slots.
+        self.watcher = live.Watcher()
+        self.slots = live.Slots(config.live_connections, config.live_per_person)
         # The mods pages' search at Modrinth (view), its answers kept, and each person's searches.
         self.modrinth = mods.Modrinth(config.modrinth_api, config.modrinth_contact)
         # Who may do what (policy.py: Casbin's enforcer, the grants of the policy snapshot), and
@@ -730,21 +744,24 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         found = g.get("person")
         if isinstance(found, policy.Person):
             return found
-        user, groups = who().user or "", who().groups
-        if who().local:
+        g.person = found = self.person_of(who())
+        return found
+
+    def person_of(self, signed_in: Who) -> policy.Person:
+        """A sign-in's person as the rules see them now (person; people.json read again)."""
+        user, groups = signed_in.user or "", signed_in.groups
+        if signed_in.local:
             # A local account: its grants alone, under its session's generation (never an admin,
             # never a global role: policy.py).
-            g.person = found = policy.Person(user, local=True, subject=f"{user}:{who().generation}")
-            return found
+            return policy.Person(user, local=True, subject=f"{user}:{signed_in.generation}")
         people = self.people()
         player = bool(groups & self.config.player_groups)
-        g.person = found = policy.Person(
+        return policy.Person(
             user=user,
             admin=bool(groups & self.config.admin_groups) and servers.in_people(people, user, self.config.admin_groups),
             player=player,
             host_player=player and servers.in_people(people, user, self.config.player_groups),
         )
-        return found
 
     def local_who(self, account_id: str, generation: int, signed_in: float = 0.0) -> Who:
         """A local account's session's person: in view (the database's) while its account is there,
@@ -899,10 +916,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
                 else ""
             ),
             running=self.running(status, bool(name) and not context["public"]),
+            stream=self.stream_href(template, status, here, bool(name) and not context["public"]),
             version=__version__,
             **context,
         )
         return Response(html, status, content_type="text/html; charset=utf-8")
+
+    def stream_href(self, template: str, status: int, here: Here | None, person: bool) -> str:
+        """The address of the live stream a page opens (LIVE=1, view's pages of the signed-in): its
+        server and the topics it shows (progress, and PAGE_TOPICS'); "" for none."""
+        if not self.config.live or self.config.mode != "view" or not person or status >= 400:
+            return ""
+        topics = ",".join(("progress", *PAGE_TOPICS.get(template, ())))
+        query = urllib.parse.urlencode({"s": here.server.id, "on": topics} if here else {"on": topics}, safe=",")
+        return f"/live?{query}"
 
     def running(self, status: int, person: bool) -> list[ui.Op] | None:
         """What is under way for the header's list on a page of the signed-in (view's pages, not
@@ -1035,28 +1062,41 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(every), "Cache-Control": "no-store"}
         return Response(html, 200, headers, content_type="text/html; charset=utf-8")
 
-    def log_visit(self, server_id: str) -> tuple[Here, logs.Tail | None, bool] | Response:
-        """A log page's checks (server.log; 404 without SERVER_LOGS_DIR), the host's tail and
-        whether the errors and warnings alone are asked for (?only=problems)."""
+    def log_visit(self, server_id: str) -> tuple[Here, logs.Tail | None, bool, str] | Response:
+        """A log page's checks (server.log; 404 without SERVER_LOGS_DIR), the host's tail, whether
+        the errors and warnings alone are asked for (?only=problems), and where the tail's lines end
+        in the append-only tail ("" without one: log_tail)."""
         here = self.visit(server_id, "server.log")
         if isinstance(here, Response):
             return here
         folder = paths_of(self.config, here.server.id).logs
         if folder is None:
             return self.page_error(404, "not_found", here)
-        return here, logs.read_latest(folder, here.server.instance), request.args.get("only") == "problems"
+        tail, end = self.log_tail(folder, here.server.instance)
+        return here, tail, request.args.get("only") == "problems", end
+
+    @staticmethod
+    def log_tail(folder: Path, instance: str) -> tuple[logs.Tail | None, str]:
+        """The host's tail of a server's output (its state from latest.json), its lines from the
+        append-only tail when the host keeps one (live.md), and where those end ("" otherwise)."""
+        tail = logs.read_latest(folder, instance)
+        found = logs.live_tail(folder, instance)
+        if tail is None or found is None:
+            return tail, ""
+        return dataclasses.replace(tail, lines=found[0]), str(found[1])
 
     def log_page(self, server_id: str) -> Response:
         """A server's log page: the host's redacted tail, refreshed by portal.js while it runs."""
         visited = self.log_visit(server_id)
         if isinstance(visited, Response):
             return visited
-        here, tail, only = visited
+        here, tail, only, end = visited
         return self.page(
             "log.html",
             here=here,
             tail=tail,
             only=only,
+            log_from=end,
             every=log_every(tail),
             part_href=log_part_href(here, only),
             message=self.message(),
@@ -1100,10 +1140,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         visited = self.log_visit(server_id)
         if isinstance(visited, Response):
             return visited
-        here, tail, only = visited
+        here, tail, only, end = visited
         download = here.server.href("log.txt")
         html = render_template("log_lines.html", t=self.words, tail=tail, only=only, part=True, download_href=download)
         headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(log_every(tail)), "Cache-Control": "no-store"}
+        if end:
+            # Where the lines end in the append-only tail: the live stream goes on from there.
+            headers["X-Portal-Log-From"] = end
         return Response(html, 200, headers, content_type="text/html; charset=utf-8")
 
     def log_download(self, server_id: str) -> Response:
@@ -1111,7 +1154,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         visited = self.log_visit(server_id)
         if isinstance(visited, Response):
             return visited
-        here, tail, _ = visited
+        here, tail, _, _ = visited
         if tail is None:
             return self.page_error(404, "not_found", here)
         headers = {
@@ -1168,7 +1211,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return see_other(f"{page}?m=read_only")
         if form.get("confirm") != "1":
             return see_other(f"{page}?m=share_confirm")
-        tail = logs.read_latest(folder, here.server.instance)
+        tail = self.log_tail(folder, here.server.instance)[0]
         if tail is None or not tail.lines:
             return see_other(f"{page}?m=share_empty")
         if not self.share_limit.allow(here.user, now):
@@ -1224,6 +1267,144 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         none): its time in the query, so a new one is fetched anew."""
         found = packs.read_icon(self.paths(here).packs, icons.UPLOAD_MAX) if here.all.icon else None
         return "" if found is None else f"{here.server.href('icon.png')}?v={int(found[1])}"
+
+    # Live updates (MODE=live, live.py): /live's Server-Sent Events.
+
+    def live_topics(self, here: Here | None) -> dict[str, list[Path]]:
+        """The topics a stream may follow for this person (none for a server they may not see),
+        each with the folders whose changes it reports: progress (the control and servers status,
+        and the server's own progress files), usage (server.stats, SERVER_STATS_DIR), console
+        (server.console) and log (server.log, SERVER_LOGS_DIR)."""
+        config = self.config
+        found: dict[str, list[Path]] = {
+            "progress": [config.control_status_file.parent, config.servers_status_file.parent]
+        }
+        if here is None:
+            return found
+        files = self.paths(here)
+        found["progress"] += [files.import_status.parent, files.accounts.parent, files.packs, files.backups]
+        if files.applied is not None:
+            found["progress"].append(files.applied)
+        if files.stats is not None and "server.stats" in here.can:
+            found["usage"] = [files.stats]
+        if "server.console" in here.can:
+            found["console"] = [config.control_status_file.parent]
+        if files.logs is not None and "server.log" in here.can:
+            found["log"] = [files.logs]
+        return found
+
+    def live_stream(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """GET /live (MODE=live): a stream of Server-Sent Events for a page (s: its server, on: the
+        topics it shows, comma-separated), those of live_topics the person may follow (others left
+        out; none: 404); from the log's position in Last-Event-ID, else ?last=. At most
+        LIVE_CONNECTIONS at once, LIVE_PER_PERSON a person (429, 503: the page keeps polling)."""
+        if not self.member():
+            return plain(403, "forbidden\n")
+        server_id = request.args.get("s", "")
+        here = self.here(server_id) if server_id else None
+        if server_id and (here is None or "server.view" not in here.can):
+            return plain(404, "not found\n")
+        allowed = self.live_topics(here)
+        asked = [topic for topic in request.args.get("on", "progress").split(",") if topic in allowed]
+        topics = {topic: allowed[topic] for topic in dict.fromkeys(asked)}
+        if not topics:
+            return plain(404, "not found\n")
+        position = logs.parse_position(request.headers.get("Last-Event-ID", "") or request.args.get("last", ""))
+        person = self.person()
+        refused = self.slots.take(person.user)
+        if refused:
+            status = 429 if refused == "person" else 503
+            return plain(status, f"{self.words('too_many')}\n", **{"Retry-After": "60"})
+        events = self.live_events(topics, here, who(), position)
+        headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+        body = live.Stream(events, functools.partial(self.slots.give_back, person.user))
+        return Response(body, 200, headers, content_type="text/event-stream; charset=utf-8", direct_passthrough=True)
+
+    def live_still(self, signed_in: Who, here: Here | None, topics: Sequence[str]) -> bool:
+        """Whether the person may still follow the stream's topics (people.json, the grants and the
+        server read again: its server listed, of the same instance, their permissions there):
+        checked again every LIVE_RECHECK seconds; not when a file cannot be read."""
+        try:
+            every = self.servers()
+            person = self.person_of(signed_in)
+        except Unreadable, servers.UpdatePending:
+            return False
+        if not self.policy.member(person):
+            return False
+        if here is None:
+            return True
+        server = every.get(here.server.id)
+        needed = [LIVE_TOPICS[topic] for topic in topics if LIVE_TOPICS[topic]]
+        return (
+            server is not None
+            and server.instance == here.server.instance
+            and all(self.policy.allowed(person, permission, server) for permission in ["server.view", *needed])
+        )
+
+    def live_events(  # pylint: disable=too-many-locals,too-many-branches  # the stream's state
+        self,
+        topics: dict[str, list[Path]],
+        here: Here | None,
+        signed_in: Who,
+        position: logs.Position | None,
+    ) -> Iterator[bytes]:
+        """The stream's events: hello (the topics; the retry), the log's lines after position (when
+        given), then each topic's change as it comes (log: its new lines), a ping every
+        LIVE_HEARTBEAT seconds, the person's rights checked again every LIVE_RECHECK; it ends after
+        LIVE_SECONDS (the browser opens it again) or when they no longer hold."""
+        watcher, clock = self.watcher, time.monotonic
+        folders = {folder for found in topics.values() for folder in found}
+        watcher.add(folders)
+        seen = watcher.snapshot(folders)
+        # Where the log is now (or the lines after the position given), before anything is sent.
+        log_folder = topics["log"][0] if "log" in topics else None
+        instance = here.server.instance if here is not None else ""
+        chunk = b""
+        if log_folder is not None:
+            if position is None:
+                found = logs.live_tail(log_folder, instance, 0)
+                position = found[1] if found is not None else logs.Position(0, 0)
+            else:
+                position, chunk = self.live_log(log_folder, instance, position)
+        yield live.event("hello", json.dumps({"topics": list(topics)}), retry=LIVE_RETRY_MS)
+        if chunk:
+            yield chunk
+        started = checked = clock()
+        while clock() - started < self.config.live_seconds:
+            changed = watcher.wait(seen, min(LIVE_HEARTBEAT, max(0.0, self.config.live_seconds - (clock() - started))))
+            if clock() - checked >= LIVE_RECHECK:
+                checked = clock()
+                if not self.live_still(signed_in, here, list(topics)):
+                    break
+            if not changed:
+                yield live.PING
+                continue
+            # A burst of writes (a file written, then renamed) is one change.
+            time.sleep(LIVE_DEBOUNCE)
+            now = watcher.snapshot(folders)
+            changed = {folder for folder in folders if now[folder] != seen[folder]}
+            seen = now
+            for topic, found in topics.items():
+                if not changed & set(found):
+                    continue
+                if topic == "log" and log_folder is not None and position is not None:
+                    position, chunk = self.live_log(log_folder, instance, position)
+                    if chunk:
+                        yield chunk
+                else:
+                    yield live.event(topic, "{}")
+        yield live.event("end", "{}")
+
+    def live_log(self, folder: Path, instance: str, position: logs.Position) -> tuple[logs.Position, bytes]:
+        """The log's lines after position as an event (b"" when there are none) and the position after them."""
+        found = logs.live_since(folder, instance, position)
+        if found is None:
+            return position, b""
+        lines, after, reset = found
+        if not lines and not reset:
+            return after, b""
+        data = {"lines": [{"t": line.text, "l": line.level} for line in lines], "reset": reset}
+        return after, live.event("log", json.dumps(data), event_id=str(after))
 
     def pack_download(self, name: str) -> Response:
         """A server's current modpack for anybody (/p/<id>.mrpack; who(): nobody), under its own
@@ -5051,6 +5232,8 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/healthz", "healthz", lambda: plain(200, "ok\n") if worker.healthy() else plain(503, "stuck\n"))
     else:
         route("/healthz", "healthz", lambda: plain(200, "ok\n"))
+    if config.mode == "live":
+        route("/live", "live", portal.live_stream)
     for path in (*WRITER_PATHS, *LIFECYCLE_PATHS):
         route(path, path, functools.partial(portal.writer, path), ("GET", "POST"))
     if view and portal.client is not None:
