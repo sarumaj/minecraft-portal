@@ -73,7 +73,8 @@ ETA_MAX = 86_400
 STALE_SECONDS = 600
 # An operation's outcome (a result): its kinds, states and the reasons the pages have a text for
 # (result_reason_<key>; another one: a generic text), and how long a failure is shown.
-RESULT_KINDS = frozenset({"pack", "start", "restart", "backup", "restore", "mods", "import"})
+# crash: the server stopped by itself while it ran (no job of the portal's).
+RESULT_KINDS = frozenset({"pack", "start", "restart", "backup", "restore", "mods", "import", "crash"})
 RESULT_STATES = frozenset({"done", "failed"})
 REASONS = frozenset(
     {
@@ -91,7 +92,30 @@ REASONS = frozenset(
 )
 # A failed result's finer cause (result_detail_<key>; another one: nothing more said), and the
 # mod it names (a Fabric mod id as the server's log has it).
-DETAILS = frozenset({"oom", "java_version", "missing_dependency", "incompatible_mod"})
+DETAILS = frozenset(
+    {
+        "oom",
+        "java_version",
+        "missing_dependency",
+        "incompatible_mod",
+        # A modpack or vanilla for an older Minecraft than the world last ran (never loaded).
+        "downgrade",
+        # The maintainers' choice (vanilla's VANILLA.json) is none the host understands.
+        "bad_choice",
+        # A Minecraft version the proxy (or the host's table) does not support.
+        "unsupported_version",
+        # The server's port is taken by another program.
+        "port_in_use",
+        # The world's files are damaged (level.dat or a region the server cannot read).
+        "world_corrupt",
+        # A mod crashed the running server (the crash report names it: mod).
+        "mod_crash",
+        # The server hung (a tick took too long: Minecraft's watchdog stopped it).
+        "watchdog",
+    }
+)
+# The details that name a mod (mod), each with its own text then (result_detail_<key>_mod).
+MOD_DETAILS = frozenset({"missing_dependency", "incompatible_mod", "mod_crash"})
 MOD_ID = re.compile(r"^[a-z0-9_.-]{1,64}$")
 RESULT_SHOWN = 86_400
 PACK_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,95}$")

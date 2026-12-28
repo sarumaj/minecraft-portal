@@ -530,6 +530,7 @@ folder, and builds a path only from a server id the host lists.
 | `/data/profiles`        | `<data>/profiles` (optional)    | **rw** | –        | –       | –         | ro        | –         |
 | `/data/server-requests` | `<data>/server-requests` (flat) | –      | –        | –       | –         | –         | **rw**    |
 | `/data/mods`            | `<data>/mods` (optional)        | ro     | –        | –       | –         | **rw**    | –         |
+| `/data/server-logs`     | `<data>/server-logs` (optional) | ro     | –        | –       | –         | –         | –         |
 | `/data/policy`          | `<data>/policy` (optional)      | **rw** | ro       | ro      | ro        | ro        | ro        |
 | `/data/portal`          | `<data>/portal` (optional)      | **rw** | –        | –       | –         | –         | –         |
 
@@ -612,6 +613,7 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `OAUTH2_DISCORD_CLIENT_SECRET_FILE` | (none)                               | a file with its client secret (else `OAUTH2_DISCORD_CLIENT_SECRET`)                                              |
 | `OAUTH2_DISCORD_REDIRECT_URI`       | `<PUBLIC_URL>/auth/discord/callback` | the redirect URI registered at Discord, when another than the portal's own                                       |
 | `MODS_DIR`                          | (none: no mods pages)                | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
+| `SERVER_LOGS_DIR`                   | (none: no log shown)                 | the host's redacted log files, `<id>/failure.json` (`view` reads; [Logs](#logs))                                 |
 | `MODRINTH_API`                      | `https://api.modrinth.com/v2`        | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`                  | (none)                               | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
 | `MOJANG_CHECK`                      | `1`                                  | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
@@ -739,6 +741,7 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `server.backups`         | manager        | the backups page, a download, a backup now         |
 | `server.title`           | manager        | the title                                          |
 | `server.access`          | manager        | the access page                                    |
+| `server.log`             | manager        | the log: a failure's lines, the log page           |
 | `server.backups.restore` | owner          | a restore                                          |
 | `server.packs.upload`    | owner          | a modpack uploaded or deleted                      |
 | `server.import`          | owner          | a world imported or its import cancelled           |
@@ -1241,19 +1244,46 @@ outcome of a server's last job beside its state, replacing it with the next job'
            "rolled_back_to": "Family 1.0.mrpack", "finished_at": "2026-12-26T10:04:00Z"}
 ```
 
-`kind` one of `pack` (a modpack switch), `start`, `restart`, `backup`, `restore`, `mods`, `import`;
+`kind` one of `pack` (a modpack switch), `start`, `restart`, `backup`, `restore`, `mods`, `import`,
+`crash` (the server stopped by itself while it ran);
 `state` `done` or `failed`; `finished_at` required (the time it ended); optional `stage` (the stage
 key it failed in), `reason` (`version_mismatch`, `loader_mismatch`, `download_failed`, `unhealthy`,
 `backup_failed`, `copy_failed`, `no_space`, `stop_failed`, `timeout`, `error`; another key reads as
-`error`), `detail` (a finer cause: `oom`, `java_version`, `missing_dependency`, `incompatible_mod`;
-another key adds nothing), `mod` (the mod it names, `[a-z0-9_.-]{1,64}`, with `missing_dependency`
-or `incompatible_mod`) and `rolled_back_to` (the pack the server went back to, an upload's name). A
-`failed` one is shown for a day after it ended, to everyone who sees the server, as an alert on the
-server page (and, a modpack switch's, on the modpack page) and in the top bar's list, with a Dismiss
-button (the script; remembered by the browser): what failed and at which step, why in plain words,
-the pack it went back to, and what to do (a detail's own advice: a bigger memory tier, the mod to
-add or remove). The pack job's `applied/<id>/.failed` marker (below) is shown the same way, as long
-as the host keeps it, also from a host that writes no `result`.
+`error`), `detail` (a finer cause: `oom`, `java_version`, `missing_dependency`, `incompatible_mod`,
+`downgrade`, `bad_choice`, `unsupported_version`, `port_in_use`, `world_corrupt`, `mod_crash`,
+`watchdog`; another key adds nothing), `mod` (the mod it names, `[a-z0-9_.-]{1,64}`, with
+`missing_dependency`, `incompatible_mod` or `mod_crash`) and `rolled_back_to` (the pack the server
+went back to, an upload's name). A `failed` one is shown for a day after it ended, to everyone who
+sees the server, as an alert on the server page (and, a modpack switch's, on the modpack page) and
+in the top bar's list, with a Dismiss button (the script; remembered by the browser): what failed
+and at which step, why in plain words, the pack it went back to, and what to do (a detail's own
+advice: a bigger memory tier, the mod to add or remove; else the reason's). For those who may read
+the server's log (`server.log`), the alert on the page also holds the host's lines around the
+failure ([Logs](#logs)). The pack job's `applied/<id>/.failed` marker (below) is shown the same
+way, as long as the host keeps it, also from a host that writes no `result`.
+
+### Logs
+
+**`server-logs/<id>/failure.json`** (optional, `SERVER_LOGS_DIR`, the host's, read only by `view`,
+at most 256 KB): the lines around a server's last failure, from its log or its crash report,
+**redacted by the host** before the portal can read them:
+
+```json
+{"v": 1, "finished_at": "2026-12-26T10:04:00Z", "source": "log|crash_report",
+ "lines": ["[10:04:00] [main/ERROR]: Mod create requires flywheel 1.0"]}
+```
+
+`finished_at` is the `result`'s (lines of another failure are not shown); at most 200 lines of
+at most 500 characters (longer ones are cut), control characters dropped. They are shown, numbered
+and with errors (`ERROR`, `FATAL`, exceptions, stack traces) and warnings marked, behind "The
+server's log around it" in the failure's alert, to the admins, the server's owner and its managers
+(`server.log`) alone: logs name players and may hold chat.
+
+**Redaction.** The host masks before writing (its rule): IP addresses (v4 and v6), mail addresses,
+values given as `password=`, `secret:`, `token=`, `api_key`, `access_key`, `authorization`,
+`rcon.password` and the like, `Bearer` and `Basic` credentials, and long runs of key-like characters
+(32 or more letters, digits, `+`, `=`, `_`). The portal applies the same rules again to every line
+as a second net (`logs.py`); player names, UUIDs, versions and Java class names stay.
 
 **`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside
 it `.profiles.json.lock`, renamed into place, 0640, at most 1.5 MB; read by `view` and `control`): a

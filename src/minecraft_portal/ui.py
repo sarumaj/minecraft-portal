@@ -16,8 +16,9 @@ from markupsafe import Markup, escape
 
 from .texts import TEXTS
 from .control import parse_time
+from .logs import Excerpt
 from .packs import Pack, safe_name
-from .progress import Progress, Result
+from .progress import MOD_DETAILS, Progress, Result
 from .servers import Server
 from .signup import DECISIONS, Json
 from .software import Software, vanilla_version
@@ -424,6 +425,10 @@ class Op:  # pylint: disable=too-many-instance-attributes  # what a bar and the 
     refresh: int | None = None
     # The seconds left of a step that ends by itself (a countdown, counted down by portal.js).
     ends: int | None = None
+    # A failure's: what to do ("" the generic text), and the host's log lines around it (for
+    # those who may read the server's log; None: none shown). Pages alone, not /progress.
+    advice: str = ""
+    excerpt: Excerpt | None = None
 
     def as_json(self) -> dict[str, object]:
         """What /progress reports of it (the texts already made)."""
@@ -495,15 +500,27 @@ def make_op(  # pylint: disable=too-many-arguments,too-many-positional-arguments
 def failure_text(words: Words, result: Result) -> str:
     """A failed operation's text: what failed and in which stage, why, and the pack it went back to."""
     kind = words.plain(f"result_kind_{result.kind}")
-    if result.stage:
+    if result.kind == "crash":
+        parts = [words.plain("result_crashed")]
+    elif result.stage:
         parts = [words.plain("result_failed_in", kind=kind, stage=words.plain(f"stage_{result.stage}"))]
     else:
         parts = [words.plain("result_failed", kind=kind)]
     if result.reason:
         parts.append(words.plain(f"result_reason_{result.reason}"))
     if result.detail:
-        named = "_mod" if result.mod and result.detail in ("missing_dependency", "incompatible_mod") else ""
+        named = "_mod" if result.mod and result.detail in MOD_DETAILS else ""
         parts.append(words.plain(f"result_detail_{result.detail}{named}", mod=result.mod))
     if result.rolled_back_to:
         parts.append(words.plain("result_rolled_back", pack=result.rolled_back_to))
     return " ".join(parts)
+
+
+def failure_advice(words: Words, result: Result) -> str:
+    """What to do about a failure: a detail's text says it already (""); else the reason's
+    (result_todo_<reason>), a crash's, or the generic one."""
+    if result.detail:
+        return ""
+    if result.reason:
+        return words.plain(f"result_todo_{result.reason}")
+    return words.plain("result_todo_crash" if result.kind == "crash" else "result_todo_error")

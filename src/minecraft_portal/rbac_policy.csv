@@ -20,6 +20,7 @@ p, admin, *, server.signups
 p, admin, *, server.backups
 p, admin, *, server.title
 p, admin, *, server.access
+p, admin, *, server.log
 p, admin, *, server.backups.restore
 p, admin, *, server.packs.upload
 p, admin, *, server.import
@@ -42,6 +43,7 @@ p, owner, *, server.signups
 p, owner, *, server.backups
 p, owner, *, server.title
 p, owner, *, server.access
+p, owner, *, server.log
 p, owner, *, server.backups.restore
 p, owner, *, server.packs.upload
 p, owner, *, server.import
@@ -62,6 +64,7 @@ p, manager, *, server.signups
 p, manager, *, server.backups
 p, manager, *, server.title
 p, manager, *, server.access
+p, manager, *, server.log
 p, player, *, server.view
 p, player, *, server.packs
 p, player, *, server.join

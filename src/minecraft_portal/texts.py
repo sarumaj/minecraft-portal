@@ -195,6 +195,64 @@ TEXTS: dict[str, str] = {
     "result_reason_timeout": "It took too long and was stopped.",
     "result_reason_error": "Something went wrong on the server.",
     "result_rolled_back": "The server went back to {pack}.",
+    "result_kind_crash": "The server",
+    "result_crashed": "The server stopped by itself: it crashed.",
+    "result_detail_downgrade": (
+        "The world was last played on a newer Minecraft than this one, and Minecraft cannot load a world"
+        " backwards: use a modpack (or vanilla) for the world's version or newer. Going back to an older"
+        " version means restoring the backup made before the update."
+    ),
+    "result_detail_bad_choice": "The choice of vanilla could not be read: choose it again on the modpack page.",
+    "result_detail_unsupported_version": (
+        "This Minecraft version is not supported here yet (the proxy players connect through does not know it):"
+        " choose a modpack for a supported version."
+    ),
+    "result_detail_port_in_use": (
+        "Another program holds the server's port: a maintainer has to free it, then start again."
+    ),
+    "result_detail_world_corrupt": (
+        "The world's files are damaged: the server's owner or a maintainer can restore a backup on the Backups page."
+    ),
+    "result_detail_mod_crash": "A mod crashed the server: remove or update the mod added or updated last.",
+    "result_detail_mod_crash_mod": "The mod {mod} crashed the server: remove it, or choose another version of it.",
+    "result_detail_watchdog": (
+        "The server hung (one game tick took more than a minute) and was stopped: often a large farm, very many"
+        " animals or items, or a mod. Start it again and look at what was built or added last."
+    ),
+    # What to do about a failure without a finer cause, by its reason (progress.REASONS).
+    "result_todo_version_mismatch": (
+        "Use a modpack made for the server's Minecraft version (the Modrinth App shows it for each profile)."
+    ),
+    "result_todo_loader_mismatch": (
+        "Use a Fabric modpack that includes Fabric API: export it again from a Fabric profile in the Modrinth App."
+    ),
+    "result_todo_download_failed": (
+        "Often a short outage at Modrinth: try again in a few minutes. If it keeps failing, a mod may be gone from"
+        " Modrinth: update or remove it."
+    ),
+    "result_todo_unhealthy": (
+        "Remove the mod added or changed last and start again; the server's log (below, for its managers) says" " more."
+    ),
+    "result_todo_backup_failed": "Nothing was changed. Ask a maintainer: the disk may be full or the world damaged.",
+    "result_todo_copy_failed": "Upload the modpack again; if it fails again, ask a maintainer.",
+    "result_todo_no_space": "Delete backups or modpacks no longer needed, or ask a maintainer for more room.",
+    "result_todo_stop_failed": "Wait a few minutes and try again; if the server still runs, ask a maintainer.",
+    "result_todo_timeout": (
+        "A large modpack takes long on its first start: try once more. If it takes too long again, a bigger memory"
+        " tier may help."
+    ),
+    "result_todo_error": "Try again in a few minutes; if it fails again, ask a maintainer to look at the server's log.",
+    "result_todo_crash": (
+        "Start it again. If it crashes again soon, remove the mod added or updated last; the server's log (below,"
+        " for its managers) says more."
+    ),
+    # A failure's log lines (logs.py), for those who may read the server's log.
+    "excerpt_log": "The server's log around it ({count} lines)",
+    "excerpt_crash_report": "The crash report ({count} lines)",
+    "excerpt_hint": (
+        "Addresses, mail addresses and secrets are hidden. Errors are marked; the first error from the top is"
+        " usually the cause."
+    ),
     "result_what_now": (
         "Upload a fixed modpack, or delete the one that failed on the modpack page to go back; the"
         " maintainers find the details in the server's log."
