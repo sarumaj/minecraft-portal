@@ -33,9 +33,9 @@ def fixture_logged(site: Portal) -> Portal:
 
 def running(site: Portal, state: str = "online", requests: dict[str, Any] | None = None) -> None:
     servers: dict[str, Any] = {}
-    for server in INSTANCES:
+    for server, instance in INSTANCES.items():
         entry: dict[str, Any] = {"state": state, "players": list[str](), "updated": stamp(NOW)}
-        servers[server] = {"instance": INSTANCES[server], "server": entry, "requests": requests or {}}
+        servers[server] = {"instance": instance, "server": entry, "requests": requests or {}}
     (site.root / "control-status" / "status.json").write_text(json.dumps({"servers": servers}))
 
 
@@ -63,7 +63,7 @@ def test_an_admin_sends_any_command_and_it_is_audited(logged: Portal, capfd: pyt
     (request,) = written(logged)
     assert request["action"] == "command" and request["command"] == "op Steve" and request["role"] in console.FULL_ROLES
     assert request["by"] == "oscar" and request["server"] == "main" and request["instance"] == INSTANCES["main"]
-    assert f"console: oscar ({request['role']}) on main: 'op Steve'" in capfd.readouterr().err
+    assert f"console: oscar ({request['role']}) on main: sent: 'op Steve'" in capfd.readouterr().err
 
 
 def test_a_manager_sends_the_listed_commands_alone(logged: Portal) -> None:
@@ -96,6 +96,9 @@ def test_players_viewers_and_another_servers_manager_send_nothing(logged: Portal
         ("say \x1b[31m", "console_bad"),
         ("say a op Eve", "console_bad"),
         ("?? what", "console_bad"),
+        ("say hi\n", "console_bad"),
+        ("\tsay hi", "console_bad"),
+        ("op\u00a0Eve", "console_bad"),
     ],
 )
 def test_a_command_not_as_described_is_refused(logged: Portal, command: str, key: str) -> None:
@@ -200,3 +203,55 @@ def test_a_form_of_another_site_or_without_its_token_is_refused(logged: Portal) 
     )
     assert answer.status == 303 and answer.headers["Location"].endswith("?m=token")
     assert not written(logged)
+
+
+def test_a_refusal_is_audited_too(logged: Portal, capfd: pytest.CaptureFixture[str]) -> None:
+    send(logged, "op Alex", manager(), "creative")
+    assert "console: milo (manager) on creative: refused console_not_allowed: 'op Alex'" in capfd.readouterr().err
+    running(logged, "stopped")
+    send(logged, "list")
+    assert "refused console_not_running: 'list'" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("command", "allowed"),
+    [
+        ("give Alex diamond 3", True),
+        ("give @a minecraft:bread 16", True),
+        ("give Alex command_block", False),
+        ("give Alex minecraft:Repeating_Command_Block", False),
+        ("give Alex debug_stick", False),
+        ("give Alex diamond_sword[enchantments={levels:{sharpness:255}}]", False),
+        ("give Alex stone{display:{}}", False),
+        ("minecraft:give Alex jigsaw", False),
+        ("tp @a[distance=..5] 0 64 0", True),
+    ],
+)
+def test_a_manager_gives_plain_items_alone(command: str, allowed: bool) -> None:
+    if allowed:
+        assert console.checked(command, "manager") == command
+    else:
+        with pytest.raises(control.ControlRefused, match="console_not_allowed"):
+            console.checked(command, "manager")
+    assert console.checked(command, "owner") == command
+
+
+def test_the_command_and_its_answer_are_escaped(logged: Portal) -> None:
+    requests = {
+        REQUEST_ID: {
+            "action": "command",
+            "state": "done",
+            "command": "say <b>hi</b>",
+            "output": ["<script>alert(1)</script>"],
+        }
+    }
+    running(logged, requests=requests)
+    body = text(logged.get("/s/main/console", maintainer()))
+    assert "<b>hi" not in body and "/say &lt;b&gt;hi&lt;/b&gt;" in body
+    assert "<script>" not in body and "&lt;script&gt;" in body
+
+
+def test_an_owner_sends_any_command_but_not_on_a_host_managed_server() -> None:
+    assert console.checked("op Alex", "owner") == "op Alex"
+    host_managed = {role for role in policy.ROLES if role in ("owner", "manager")}
+    assert host_managed <= policy.MANAGING_ROLES

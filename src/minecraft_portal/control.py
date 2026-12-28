@@ -131,7 +131,7 @@ class ControlRefused(PackRefused):
 
 
 @dataclasses.dataclass(frozen=True)
-class Request:
+class Request:  # pylint: disable=too-many-instance-attributes  # the host's request entry, field by field
     """A request as the page lists it, with the host's state of it."""
 
     id: str

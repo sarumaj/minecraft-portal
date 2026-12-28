@@ -4,7 +4,8 @@ the control status (control.Request.output).
 
 - **Who may send what** (the owner's decision, 2026-12-27): admins and owners any command, also
   those the panel has its own forms for (the panel reads the server's state back); managers the
-  commands of console_allowlist.txt beside rbac_policy.csv. A host-managed server has no owner or
+  commands of console_allowlist.txt beside rbac_policy.csv, a give of a plain item alone (no
+  components or NBT, none of COMMAND_ITEMS). A host-managed server has no owner or
   manager in the portal: admins alone.
 - **The command:** one line of at most COMMAND_MAX characters, no control characters, a leading
   slash dropped; its first word (minecraft: dropped) is its name, NAME's.
@@ -27,6 +28,22 @@ ALLOWLIST = Path(__file__).parent / "console_allowlist.txt"
 NAME = re.compile(r"^[a-z0-9_.-]{1,32}$")
 PER_MINUTE = 10
 PER_HOUR = 100
+# The items a manager may not give: what runs commands or builds structures by itself.
+COMMAND_ITEMS = frozenset(
+    {
+        "command_block",
+        "chain_command_block",
+        "repeating_command_block",
+        "command_block_minecart",
+        "structure_block",
+        "structure_void",
+        "jigsaw",
+        "barrier",
+        "debug_stick",
+        "test_block",
+        "test_instance_block",
+    }
+)
 # The roles that may send any command.
 FULL_ROLES = frozenset({"admin", "owner"})
 
@@ -51,19 +68,33 @@ def name_of(command: str) -> str:
 
 def checked(text: str, role: str) -> str:
     """The command to send for a person of the role, else ControlRefused with its message key:
-    console_empty, console_long, console_bad (control characters, no command name),
-    console_not_allowed (a manager's command not on the list)."""
-    command = text.strip()
-    command = command.removeprefix("/").strip()
+    console_empty, console_long, console_bad (control characters anywhere, no command name),
+    console_not_allowed (a manager's command not on the list, or a give of what MANAGER_ITEMS
+    keeps from managers)."""
+    if UNSAFE.search(text):
+        raise ControlRefused("console_bad")
+    command = text.strip(" ").removeprefix("/").strip(" ")
     if not command:
         raise ControlRefused("console_empty")
     if len(command) > COMMAND_MAX:
         raise ControlRefused("console_long")
-    if UNSAFE.search(command) or not NAME.fullmatch(name_of(command)):
+    if not NAME.fullmatch(name_of(command)):
         raise ControlRefused("console_bad")
-    if role not in FULL_ROLES and name_of(command) not in manager_commands():
+    if role not in FULL_ROLES and (name_of(command) not in manager_commands() or not manager_give(command)):
         raise ControlRefused("console_not_allowed")
     return command
+
+
+def manager_give(command: str) -> bool:
+    """Whether a manager may send this command as far as give goes: any other command, or a give
+    of a plain item (no components or NBT: no [ or { in it) that is none of COMMAND_ITEMS."""
+    if name_of(command) != "give":
+        return True
+    words = command.split(" ")
+    item = next((word for word in words[2:] if word), "")
+    if "[" in item or "{" in item or "{" in command:
+        return False
+    return item.lower().removeprefix("minecraft:") not in COMMAND_ITEMS
 
 
 def check_rate(requests: list[dict[str, Any]], user: str, server: str, now: float) -> None:

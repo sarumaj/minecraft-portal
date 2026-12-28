@@ -3302,22 +3302,29 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return checked
         form, here = checked
         role = here.role if here.role in console.FULL_ROLES else "manager"
+        typed = form.get("command", "")[: 2 * control.COMMAND_MAX]
+        user, server = here.user, here.server
+
+        def audit(outcome: str, command: str) -> None:
+            print(f"console: {user} ({role}) on {server.id}: {outcome}: {command!r}", file=sys.stderr, flush=True)
+
         try:
-            command = console.checked(form.get("command", ""), role)
+            command = console.checked(typed, role)
         except control.ControlRefused as refusal_key:
+            audit(f"refused {refusal_key}", typed)
             return back(here, "log", str(refusal_key))
-        user, server, now = here.user, here.server, self.clock()
 
         def check(status: control.Status) -> None:
             if not status.running:
                 raise control.ControlRefused("console_not_running")
-            console.check_rate(control.list_requests(self.config.control_dir), user, server.id, now)
+            # The time under the lock: the requests counted and the one written are of one moment.
+            console.check_rate(control.list_requests(self.config.control_dir), user, server.id, self.clock())
 
         answer = self.control_request(
             here, "log", {"action": "command", "command": command, "role": role}, "command_asked", check
         )
-        if "c=" in answer.headers.get("Location", ""):
-            print(f"console: {user} ({role}) on {server.id}: {command!r}", file=sys.stderr, flush=True)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(answer.headers.get("Location", "")).query)
+        audit("sent" if "c" in query else f"refused {query.get('m', ['?'])[0]}", command)
         return answer
 
     def post_backup(self) -> Response:

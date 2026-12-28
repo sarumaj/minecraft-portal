@@ -1301,7 +1301,9 @@ The **live console** is on the log page (so it needs `SERVER_LOGS_DIR`), for **`
 (the owner's decision): a server's **admins and owner** may send **any** command, also those the panel
 has its own forms for; its **managers** the commands of `console_allowlist.txt` in the package,
 beside `rbac_policy.csv` (`say`, `tell`, `msg`, `w`, `me`, `list`, `kick`, `tp`, `teleport`,
-`gamemode`, `time`, `weather`, `difficulty`, `gamerule`, `give`, `effect`, `save-all`). A
+`gamemode`, `time`, `weather`, `difficulty`, `gamerule`, `give`, `effect`, `save-all`), a `give` of
+a plain item alone (no components or NBT, no `[` or `{`; no command block, structure block, jigsaw,
+barrier, debug stick or test block). A
 host-managed server has no owner or manager in the portal: its admins alone. Players and viewers
 never.
 
@@ -1314,7 +1316,8 @@ never.
   control folder's requests), besides the ten unfinished requests of every request.
 - **Audit:** each command is a control request (`action` `command`, `command`, `role`: the role the
   portal checked, `by`, `created`) and a line on the portal's standard error (`console: <person>
-  (<role>) on <server>: '<command>'`); the host keeps its own journal line with the result.
+  (<role>) on <server>: sent: '<command>'`, or `refused <key>` for a refusal, also of a command
+  never written); the host keeps its own journal line with the result.
 - **The host** checks it all again (the role, the list for a manager), runs it through RCON as
   one argument (never a shell) and reports it in `control-status` like every request, with the
   command and its answer: `"command": "<as sent>"`, `"output": ["<line>"]` (at most 20 lines,
