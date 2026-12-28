@@ -1,0 +1,123 @@
+"""The servers' logs as the host hands them over (SERVER_LOGS_DIR, read only): files it writes per
+server, already redacted, which the pages show to those who may read a server's log (the
+server.log permission: its admins, owner and managers).
+
+- ``<id>/failure.json``: the lines around a failure (the server's log or its crash report), beside
+  the control status's result of that failure (the same ``finished_at``):
+  ``{"v": 1, "finished_at": "<UTC time>", "source": "log|crash_report", "lines": ["…"]}``.
+
+Nothing here trusts the host beyond its checks: a file of at most FILE_MAX, at most LINES_MAX
+lines of at most LINE_MAX characters each (longer ones cut), control characters dropped, and every
+line redacted once more (redact): the host's redaction is the rule, this one a second net.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import re
+from pathlib import Path
+from typing import Any, cast
+
+from .progress import valid_time
+from .security import Unreadable, read_capped
+
+FAILURE = "failure.json"
+FILE_MAX = 256 * 1024
+LINES_MAX = 200
+LINE_MAX = 500
+SOURCES = ("log", "crash_report")
+HIDDEN = "<hidden>"
+# What a log line may hold that nobody should read on a page: addresses, mail addresses, secrets
+# given by name (password=…, token: …), a bearer token, and long runs of key-like characters.
+IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+IPV6 = re.compile(
+    r"(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}(?![\w:])|(?<![\w:])[0-9A-Fa-f:]*::[0-9A-Fa-f:.]*"
+)
+EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
+NAMED_SECRET = re.compile(
+    r"(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|rcon[._-]?password)"
+    r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)"
+)
+BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+KEY_LIKE = re.compile(r"[A-Za-z0-9+=_]{32,}")
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# How a line reads in Minecraft's log ("[10:15:30] [Server thread/ERROR]: …"), and a stack trace.
+ERROR = re.compile(r"/(?:ERROR|FATAL)\]|\b(?:ERROR|FATAL|SEVERE)\b|Exception\b|^Caused by:|^\s+at |^\s*\.\.\. \d+ more")
+WARN = re.compile(r"/WARN\]|\bWARN(?:ING)?\b")
+
+
+@dataclasses.dataclass(frozen=True)
+class Line:
+    """A log line as a page shows it: its number in the excerpt (from 1), its text (redacted) and
+    how it reads: error, warn or "" (plain)."""
+
+    number: int
+    text: str
+    level: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class Excerpt:
+    """The lines around a failure, where they come from (log, crash_report) and the failure's end."""
+
+    finished_at: str
+    source: str
+    lines: tuple[Line, ...]
+
+
+def redact(text: str) -> str:
+    """A log line without what nobody should read on a page (the module's list)."""
+    text = BEARER.sub(lambda match: f"{match.group(1)} {HIDDEN}", text)
+    text = NAMED_SECRET.sub(lambda match: f"{match.group(1)}{match.group(2)}{HIDDEN}", text)
+    text = EMAIL.sub("<email>", text)
+    text = IPV4.sub("<ip>", text)
+    text = IPV6.sub(lambda match: "<ip>" if match.group(0).count(":") >= 2 else match.group(0), text)
+    return KEY_LIKE.sub(HIDDEN, text)
+
+
+def level_of(text: str) -> str:
+    """How a line reads: error, warn or ""."""
+    if ERROR.search(text):
+        return "error"
+    return "warn" if WARN.search(text) else ""
+
+
+def lines_of(value: Any) -> tuple[Line, ...]:
+    """The strings of a list as lines (others left out), cleaned and redacted, at most LINES_MAX."""
+    if not isinstance(value, list):
+        return ()
+    found: list[Line] = []
+    strings = [item for item in cast(list[Any], value)[: 2 * LINES_MAX] if isinstance(item, str)]
+    for item in strings[:LINES_MAX]:
+        text = redact(CONTROL.sub("", item.replace("\t", "    "))[:LINE_MAX])
+        found.append(Line(len(found) + 1, text, level_of(text)))
+    return tuple(found)
+
+
+def read_failure(  # pylint: disable=too-many-return-statements  # one per check
+    folder: Path | None, finished_at: str
+) -> Excerpt | None:
+    """The host's excerpt of the failure that ended at finished_at (its result's), None when there
+    is none for it (no folder, no file, another failure's, not as described)."""
+    if folder is None or not finished_at:
+        return None
+    try:
+        data = read_capped(folder / FAILURE, FILE_MAX)
+    except Unreadable:
+        return None
+    if data is None:
+        return None
+    try:
+        found: Any = json.loads(data)
+    except ValueError, RecursionError:
+        return None
+    if not isinstance(found, dict):
+        return None
+    fields = cast(dict[str, Any], found)
+    ended = fields.get("finished_at")
+    if fields.get("v") != 1 or not valid_time(ended) or ended != finished_at:
+        return None
+    lines = lines_of(fields.get("lines"))
+    source = fields.get("source")
+    return Excerpt(str(ended), source if source in SOURCES else "log", lines) if lines else None

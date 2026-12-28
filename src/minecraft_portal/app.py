@@ -103,6 +103,7 @@ from . import (
     engine,
     imports,
     lifecycle,
+    logs,
     mailer,
     mods,
     oauth2,
@@ -376,6 +377,8 @@ class Paths:  # pylint: disable=too-many-instance-attributes  # a path each
     imports: Path
     import_status: Path
     backups: Path
+    # The host's redacted log files (None: no SERVER_LOGS_DIR).
+    logs: Path | None = None
 
 
 def paths_of(config: Config, server_id: str) -> Paths:
@@ -390,6 +393,7 @@ def paths_of(config: Config, server_id: str) -> Paths:
         imports=config.imports_dir / server_id,
         import_status=config.import_status_dir / server_id / "status.json",
         backups=config.backups_dir / server_id,
+        logs=None if config.server_logs_dir is None else config.server_logs_dir / server_id,
     )
 
 
@@ -2238,9 +2242,20 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         ):
             key = f"failed-{server.id}-{result.finished_at.translate(str.maketrans('', '', '-:'))}"
             text = ui.failure_text(self.words, result)
+            reads_log = self.allowed("server.log", server)
+            excerpt = (
+                logs.read_failure(paths_of(self.config, server.id).logs, result.finished_at) if reads_log else None
+            )
             found.append(
                 ui.Op(
-                    key, text, detail=ui.when(result.finished_at), label=server.title, href=server.href(), failed=True
+                    key,
+                    text,
+                    detail=ui.when(result.finished_at),
+                    label=server.title,
+                    href=server.href(),
+                    failed=True,
+                    advice=ui.failure_advice(self.words, result),
+                    excerpt=excerpt,
                 )
             )
         applied = paths_of(self.config, server.id).applied
