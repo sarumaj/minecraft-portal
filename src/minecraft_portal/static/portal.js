@@ -471,15 +471,20 @@
         })
         .then(function (html) {
           const parsed = new DOMParser().parseFromString(html, "text/html");
-          // A list that follows its end (data-follow, the log) stays at its end when it was
-          // there; one scrolled up to read stays where it is.
+          // A list that follows its end (data-follow, the log) stays at its end; while the
+          // reader has scrolled up in it, it is not replaced (the lines would move under them).
           const before = box.querySelector("[data-follow]");
-          const atEnd = !before || before.scrollHeight - before.scrollTop - before.clientHeight < 40;
-          const top = before ? before.scrollTop : 0;
+          if (before && before.scrollHeight - before.scrollTop - before.clientHeight >= 40) {
+            return;
+          }
+          const focused = before !== null && before.contains(document.activeElement);
           box.replaceChildren(...parsed.body.childNodes);
           const after = box.querySelector("[data-follow]");
           if (after) {
-            after.scrollTop = atEnd ? after.scrollHeight : top;
+            after.scrollTop = after.scrollHeight;
+            if (focused) {
+              after.focus({ preventScroll: true });
+            }
           }
           box.dispatchEvent(new CustomEvent("live-updated", { bubbles: true }));
         })

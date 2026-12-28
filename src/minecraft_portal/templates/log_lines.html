@@ -1,13 +1,16 @@
 {#- A server's log lines (logs.Tail, tail; None: none shared yet): numbered, errors and warnings
-    marked; only: the errors and warnings alone (their numbers kept). lines() is the log page's;
+    marked; only: the errors and warnings alone (their numbers kept); the download of every line
+    (download_href). lines() is the log page's;
     part: the lines alone, for portal.js (/s/<id>/log/part). -#}
-{% macro lines(tail, only) %}
+{% from "icons.html" import icon %}
+{% macro lines(tail, only, download_href) %}
 {% if tail is none %}<p class="muted">{{ t("log_none") }}</p>
 {% else %}
 {% set shown = tail.problems() if only else tail.lines %}
-<p class="hint">{{ t("log_running" if tail.running else "log_stopped", date=when(tail.updated), count=tail.lines | length) }}</p>
+<p class="hint">{{ t("log_running" if tail.running else "log_stopped", date=when(tail.updated), count=tail.lines | length) }}
+<a class="button quiet small" href="{{ download_href }}" download>{{ icon("download") }} {{ t("log_download") }}</a></p>
 {% if shown %}<ol class="log tail" data-follow tabindex="0" aria-label="{{ t('log_title') }}">{% for line in shown %}<li data-n="{{ line.number }}"{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>
 {% else %}<p class="muted">{{ t("log_no_problems") }}</p>{% endif %}
 {% endif %}
 {% endmacro %}
-{% if part %}{{ lines(tail, only) }}{% endif %}
+{% if part %}{{ lines(tail, only, download_href) }}{% endif %}

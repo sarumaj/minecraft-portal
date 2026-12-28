@@ -15,7 +15,7 @@
 <p class="log-tools">
 {%- if only %}<a class="button quiet small" href="{{ here.server.href('log') }}">{{ t("log_all") }}</a>
 {%- else %}<a class="button quiet small" href="{{ here.server.href('log') }}?only=problems">{{ t("log_problems") }}</a>{% endif %}
-{%- if tail %} <a class="button quiet small" href="{{ here.server.href('log.txt') }}" download>{{ icon("download") }} {{ t("log_download") }}</a>{% endif %}</p>
-<div data-live="{{ part_href }}" data-every="{{ every }}">{{ lines(tail, only) }}</div>
+</p>
+<div data-live="{{ part_href }}" data-every="{{ every }}">{{ lines(tail, only, here.server.href("log.txt")) }}</div>
 </section>
 {% endblock %}

@@ -126,9 +126,18 @@ def test_a_file_not_as_described_shows_none(logged: Portal, content: bytes) -> N
     assert "The server shares no log yet" in text(logged.get("/s/main/log", maintainer()))
 
 
-def test_at_most_500_lines_are_shown() -> None:
-    lines = logs.lines_of([f"line {n}" for n in range(800)], logs.LATEST_LINES)
-    assert len(lines) == 500 and lines[-1].number == 500
+def test_the_newest_500_lines_are_shown(logged: Portal) -> None:
+    tail(logged, lines=[f"line {n}" for n in range(800)])
+    found = logs.read_latest(logged.root / "server-logs" / "main", INSTANCES["main"])
+    assert found is not None and len(found.lines) == 500
+    assert found.lines[0].text == "line 300" and found.lines[-1].text == "line 799" and found.lines[-1].number == 500
+
+
+def test_the_download_comes_with_the_lines(logged: Portal) -> None:
+    assert "log.txt" not in text(logged.get("/s/main/log", maintainer()))
+    tail(logged)
+    assert 'href="/s/main/log.txt"' in text(logged.get("/s/main/log/part", maintainer()))
+    assert logged.get("/s/main/log.txt", maintainer()).headers["Cache-Control"] == "no-store"
 
 
 def test_a_missing_start_time_is_left_out(logged: Portal) -> None:

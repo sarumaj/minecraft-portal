@@ -126,10 +126,16 @@ def test_the_log_lines_show_for_an_admin_with_errors_marked(logged: Portal) -> N
     failed(logged)
     found = card(logged, maintainer())
     assert '<details class="excerpt"><summary>The server&#39;s log around it (4 lines)</summary>' in found
-    assert '<li class="warn"><code>[10:15:31] [main/WARN]: Mod sodium uses a deprecated API</code></li>' in found
-    assert '<li class="error"><code>[10:15:32] [main/ERROR]: Mod create requires flywheel 1.0</code></li>' in found
-    assert '<li class="error"><code>    at net.fabricmc' in found
-    assert "<li><code>[10:15:30] [main/INFO]: Loading 42 mods</code></li>" in found
+    assert (
+        '<li data-n="2" class="warn"><code>[10:15:31] [main/WARN]: Mod sodium uses a deprecated API</code></li>'
+        in found
+    )
+    assert (
+        '<li data-n="3" class="error"><code>[10:15:32] [main/ERROR]: Mod create requires flywheel 1.0</code></li>'
+        in found
+    )
+    assert '<li data-n="4" class="error"><code>    at net.fabricmc' in found
+    assert '<li data-n="1"><code>[10:15:30] [main/INFO]: Loading 42 mods</code></li>' in found
 
 
 def test_a_manager_reads_the_lines_and_a_player_does_not(logged: Portal) -> None:

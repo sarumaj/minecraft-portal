@@ -970,8 +970,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         visited = self.log_visit(server_id)
         if isinstance(visited, Response):
             return visited
-        _, tail, only = visited
-        html = render_template("log_lines.html", t=self.words, tail=tail, only=only, part=True)
+        here, tail, only = visited
+        download = here.server.href("log.txt")
+        html = render_template("log_lines.html", t=self.words, tail=tail, only=only, part=True, download_href=download)
         headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(log_every(tail)), "Cache-Control": "no-store"}
         return Response(html, 200, headers, content_type="text/html; charset=utf-8")
 

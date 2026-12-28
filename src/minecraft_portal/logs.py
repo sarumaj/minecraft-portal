@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from .progress import valid_time
-from .security import Unreadable, read_capped
+from .security import Unreadable, read_capped, read_object
 
 FAILURE = "failure.json"
 FILE_MAX = 256 * 1024
@@ -109,13 +109,16 @@ def level_of(text: str) -> str:
     return "warn" if WARN.search(text) else ""
 
 
-def lines_of(value: Any, most: int = LINES_MAX) -> tuple[Line, ...]:
-    """The strings of a list as lines (others left out), cleaned and redacted, at most most."""
+def lines_of(value: Any, most: int = LINES_MAX, newest: bool = False) -> tuple[Line, ...]:
+    """The strings of a list as lines (others left out), cleaned and redacted, at most most: the
+    first ones, or (newest) the last ones."""
     if not isinstance(value, list):
         return ()
     found: list[Line] = []
-    strings = [item for item in cast(list[Any], value)[: 2 * most] if isinstance(item, str)]
-    for item in strings[:most]:
+    items = cast(list[Any], value)
+    window = items[-2 * most :] if newest else items[: 2 * most]
+    strings = [item for item in window if isinstance(item, str)]
+    for item in strings[-most:] if newest else strings[:most]:
         # A lone surrogate (JSON may escape one) would not encode: replaced.
         clean = item.encode("utf-8", "replace").decode("utf-8")
         text = redact(CONTROL.sub("", clean.replace("\t", "    "))[:LINE_MAX])
@@ -173,23 +176,16 @@ class Tail:
 def read_latest(folder: Path | None, instance: str) -> Tail | None:
     """The host's tail of the server's output (LATEST), None when there is none of this instance
     (no folder or file, not as described)."""
-    if folder is None:
+    fields = None if folder is None else read_object(folder / LATEST, LATEST_MAX)
+    if fields is None:
         return None
-    try:
-        data = read_capped(folder / LATEST, LATEST_MAX)
-        found: Any = json.loads(data) if data is not None else None
-    except Unreadable, ValueError, RecursionError:
-        return None
-    if not isinstance(found, dict):
-        return None
-    fields = cast(dict[str, Any], found)
-    updated, started = fields.get("updated"), fields.get("started")
-    version = fields.get("v")
-    if type(version) is not int or version != 1 or fields.get("instance") != instance or not valid_time(updated):
+    updated, started, version = fields.get("updated"), fields.get("started"), fields.get("v")
+    one = isinstance(version, int) and not isinstance(version, bool) and version == 1
+    if not one or fields.get("instance") != instance or not valid_time(updated):
         return None
     return Tail(
         str(updated),
         fields.get("running") is True,
         str(started) if valid_time(started) else "",
-        lines_of(fields.get("lines"), LATEST_LINES),
+        lines_of(fields.get("lines"), LATEST_LINES, newest=True),
     )
