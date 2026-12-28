@@ -59,6 +59,7 @@ ACTIONS = (
     "new_world",
     "reset_dimension",
     "gamerules",
+    "file_write",
 )
 # The world's actions (the host stops the server, backs the world up and starts it again): a new
 # world (a seed, the same seed, a type, structures) and one dimension reset; owners and admins.
@@ -102,6 +103,7 @@ MESSAGES = frozenset(
         "running",
         "done",
         "next_start",
+        "file_changed",
         "already_running",
         "not_running",
         "rate_limited",
