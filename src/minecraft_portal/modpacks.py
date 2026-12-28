@@ -24,7 +24,7 @@ from .control import TIME, USER, text
 from .imports import stamp
 from .mods import OFFER_SECONDS, OFFSET_MAX, PAGE, PROJECT, SIGNATURE
 from .mods import VERSIONS_MAX, Hit, Modrinth, SearchPage, page_of, title_ok, version_base
-from .packs import UPLOAD_NAME, PackRefused, locked, write_new
+from .packs import UPLOAD_NAME, PackRefused, locked, replace
 from .security import read_capped
 from .servers import Server
 
@@ -234,15 +234,7 @@ def request(packs_dir: Path, server: Server, offer: dict[str, str], user: str, n
         with contextlib.suppress(FileNotFoundError):
             os.stat(offer["name"], dir_fd=folder, follow_symlinks=False)
             raise PackRefused("fetch_exists")
-        temp = f".{FETCH}.{secrets.token_hex(8)}"
-        try:
-            write_new(folder, temp, data)
-            os.rename(temp, FETCH, src_dir_fd=folder, dst_dir_fd=folder)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.unlink(temp, dir_fd=folder)
-            raise
-        os.fsync(folder)
+        replace(folder, f".{FETCH}.{secrets.token_hex(8)}", FETCH, data)
 
 
 def read_json(path: Path) -> dict[str, Any]:

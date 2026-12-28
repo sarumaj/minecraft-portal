@@ -469,3 +469,4 @@ button.sending{opacity:.7;cursor:progress}
 .console-line input{flex:1;min-width:0;font-family:var(--mono)}
 .console-history code.command{font-weight:700}
 .console-output{max-height:12rem}
+.server-icon img{display:block;width:128px;height:128px;image-rendering:pixelated;border:2px solid var(--line)}

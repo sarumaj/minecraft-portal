@@ -34,6 +34,9 @@ VANILLA = "VANILLA.json"
 # of the uploads and the two choices wins; the portal keeps at most one of the two.
 SOFTWARE = "SOFTWARE.json"
 CHOICES = (VANILLA, SOFTWARE)
+# The server's icon (icons.py: a PNG written here, never an upload's bytes), which the host copies
+# into the server's data as server-icon.png; the pack job keeps it in the folder.
+ICON = "ICON.png"
 CHOICE_VERSION = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
 # the pack job's marker, in its applied folder, of a modpack the server did not become
 # healthy with (the server's copy's name).
@@ -373,6 +376,20 @@ def write_new(folder: int, name: str, data: bytes) -> None:
         os.fsync(file.fileno())
 
 
+def replace(folder: int, temp: str, name: str, data: bytes) -> None:
+    """The folder's (an open descriptor, locked) file of this name replaced whole and at once by
+    data: written as temp (write_new), renamed over it, the folder synced; temp removed after a
+    failure."""
+    try:
+        write_new(folder, temp, data)
+        os.rename(temp, name, src_dir_fd=folder, dst_dir_fd=folder)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temp, dir_fd=folder)
+        raise
+    os.fsync(folder)
+
+
 def remove_regular(folder: int, name: str) -> bool:
     """Removes the folder's (an open descriptor) file of this name when it is a regular file
     (never a link or anything else); whether it did."""
@@ -395,6 +412,41 @@ def clear_vanilla(packs_dir: Path) -> None:
         if not any(removed):
             raise PackRefused("vanilla_missing")
         os.fsync(folder)
+
+
+def write_icon(packs_dir: Path, data: bytes) -> None:
+    """The server's icon (icons.clean's PNG) written whole as ICON (a hidden name first, renamed
+    over the earlier one), 0640."""
+    with locked(packs_dir) as folder:
+        replace(folder, f".incoming-{secrets.token_hex(8)}{SUFFIX}", ICON, data)
+
+
+def remove_icon(packs_dir: Path) -> None:
+    """The server's icon removed; PackRefused("icon_missing") when there is none."""
+    with locked(packs_dir) as folder:
+        if not remove_regular(folder, ICON):
+            raise PackRefused("icon_missing")
+        os.fsync(folder)
+
+
+def read_icon(packs_dir: Path, most: int) -> tuple[bytes, float] | None:
+    """The server's icon and when it was written, None when there is none (or it is no regular
+    file, or larger than most); never through a link (the server's folder's nor the icon's)."""
+    try:
+        folder = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        handle = os.open(ICON, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+    except OSError:
+        return None
+    finally:
+        os.close(folder)
+    with os.fdopen(handle, "rb") as file:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > most:
+            return None
+        return file.read(most), info.st_mtime
 
 
 def open_pack(packs_dir: Path, name: str) -> tuple[BinaryIO, int] | None:

@@ -1,6 +1,6 @@
 """The servers' lifecycle requests: the server-requests folder (SERVER_REQUESTS_DIR), shared with
 the host's servers job, where the servers mode leaves one small request per action (create,
-delete, undelete, grant, revoke, transfer, tier, title). The host's servers-status reports each
+delete, undelete, grant, revoke, transfer, tier, title, duplicate). The host's servers-status reports each
 request's state (servers.Lifecycle).
 
 A request is <id>.json ("v": 1), written whole under a hidden name and linked into place, never
@@ -79,6 +79,8 @@ FIELDS: dict[str, tuple[tuple[str, bool], ...]] = {
     "transfer": (("server", True), ("instance", True), ("person", True)),
     "tier": (("server", True), ("instance", True), ("tier", True)),
     "title": (("server", True), ("instance", True), ("title", True)),
+    # A new server (name, title) made as a copy of the server, its world and all (the host's).
+    "duplicate": (("server", True), ("instance", True), ("name", True), ("title", True)),
 }
 
 
@@ -107,6 +109,7 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "server": SERVER,
     "instance": INSTANCE,
     "pack_from": SERVER,
+    "name": SERVER,
     "pack_from_instance": INSTANCE,
     "person": USER,
     "tier": TIERS,
@@ -163,8 +166,10 @@ def list_requests(folder: Path) -> list[dict[str, Any]]:
 
 
 def names_asked(requests: list[dict[str, Any]], states: dict[str, str]) -> set[str]:
-    """The names a creation or an undeletion not finished yet asks for."""
-    return {str(r["server"]) for r in unfinished(requests, states) if r["action"] in ("create", "undelete")}
+    """The names a creation, an undeletion or a duplicate not finished yet asks for."""
+    pending = unfinished(requests, states)
+    asked = {str(r["server"]) for r in pending if r["action"] in ("create", "undelete")}
+    return asked | {str(r["name"]) for r in pending if r["action"] == "duplicate"}
 
 
 def key_of(request: dict[str, Any]) -> tuple[str, str, str]:

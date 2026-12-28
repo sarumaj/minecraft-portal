@@ -5,7 +5,9 @@
     formatting codes; command blocks switched on by owners and admins alone (command_blocks). The
     form sends only what was changed (shown_<key>) to /server/settings, back here (?page=options).
     The game rules (rules: gamerules.rules_of, those of gamerules.GAMERULES the host reported) in a
-    form of their own (kind=gamerules, shown_rule_<name>): live while it runs, else at its start. -#}
+    form of their own (kind=gamerules, shown_rule_<name>): live while it runs, else at its start.
+    The server's icon (icon_on: the host copies icons; icon_href: the one it has, "" none), uploaded
+    to /packs/icon (icon_query: the server and instance) or removed there (action remove). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import bar with context %}
@@ -26,6 +28,24 @@
 {{ restart_now(server.state, server_token) }}{% endif %}
 {{ bar(sent) }}
 </section>
+{% if icon_on %}
+<section class="card" aria-labelledby="h-icon">
+<div class="card-head">{{ icon("map") }}<h2 id="h-icon">{{ t("icon_heading") }}</h2></div>
+<p class="muted">{{ t("icon_intro", size=icon_size) }}</p>
+{% if icon_href %}<p class="server-icon"><img src="{{ icon_href }}" width="{{ icon_size }}" height="{{ icon_size }}" alt="{{ t('icon_alt') }}"></p>
+{% else %}<p class="muted">{{ t("icon_none") }}</p>{% endif %}
+{% if icon_token %}
+<form method="post" action="/packs/icon?{{ icon_query }}" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{ icon_token }}">
+<label for="icon-file">{{ t("icon_label") }}<small>{{ t("icon_hint", size=icon_size) }}</small></label>
+<input type="file" id="icon-file" name="file" accept="image/png" required>
+<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("icon_upload") }}</button></div></form>
+{% if icon_href %}<form method="post" action="/packs/icon"><input type="hidden" name="token" value="{{ icon_token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="remove">
+<div class="form-actions"><button class="quiet">{{ icon("cross") }} {{ t("icon_remove") }}</button></div></form>{% endif %}
+{% endif %}
+</section>
+{% endif %}
 {% if groups %}
 <form method="post" action="/server/settings?page=options"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
 {% for group, options in groups %}

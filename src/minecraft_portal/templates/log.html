@@ -2,7 +2,10 @@
     redacted tail of its output (tail, logs.Tail; None: none yet), the newest at the bottom,
     refreshed in place by portal.js (data-live: part_href, every seconds); only: the errors and
     warnings alone; the download of every line; below, the live console for those who may send
-    commands (console.html, console_href and the rest of app.console_shown). -#}
+    commands (console.html, console_href and the rest of app.console_shown); the log shared at
+    mclo.gs, on the whole log's view alone (remove_token defined: server.log.share and MCLOGS_API;
+    share_token: "" while the portal may not write; shared: the person's shares kept, each with its
+    take-down; share_site: where they show). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "log_lines.html" import lines with context %}
@@ -20,5 +23,19 @@
 </p>
 <div data-live="{{ part_href }}" data-every="{{ every }}">{{ lines(tail, only, here.server.href("log.txt")) }}</div>
 </section>
+{% if remove_token is defined and not only %}
+<section class="card" aria-labelledby="h-share">
+<div class="card-head">{{ icon("log") }}<h2 id="h-share">{{ t("share_heading") }}</h2></div>
+{% for item in shared %}<form method="post" action="{{ here.server.href('log/share') }}"><input type="hidden" name="token" value="{{ remove_token }}">
+<input type="hidden" name="action" value="remove"><input type="hidden" name="share" value="{{ item.id }}">
+<p>{{ t("share_link", date=when(item.at)) }} <a href="{{ item.url }}" rel="noopener noreferrer" target="_blank"><code>{{ item.url }}</code></a>
+<button class="quiet small">{{ icon("cross") }} {{ t("share_remove") }}</button></p></form>
+{% endfor %}
+<p class="muted">{{ t("share_intro", site=share_site) }}</p>
+{% if share_token %}<form method="post" action="{{ here.server.href('log/share') }}"><input type="hidden" name="token" value="{{ share_token }}">
+<label class="check"><input type="checkbox" name="confirm" value="1" required> {{ t("share_confirm", site=share_site) }}</label>
+<div class="form-actions"><button class="go">{{ icon("upload") }} {{ t("share_button") }}</button></div></form>{% endif %}
+</section>
+{% endif %}
 {% if console_href %}{{ console_card() }}{% endif %}
 {% endblock %}

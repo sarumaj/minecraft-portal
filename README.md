@@ -156,14 +156,14 @@ One image, run as six containers, each with only the mounts it needs, so the one
 reaches with every page view can never approve a name, change a pack, import a world, act on a
 server or make or delete one:
 
-| `MODE`    | Answers                                         | Writes                               | Role checked                                       |
-|-----------|-------------------------------------------------|--------------------------------------|----------------------------------------------------|
-| `view`    | the pages, the downloads, the family's requests | `<id>/requests.json`, profiles       | family (more for managers and maintainers)         |
-| `decide`  | the sign-up decisions                           | `<id>/decisions.json` only           | the server's managers, maintainers                 |
-| `packs`   | the maintainers' uploads and deletions          | the packs' `<id>` folders only       | maintainers                                        |
-| `imports` | the maintainers' world uploads and cancels      | the imports' `<id>` folders only     | maintainers                                        |
-| `control` | the starts, the server controls, the extra mods | the control folder, `<id>/mods.json` | whitelisted players' starts, managers, maintainers |
-| `servers` | the servers' lifecycle (create, delete, …)      | the server-requests folder only      | maintainers (a title: managers too)                |
+| `MODE`    | Answers                                          | Writes                               | Role checked                                         |
+|-----------|--------------------------------------------------|--------------------------------------|------------------------------------------------------|
+| `view`    | the pages, the downloads, the family's requests  | `<id>/requests.json`, profiles       | family (more for managers and maintainers)           |
+| `decide`  | the sign-up decisions                            | `<id>/decisions.json` only           | the server's managers, maintainers                   |
+| `packs`   | the maintainers' uploads and deletions, the icon | the packs' `<id>` folders only       | maintainers (the icon: managers)                     |
+| `imports` | the maintainers' world uploads and cancels       | the imports' `<id>` folders only     | maintainers                                          |
+| `control` | the starts, the server controls, the extra mods  | the control folder, `<id>/mods.json` | whitelisted players' starts, managers, maintainers   |
+| `servers` | the servers' lifecycle (create, delete, …)       | the server-requests folder only      | maintainers (a title: managers; a duplicate: owners) |
 
 The privileged forms on the pages post to paths no page is at; the proxy sends those paths to
 the writer containers, which answer with a redirect (303) back to the server's page. Every form
@@ -182,81 +182,86 @@ still answer).
 
 ## Routes
 
-| Method | Path                                                                                                       | Mode      | What                                                                                                                             |
-|--------|------------------------------------------------------------------------------------------------------------|-----------|----------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/`                                                                                                        | `view`    | the public front page, for anybody: never reads the proxy's headers (Public front page)                                          |
-| GET    | `/servers`                                                                                                 | `view`    | the servers (family, maintainers)                                                                                                |
-| GET    | `/signin`                                                                                                  | `view`    | 303 to `/servers` (family, maintainers; behind the proxy's sign-in, which sends a visitor to sign in)                            |
-| GET    | `/s?id=<id>`                                                                                               | `view`    | 303 to `/s/<id>/` (the header's server switcher, a GET form)                                                                     |
-| GET    | `/s/<id>/`                                                                                                 | `view`    | the server page (family, maintainers)                                                                                            |
-| GET    | `/s/<id>/packs`                                                                                            | `view`    | the modpack page (family, maintainers)                                                                                           |
-| GET    | `/s/<id>/packs/<name>`                                                                                     | `view`    | a pack's download, as an attachment (family, maintainers)                                                                        |
-| GET    | `/s/<id>/join`                                                                                             | `view`    | the sign-up page (family, maintainers)                                                                                           |
-| POST   | `/join`                                                                                                    | `view`    | a request (family), then 303 to `/s/<id>/join`; `direct=1` (managers): 307 to `/join/decide`                                     |
-| GET    | `/s/<id>/import`                                                                                           | `view`    | the world import page (maintainers)                                                                                              |
-| GET    | `/s/<id>/backups`                                                                                          | `view`    | the world backups page (managers, maintainers)                                                                                   |
-| GET    | `/s/<id>/backups/<name>`                                                                                   | `view`    | a world backup's download, as an attachment (managers, maintainers)                                                              |
-| GET    | `/p/<id>.mrpack`                                                                                           | `view`    | the server's current modpack, for anybody (no person; Public modpack)                                                            |
-| GET    | `/s/<id>/options`                                                                                          | `view`    | the options page (managers, maintainers)                                                                                         |
-| GET    | `/s/<id>/access`                                                                                           | `view`    | the access page (managers, maintainers)                                                                                          |
-| GET    | `/new`                                                                                                     | `view`    | the form for a new server (maintainers)                                                                                          |
-| GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                          |
-| GET    | `/roles`                                                                                                   | `view`    | the roles given in the portal; the global ones' form (admins)                                                                    |
-| POST   | `/roles/grant`, `/roles/revoke`                                                                            | `view`    | a role given or taken back (admins; a server's owners there), then 303 back                                                      |
-| GET    | `/signin/oidc`                                                                                             | `view`    | the issuer's sign-in (`LOCAL_ACCOUNTS=1`: `/signin` offers it and a passkey's)                                                   |
-| POST   | `/signin/passkey`                                                                                          | `view`    | a local account's passkey sign-in, then 303 to `/servers`                                                                        |
-| GET    | `/invite?t=<token>`                                                                                        | `view`    | an invite's page: the passkey's registration (no sign-in)                                                                        |
-| POST   | `/invite`                                                                                                  | `view`    | the passkey registered, the friend signed in, then 303 to `/profile`                                                             |
-| GET    | `/accounts`                                                                                                | `view`    | the local accounts (admins)                                                                                                      |
-| POST   | `/accounts`                                                                                                | `view`    | a local account made, invited, renamed, disabled, removed (admins)                                                               |
-| GET    | `/static/passkey.js`                                                                                       | `view`    | the passkey pages' script (no sign-in)                                                                                           |
-| GET    | `/auth/discord/start`                                                                                      | `view`    | to Discord's consent page for a sign-in                                                                                          |
-| POST   | `/auth/discord/start`                                                                                      | `view`    | the invite page's form (`t`): to Discord's consent page for the invite's link                                                    |
-| GET    | `/auth/discord/callback`                                                                                   | `view`    | Discord's answer: a linked friend signed in, or the link made                                                                    |
-| POST   | `/auth/discord/link`, `/profile/provider`                                                                  | `view`    | a signed-in friend links (with their password) or unlinks Discord                                                                |
-| GET    | `/profile`                                                                                                 | `view`    | the person's profile: who they are, their Minecraft names (family, maintainers)                                                  |
-| POST   | `/profile`                                                                                                 | `view`    | their own Minecraft names (`PROFILES_DIR`), then 303 to `/profile`                                                               |
-| GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                  |
-| GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                                         |
-| GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                                             |
-| GET    | `/static/portal.js`                                                                                        | `view`    | the pages' script ([Progress](#progress); family, maintainers)                                                                   |
-| GET    | `/s/<id>/mods`                                                                                             | `view`    | the mods page ([Mods](#mods); family, maintainers; the search: managers, maintainers)                                            |
-| GET    | `/s/<id>/mods/<project>` (`kind`)                                                                          | `view`    | a mod's versions that fit the server and what the newest needs (managers, maintainers)                                           |
-| GET    | `/s/<id>/modpacks`, `/s/<id>/modpacks/<project>`                                                           | `view`    | Modrinth's Fabric modpacks, a modpack's versions to fetch (maintainers; the host's `modpack_fetch`)                              |
-| GET    | `/s/<id>/usage`                                                                                            | `view`    | the usage card's content alone, refreshed by the script (`SERVER_STATS_DIR`; `server.stats`)                                     |
-| GET    | `/s/<id>/log`                                                                                              | `view`    | the server's log: the host's redacted tail, refreshed by the script (`SERVER_LOGS_DIR`; `server.log`)                            |
-| GET    | `/s/<id>/files`, `/s/<id>/files/<path>`                                                                    | `view`    | the host's copy of the allowlisted files, one text file and its edit form (`SERVER_FILES_DIR`; `server.files`)                   |
-| GET    | `/s/<id>/log/part`                                                                                         | `view`    | the log's lines alone, for the script (`?only=problems`: errors and warnings)                                                    |
-| GET    | `/s/<id>/log.txt`                                                                                          | `view`    | the log's lines as a text file                                                                                                   |
-| GET    | `/s/<id>/console`                                                                                          | `view`    | the console's commands sent lately with the host's answers, for the script (`server.console`)                                    |
-| GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                    |
-| GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
-| GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
-| POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                   |
-| POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`; with `&step=…` a resumable upload's step (JSON; Resumable uploads)         |
-| POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                                            |
-| POST   | `/packs/software` (`action`: `choose` with `choice`, `confirm`; `clear`)                                   | `packs`   | a software and version chosen or taken back (maintainers), then 303 to `/s/<id>/packs`                                           |
-| POST   | `/packs/modrinth` (a signed offer)                                                                         | `packs`   | a modpack from Modrinth left for the host to fetch (`FETCH.json`; maintainers), then 303 to `/s/<id>/packs`                      |
-| POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`; with `&step=…` a resumable upload's step (JSON)                   |
-| POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                          |
-| POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
-| POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                     |
-| POST   | `/server/start` (`awake=1`)                                                                                | `control` | a keep-awake of the online server (who may start it, `KEEP_AWAKE_PER_HOUR` an hour each), then 303                               |
-| POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (moderators, maintainers), then 303 to `/s/<id>/`                                                              |
-| POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers); IP bans, one player's data (owners, admins); then 303 back                  |
-| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                |
-| POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
-| POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                               |
-| POST   | `/server/files` (`file`, `base`, `content`)                                                                | `control` | an edit of one text file left for the host ([Files](#files)), then 303 to `/s/<id>/files`                                        |
-| POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                   |
-| POST   | `/backups/create` (`download=1`)                                                                           | `control` | a backup whose download the backups page offers once done, then 303 back                                                         |
-| POST   | `/server/world` (`action`, `confirm`, …)                                                                   | `control` | a new world or a Nether/End reset (owners, admins), then 303 to `/s/<id>/`                                                       |
-| POST   | `/servers/create`, `/servers/undelete`                                                                     | `servers` | a new server, an undeletion (maintainers), then 303 to `/servers`, `/deleted`                                                    |
-| POST   | `/servers/delete`                                                                                          | `servers` | a deletion, its name typed (maintainers), then 303 to `/servers`                                                                 |
-| POST   | `/servers/grant`, `/servers/revoke`, `/servers/transfer`, `/servers/tier`                                  | `servers` | a server's managers, owner, tier (maintainers), then 303 to `/s/<id>/access`                                                     |
-| POST   | `/servers/title`                                                                                           | `servers` | a server's title (managers, maintainers), then 303 to `/s/<id>/access`                                                           |
-| GET    | the writers' paths above                                                                                   | any       | 303 to main's page                                                                                                               |
-| GET    | `/healthz`                                                                                                 | any       | `ok` (the image's health check)                                                                                                  |
+| Method | Path                                                                                                       | Mode      | What                                                                                                                                  |
+|--------|------------------------------------------------------------------------------------------------------------|-----------|---------------------------------------------------------------------------------------------------------------------------------------|
+| GET    | `/`                                                                                                        | `view`    | the public front page, for anybody: never reads the proxy's headers (Public front page)                                               |
+| GET    | `/servers`                                                                                                 | `view`    | the servers (family, maintainers)                                                                                                     |
+| GET    | `/signin`                                                                                                  | `view`    | 303 to `/servers` (family, maintainers; behind the proxy's sign-in, which sends a visitor to sign in)                                 |
+| GET    | `/s?id=<id>`                                                                                               | `view`    | 303 to `/s/<id>/` (the header's server switcher, a GET form)                                                                          |
+| GET    | `/s/<id>/`                                                                                                 | `view`    | the server page (family, maintainers)                                                                                                 |
+| GET    | `/s/<id>/packs`                                                                                            | `view`    | the modpack page (family, maintainers)                                                                                                |
+| GET    | `/s/<id>/packs/<name>`                                                                                     | `view`    | a pack's download, as an attachment (family, maintainers)                                                                             |
+| GET    | `/s/<id>/join`                                                                                             | `view`    | the sign-up page (family, maintainers)                                                                                                |
+| POST   | `/join`                                                                                                    | `view`    | a request (family), then 303 to `/s/<id>/join`; `direct=1` (managers): 307 to `/join/decide`                                          |
+| GET    | `/s/<id>/import`                                                                                           | `view`    | the world import page (maintainers)                                                                                                   |
+| GET    | `/s/<id>/backups`                                                                                          | `view`    | the world backups page (managers, maintainers)                                                                                        |
+| GET    | `/s/<id>/backups/<name>`                                                                                   | `view`    | a world backup's download, as an attachment (managers, maintainers)                                                                   |
+| GET    | `/p/<id>.mrpack`                                                                                           | `view`    | the server's current modpack, for anybody (no person; Public modpack)                                                                 |
+| GET    | `/s/<id>/options`                                                                                          | `view`    | the options page (managers, maintainers)                                                                                              |
+| GET    | `/s/<id>/access`                                                                                           | `view`    | the access page (managers, maintainers)                                                                                               |
+| GET    | `/new`                                                                                                     | `view`    | the form for a new server (maintainers)                                                                                               |
+| GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                               |
+| GET    | `/roles`                                                                                                   | `view`    | the roles given in the portal; the global ones' form (admins)                                                                         |
+| POST   | `/roles/grant`, `/roles/revoke`                                                                            | `view`    | a role given or taken back (admins; a server's owners there), then 303 back                                                           |
+| GET    | `/signin/oidc`                                                                                             | `view`    | the issuer's sign-in (`LOCAL_ACCOUNTS=1`: `/signin` offers it and a passkey's)                                                        |
+| POST   | `/signin/passkey`                                                                                          | `view`    | a local account's passkey sign-in, then 303 to `/servers`                                                                             |
+| GET    | `/invite?t=<token>`                                                                                        | `view`    | an invite's page: the passkey's registration (no sign-in)                                                                             |
+| POST   | `/invite`                                                                                                  | `view`    | the passkey registered, the friend signed in, then 303 to `/profile`                                                                  |
+| GET    | `/accounts`                                                                                                | `view`    | the local accounts (admins)                                                                                                           |
+| POST   | `/accounts`                                                                                                | `view`    | a local account made, invited, renamed, disabled, removed (admins)                                                                    |
+| GET    | `/static/passkey.js`                                                                                       | `view`    | the passkey pages' script (no sign-in)                                                                                                |
+| GET    | `/auth/discord/start`                                                                                      | `view`    | to Discord's consent page for a sign-in                                                                                               |
+| POST   | `/auth/discord/start`                                                                                      | `view`    | the invite page's form (`t`): to Discord's consent page for the invite's link                                                         |
+| GET    | `/auth/discord/callback`                                                                                   | `view`    | Discord's answer: a linked friend signed in, or the link made                                                                         |
+| POST   | `/auth/discord/link`, `/profile/provider`                                                                  | `view`    | a signed-in friend links (with their password) or unlinks Discord                                                                     |
+| GET    | `/profile`                                                                                                 | `view`    | the person's profile: who they are, their Minecraft names (family, maintainers)                                                       |
+| POST   | `/profile`                                                                                                 | `view`    | their own Minecraft names (`PROFILES_DIR`), then 303 to `/profile`                                                                    |
+| GET    | `/icon`, `/favicon.ico`                                                                                    | `view`    | the icon (the deployment's, else a neutral one)                                                                                       |
+| GET    | `/static/portal.css`                                                                                       | `view`    | the pages' style (every page, also the writers' answers)                                                                              |
+| GET    | `/static/fonts/PixelifySans.woff2`                                                                         | `view`    | the headings' font (`font/woff2`, cached for a year)                                                                                  |
+| GET    | `/static/portal.js`                                                                                        | `view`    | the pages' script ([Progress](#progress); family, maintainers)                                                                        |
+| GET    | `/s/<id>/mods`                                                                                             | `view`    | the mods page ([Mods](#mods); family, maintainers; the search: managers, maintainers)                                                 |
+| GET    | `/s/<id>/mods/<project>` (`kind`)                                                                          | `view`    | a mod's versions that fit the server and what the newest needs (managers, maintainers)                                                |
+| GET    | `/s/<id>/modpacks`, `/s/<id>/modpacks/<project>`                                                           | `view`    | Modrinth's Fabric modpacks, a modpack's versions to fetch (maintainers; the host's `modpack_fetch`)                                   |
+| GET    | `/s/<id>/usage`                                                                                            | `view`    | the usage card's content alone, refreshed by the script (`SERVER_STATS_DIR`; `server.stats`)                                          |
+| GET    | `/s/<id>/log`                                                                                              | `view`    | the server's log: the host's redacted tail, refreshed by the script (`SERVER_LOGS_DIR`; `server.log`)                                 |
+| GET    | `/s/<id>/files`, `/s/<id>/files/<path>`                                                                    | `view`    | the host's copy of the allowlisted files, one text file and its edit form (`SERVER_FILES_DIR`; `server.files`)                        |
+| GET    | `/s/<id>/log/part`                                                                                         | `view`    | the log's lines alone, for the script (`?only=problems`: errors and warnings)                                                         |
+| GET    | `/s/<id>/log.txt`                                                                                          | `view`    | the log's lines as a text file                                                                                                        |
+| POST   | `/s/<id>/log/share` (`confirm`; `action`: `remove`)                                                        | `view`    | the log shared at mclo.gs, or that share taken down ([Logs](#logs); `MCLOGS_API`; `server.log.share`), then 303 back                  |
+| GET    | `/s/<id>/icon.png`                                                                                         | `view`    | the server's icon (`packs/<id>/ICON.png`, while the host copies icons; family, maintainers)                                           |
+| POST   | `/profile/notify` (`crash_mails`)                                                                          | `view`    | the person's crash mails (`PROFILES_DIR`, while the host mails crashes), then 303 to `/profile`                                       |
+| GET    | `/s/<id>/console`                                                                                          | `view`    | the console's commands sent lately with the host's answers, for the script (`server.console`)                                         |
+| GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                         |
+| GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                            |
+| GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                      |
+| POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                        |
+| POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`; with `&step=…` a resumable upload's step (JSON; Resumable uploads)              |
+| POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                                                 |
+| POST   | `/packs/software` (`action`: `choose` with `choice`, `confirm`; `clear`)                                   | `packs`   | a software and version chosen or taken back (maintainers), then 303 to `/s/<id>/packs`                                                |
+| POST   | `/packs/modrinth` (a signed offer)                                                                         | `packs`   | a modpack from Modrinth left for the host to fetch (`FETCH.json`; maintainers), then 303 to `/s/<id>/packs`                           |
+| POST   | `/packs/icon?server=<id>&instance=<hex>` (a PNG; a plain form: `action` `remove`)                          | `packs`   | the server's icon checked and drawn again, or removed (`server.settings`, while the host copies icons), then 303 to `/s/<id>/options` |
+| POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`; with `&step=…` a resumable upload's step (JSON)                        |
+| POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                               |
+| POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`)      |
+| POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                          |
+| POST   | `/server/start` (`awake=1`)                                                                                | `control` | a keep-awake of the online server (who may start it, `KEEP_AWAKE_PER_HOUR` an hour each), then 303                                    |
+| POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (moderators, maintainers), then 303 to `/s/<id>/`                                                                   |
+| POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers); IP bans, one player's data (owners, admins); then 303 back                       |
+| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                     |
+| POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                        |
+| POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                                    |
+| POST   | `/server/files` (`file`, `base`, `content`)                                                                | `control` | an edit of one text file left for the host ([Files](#files)), then 303 to `/s/<id>/files`                                             |
+| POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                        |
+| POST   | `/backups/create` (`download=1`)                                                                           | `control` | a backup whose download the backups page offers once done, then 303 back                                                              |
+| POST   | `/server/world` (`action`, `confirm`, …)                                                                   | `control` | a new world or a Nether/End reset (owners, admins), then 303 to `/s/<id>/`                                                            |
+| POST   | `/servers/create`, `/servers/undelete`                                                                     | `servers` | a new server, an undeletion (maintainers), then 303 to `/servers`, `/deleted`                                                         |
+| POST   | `/servers/delete`                                                                                          | `servers` | a deletion, its name typed (maintainers), then 303 to `/servers`                                                                      |
+| POST   | `/servers/grant`, `/servers/revoke`, `/servers/transfer`, `/servers/tier`                                  | `servers` | a server's managers, owner, tier (maintainers), then 303 to `/s/<id>/access`                                                          |
+| POST   | `/servers/title`                                                                                           | `servers` | a server's title (managers, maintainers), then 303 to `/s/<id>/access`                                                                |
+| POST   | `/servers/duplicate` (`name`, `title`)                                                                     | `servers` | a new server as a copy of this one, world and all (`server.duplicate`: owners, admins; while the host duplicates), then 303 back      |
+| GET    | the writers' paths above                                                                                   | any       | 303 to main's page                                                                                                                    |
+| GET    | `/healthz`                                                                                                 | any       | `ok` (the image's health check)                                                                                                       |
 
 Every other path is 404 in every mode (also `/s/<id>/…` of a server the host does not list), and
 each mode answers 404 for the others' routes. A form's answer names a fixed message (`?m=<key>`);
@@ -270,15 +275,15 @@ The proxy's routes, all behind the same forward authentication (which must pass
 `Remote-User`, `Remote-Groups` and `Remote-Email`, optionally `Remote-Name`, or the headers named
 by `HEADER_USER`, `HEADER_GROUPS`, `HEADER_EMAIL` and `HEADER_NAME`, and strip the client's
 copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and, from
-0.7.0, the servers mode's eight paths:
+0.7.0, the servers mode's paths:
 
 | Rule                                                                                        | Container |
 |---------------------------------------------------------------------------------------------|-----------|
 | `` Host(…) && Path(`/join/decide`) ``                                                       | `decide`  |
-| `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/modrinth`)) `` (the 4 paths)  | `packs`   |
+| `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/icon`)) `` (the 5 paths)      | `packs`   |
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
 | `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/server/files`)) `` (the 11 paths)   | `control` |
-| `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/title`)) `` (the 8 paths) | `servers` |
+| `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/duplicate`)) `` (9 paths) | `servers` |
 | `` Host(…) ``                                                                               | `view`    |
 
 ### Public front page
@@ -585,29 +590,29 @@ server (`<folder>/<id>/`: layout v2), which the host makes (root-owned parents, 
 folders the portal writes belong to its user); the portal never makes, renames or removes a server's
 folder, and builds a path only from a server id the host lists.
 
-| Container path          | Host path (example)             | `view` | `decide` | `packs` | `imports` | `control` | `servers` |
-|-------------------------|---------------------------------|--------|----------|---------|-----------|-----------|-----------|
-| `/run/secrets/portal`   | the form secret (a file)        | ro     | ro       | ro      | ro        | ro        | ro        |
-| `/data/servers-status`  | `<data>/servers-status`         | ro     | ro       | ro      | ro        | ro        | ro        |
-| `/data/people`          | `<config>/people` (a folder)    | ro     | ro       | –       | –         | ro        | ro        |
-| `/data/requests`        | `<data>/signup`                 | **rw** | ro       | –       | –         | ro        | –         |
-| `/data/decisions`       | `<data>/signup-decisions`       | ro     | **rw**   | –       | –         | ro        | –         |
-| `/data/status`          | `<data>/signup-status`          | ro     | –        | –       | –         | –         | –         |
-| `/data/packs`           | `<data>/packs`                  | ro     | –        | **rw**  | –         | –         | –         |
-| `/data/applied`         | `<data>/applied` (optional)     | ro     | –        | –       | –         | –         | –         |
-| `/data/imports`         | `<data>/imports`                | ro     | –        | –       | **rw**    | –         | –         |
-| `/data/import-status`   | `<data>/import-status`          | ro     | –        | –       | ro        | –         | –         |
-| `/data/control`         | `<data>/control` (flat)         | –      | –        | –       | –         | **rw**    | –         |
-| `/data/control-status`  | `<data>/control-status` (flat)  | ro     | –        | ro      | –         | ro        | –         |
-| `/data/backups`         | `<data>/world-backups`          | ro     | –        | –       | –         | –         | –         |
-| `/branding`             | `<config>/branding`             | ro     | –        | –       | –         | –         | –         |
-| `/data/profiles`        | `<data>/profiles` (optional)    | **rw** | –        | –       | –         | ro        | –         |
-| `/data/server-requests` | `<data>/server-requests` (flat) | –      | –        | –       | –         | –         | **rw**    |
-| `/data/mods`            | `<data>/mods` (optional)        | ro     | –        | –       | –         | **rw**    | –         |
-| `/data/server-logs`     | `<data>/server-logs` (optional) | ro     | –        | –       | –         | –         | –         |
-| `/data/server-stats`    | `<data>/server-stats` (optional)| ro     | –        | –       | –         | –         | –         |
-| `/data/policy`          | `<data>/policy` (optional)      | **rw** | ro       | ro      | ro        | ro        | ro        |
-| `/data/portal`          | `<data>/portal` (optional)      | **rw** | –        | –       | –         | –         | –         |
+| Container path          | Host path (example)              | `view` | `decide` | `packs` | `imports` | `control` | `servers` |
+|-------------------------|----------------------------------|--------|----------|---------|-----------|-----------|-----------|
+| `/run/secrets/portal`   | the form secret (a file)         | ro     | ro       | ro      | ro        | ro        | ro        |
+| `/data/servers-status`  | `<data>/servers-status`          | ro     | ro       | ro      | ro        | ro        | ro        |
+| `/data/people`          | `<config>/people` (a folder)     | ro     | ro       | –       | –         | ro        | ro        |
+| `/data/requests`        | `<data>/signup`                  | **rw** | ro       | –       | –         | ro        | –         |
+| `/data/decisions`       | `<data>/signup-decisions`        | ro     | **rw**   | –       | –         | ro        | –         |
+| `/data/status`          | `<data>/signup-status`           | ro     | –        | –       | –         | –         | –         |
+| `/data/packs`           | `<data>/packs`                   | ro     | –        | **rw**  | –         | –         | –         |
+| `/data/applied`         | `<data>/applied` (optional)      | ro     | –        | –       | –         | –         | –         |
+| `/data/imports`         | `<data>/imports`                 | ro     | –        | –       | **rw**    | –         | –         |
+| `/data/import-status`   | `<data>/import-status`           | ro     | –        | –       | ro        | –         | –         |
+| `/data/control`         | `<data>/control` (flat)          | –      | –        | –       | –         | **rw**    | –         |
+| `/data/control-status`  | `<data>/control-status` (flat)   | ro     | –        | ro      | –         | ro        | –         |
+| `/data/backups`         | `<data>/world-backups`           | ro     | –        | –       | –         | –         | –         |
+| `/branding`             | `<config>/branding`              | ro     | –        | –       | –         | –         | –         |
+| `/data/profiles`        | `<data>/profiles` (optional)     | **rw** | –        | –       | –         | ro        | –         |
+| `/data/server-requests` | `<data>/server-requests` (flat)  | –      | –        | –       | –         | –         | **rw**    |
+| `/data/mods`            | `<data>/mods` (optional)         | ro     | –        | –       | –         | **rw**    | –         |
+| `/data/server-logs`     | `<data>/server-logs` (optional)  | ro     | –        | –       | –         | –         | –         |
+| `/data/server-stats`    | `<data>/server-stats` (optional) | ro     | –        | –       | –         | –         | –         |
+| `/data/policy`          | `<data>/policy` (optional)       | **rw** | ro       | ro      | ro        | ro        | ro        |
+| `/data/portal`          | `<data>/portal` (optional)       | **rw** | –        | –       | –         | –         | –         |
 
 **rw** means the mode writes inside the servers' folders (`<data>/signup/<id>/`, …), never the
 parent. Every mode reads `servers-status` (which servers there are, their instances, owners and
@@ -695,6 +700,7 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `SERVER_STATS_DIR`                  | (none: no usage shown)               | the host's samples of each server's usage, `<id>/stats.json` (`view` reads; [Usage](#usage))                     |
 | `MODRINTH_API`                      | `https://api.modrinth.com/v2`        | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`                  | (none)                               | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
+| `MCLOGS_API`                        | (none: no sharing)                   | mclo.gs API where `view` shares a log on request, `https://api.mclo.gs` ([Logs](#logs))                          |
 | `MOJANG_CHECK`                      | `1`                                  | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
 | `RESERVED`                          | (none)                               | Minecraft names always let in on main (optional), comma-separated                                                |
 | `MAX_FRIENDS`                       | `3`                                  | pending requests for friends a person may have (per server)                                                      |
@@ -822,12 +828,14 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `server.title`           | manager        | the title                                          |
 | `server.access`          | manager        | the access page                                    |
 | `server.log`             | moderator      | the log: a failure's lines, the log page           |
+| `server.log.share`       | manager        | the log shared at mclo.gs, taken down again        |
 | `server.console`         | manager        | the console: any command, or the managers' list    |
 | `server.backups.restore` | owner          | a restore                                          |
 | `server.packs.upload`    | owner          | a modpack uploaded or deleted                      |
 | `server.import`          | owner          | a world imported or its import cancelled           |
 | `server.worlds`          | owner          | a new world, the Nether or the End reset           |
 | `server.files`           | owner          | the files page (allowlisted folders)               |
+| `server.duplicate`       | owner          | a new server as its copy, world and all            |
 | `server.tier`            | owner          | the memory tier                                    |
 | `server.delete`          | owner          | the deletion                                       |
 | `server.grants`          | owner          | manager, moderator, player, viewer given there     |
@@ -1237,7 +1245,7 @@ read on every request. The portal reads these fields and ignores the others (`al
                                "state": "queued|running|done|failed", "message": "<key>",
                                "updated": "<time>"}}},
  "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}, "wake_on_join": true,
- "modpack_fetch": true}
+ "modpack_fetch": true, "icon": true, "crash_mails": true, "duplicate": true}
 ```
 
 **Optional, kinds of content:** a server's `mods.kinds` names what the host applies from its
@@ -1249,6 +1257,13 @@ offers no other kind; an entry of a kind the host no longer names can only be re
 **Optional, modpacks from Modrinth:** `modpack_fetch` `true` says the host fetches a modpack the
 maintainers chose from Modrinth's catalogue (`packs/<id>/FETCH.json`, below). Without it the pack
 page shows no catalogue.
+
+**Optional, the extras:** `icon` `true` says the host copies a server's icon
+(`packs/<id>/ICON.png`, below) into the server as `server-icon.png` at its start (the options page
+offers the upload only then); `crash_mails` `true` that its monitor mails a server's crash to those
+who asked on their profile (`profiles/notifications.json`, below; the profile offers it only then);
+`duplicate` `true` that it takes the lifecycle action `duplicate` (the access page offers it only
+then). Each one's details are the host's contract; without them the pages offer none of them.
 
 **Optional, wake on join:** `wake_on_join` `true` (at the top for every server, or in a server's
 entry) says the host starts a sleeping or stopped server when a player on its whitelist joins it
@@ -1440,6 +1455,23 @@ those alone, their numbers kept; `/s/<id>/log.txt` downloads every line as text.
 server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
 a player's address hidden](docs/screenshots/log.png)
 
+**Sharing the log** (optional, `MCLOGS_API`, for **`server.log.share`**: the server's managers,
+owners and the admins; not its moderators): a card on the log page (the whole log's view, not
+"Errors and warnings") sends every line of the log as it is then (the host's redacted tail, redacted
+again) to mclo.gs (`POST <MCLOGS_API>/1/log`, JSON `content` and `source` `minecraft-portal`, each
+read and write within 10 s, no redirect followed, at most two at once) once the person ticked that
+it becomes readable by anyone with the link; at most 5 an hour each, and only while the portal may
+write. The answer must name an id and the service's own address for it (`https://mclo.gs/<id>` for
+`api.mclo.gs`), else nothing is shown. `view` keeps each person's shares of a server in memory for a
+day: the log page lists their links to them alone, each with "Take it down" (`DELETE
+<MCLOGS_API>/1/log/<id>` with the token mclo.gs answered with; also while read-only). A restart of
+`view` forgets them (the logs then expire at mclo.gs). The deployment's egress must allow `view` to
+reach the API's host on 443.
+
+![The log page's Share the log card: what is sent where and what stays in it, the box to tick
+that the log becomes readable by anyone with the link at mclo.gs, and Share the
+log](docs/screenshots/log-share.png)
+
 ### Console
 
 The **live console** is on the log page (so it needs `SERVER_LOGS_DIR`), for **`server.console`**
@@ -1545,6 +1577,22 @@ JSON list, one entry per person who saved names:
 case), `updated` a UTC time. Another entry makes the file unreadable (503). The host's jobs need not
 read it: it lets nobody in.
 
+**`profiles/notifications.json`** (optional, with `PROFILES_DIR` and `crash_mails`; written by
+`view` alone as `profiles.json`, read by the host's monitor): who asked for crash mails, one entry
+per person:
+
+```json
+[{"user": "<person>", "crash_mails": "owned|managed", "email": "<address>", "updated": "2026-12-28T10:00:00Z"}]
+```
+
+`owned`: the servers the person owns; `managed`: also those they manage. `email` is the address
+their sign-in named when they chose (the proxy's mail header, a local account's verified address).
+**The host checks who owns and manages each server itself** (its own files, never this list), and
+mails nobody else.
+
+![The profile's Crash mails card: crash mails of the servers milo owns go to milo@example.org, and
+the choice never, a server I own crashes, a server I own or manage crashes](docs/screenshots/crash-mails.png)
+
 Every other file is one of a server's, in its folder of each per-function folder (`<id>/`); the
 files are those of 0.4, and everything the portal
 writes for a server names its instance (an added field the host's readers of 0.4 pass over).
@@ -1635,6 +1683,22 @@ read only and optional) is refused (`version_downgrade`).
 world's version explained, a picker of software and Minecraft version (the host's versions of
 vanilla, Paper and Purpur, newest first, those older than the world greyed out) and the server's
 name to type](docs/screenshots/pack-vanilla.png)
+
+**`ICON.png`** (optional, with `icon`; the packs mode writes it, the host reads it and keeps it):
+the server's icon, from its options page (`POST /packs/icon`, **`server.settings`**: its managers,
+owners and the admins). The upload must be a PNG of exactly 64 × 64 pixels (at most 256 KB, any
+colour type and bit depth PNG allows, not interlaced, every chunk's CRC right, its image data
+inflating to exactly the rows' size); the portal decodes it and writes the pixels anew as an 8-bit
+RGBA PNG of `IHDR`, `IDAT` and `IEND` alone (no text, no profile, nothing riding along), 0640, as a
+hidden `.incoming-<16 hex>.mrpack` renamed over the earlier icon. A plain form with `action`
+`remove` removes it (a regular file alone). The host copies it into the server as
+`server-icon.png` at its next start (and removes that file when `ICON.png` is gone), never through
+a link; its pack job leaves `ICON.png` in the folder. `view` serves it to the server's people at
+`/s/<id>/icon.png`.
+
+![The options page's server icon card: a 64 by 64 grass block shown enlarged, the PNG file field
+with "Exactly 64 × 64 pixels; it is drawn again here", Upload the icon and Remove the
+icon](docs/screenshots/server-icon.png)
 
 **`FETCH.json`** (optional, with `modpack_fetch`; the packs mode writes it, the host reads and
 removes it): a modpack from Modrinth the maintainers chose on `/s/<id>/modpacks/<project>`, for the
@@ -1832,34 +1896,45 @@ into place whole, never over another file; at most 4 KB:
  "server": "<server id>", "...": "the action's fields below"}
 ```
 
-| `action`   | Fields besides `v`, `id`, `action`, `by`, `created`                           | Who (the portal's check)           |
-|------------|-------------------------------------------------------------------------------|------------------------------------|
-| `create`   | `server`, `title`, `tier`, optional `pack_from` + `pack_from_instance` (both) | maintainers                        |
-| `delete`   | `server`, `instance`, `confirm` (equal to `server`)                           | maintainers                        |
-| `undelete` | `server`, `instance` (the deleted one's)                                      | maintainers                        |
-| `grant`    | `server`, `instance`, `person` (in `people.json`'s family, no manager yet)    | maintainers                        |
-| `revoke`   | `server`, `instance`, `person` (one of its `managers` or `stale_grants`)      | maintainers                        |
-| `transfer` | `server`, `instance`, `person` (in `people.json`'s maintainers, not owner)    | maintainers                        |
-| `tier`     | `server`, `instance`, `tier` (one of `limits.tiers`, not its own)             | maintainers                        |
-| `title`    | `server`, `instance`, `title` (not its own)                                   | maintainers, the server's managers |
+| `action`    | Fields besides `v`, `id`, `action`, `by`, `created`                           | Who (the portal's check)           |
+|-------------|-------------------------------------------------------------------------------|------------------------------------|
+| `create`    | `server`, `title`, `tier`, optional `pack_from` + `pack_from_instance` (both) | maintainers                        |
+| `delete`    | `server`, `instance`, `confirm` (equal to `server`)                           | maintainers                        |
+| `undelete`  | `server`, `instance` (the deleted one's)                                      | maintainers                        |
+| `grant`     | `server`, `instance`, `person` (in `people.json`'s family, no manager yet)    | maintainers                        |
+| `revoke`    | `server`, `instance`, `person` (one of its `managers` or `stale_grants`)      | maintainers                        |
+| `transfer`  | `server`, `instance`, `person` (in `people.json`'s maintainers, not owner)    | maintainers                        |
+| `tier`      | `server`, `instance`, `tier` (one of `limits.tiers`, not its own)             | maintainers                        |
+| `title`     | `server`, `instance`, `title` (not its own)                                   | maintainers, the server's managers |
+| `duplicate` | `server`, `instance`, `name` (a new server's), `title`                        | the server's owner, admins         |
 
 No other field is ever written, every one a string. `by` is the person (`[A-Za-z0-9._-]{1,64}`);
 `created` a UTC time; `create`'s optional `software` (`vanilla`, `paper`, `purpur`) comes with
 `version`, one of that software's versions in `servers-status`, never beside `pack_from` (whose
-modpack brings its version; without either the host starts the new server on its newest
-vanilla); `instance` and `pack_from_instance` 32 hex digits, those `servers-status` lists for
-`server` and `pack_from` (an `active` server; `delete` also a `failed` one; for
-`undelete` the instance under `deleted`). A **new server's name** (`create`'s `server`) is
-`^[a-z][a-z0-9-]{1,18}[a-z0-9]$` without `--` (3 to 20 characters, a DNS label), not one of the
-reserved names (`www`, `mail`, `api`, `admin`, `portal`, `proxy`, `velocity`, `apps`,
-`minecraft`, `status`, `voice`, `map`, `files`, `server`, `servers`, `new`, `create`, `deleted`,
-`static`, `s`, `try`, `default`, `config`, plus `RESERVED_SERVERS`), nor a listed server's, a
-deleted one's in its grace period, or one a waiting `create` or `undelete` asks for. `title` is 1
-to 40 letters, digits, spaces and `.,!?'()+&:-` (Unicode letters and digits; no `$`, `%`, `§`,
+modpack brings its version; without either the host starts the new server on its newest vanilla);
+`instance` and `pack_from_instance` 32 hex digits, those `servers-status` lists for `server` and
+`pack_from` (an `active` server; `delete` also a `failed` one; for `undelete` the instance under
+`deleted`). A **new server's name** (`create`'s `server`) is `^[a-z][a-z0-9-]{1,18}[a-z0-9]$`
+without `--` (3 to 20 characters, a DNS label), not one of the reserved names (`www`, `mail`, `api`,
+`admin`, `portal`, `proxy`, `velocity`, `apps`, `minecraft`, `status`, `voice`, `map`, `files`,
+`server`, `servers`, `new`, `create`, `deleted`, `static`, `s`, `try`, `default`, `config`, plus
+`RESERVED_SERVERS`), nor a listed server's, a deleted one's in its grace period, or one a waiting
+`create`, `undelete` or `duplicate` asks for (`duplicate`'s `name` follows the same rules). `title`
+is 1 to 40 letters, digits, spaces and `.,!?'()+&:-` (Unicode letters and digits; no `$`, `%`, `§`,
 `"`, backslash or control character), trimmed; `tier` `[a-z][a-z0-9-]{0,15}`; `person` a person's
-name. A creation or undeletion is refused when the servers `creating` or `active` plus the
-waiting creations and undeletions reach `limits.max_existing`, a creation also while the host
-says the disk is too full. There is no purge: a deleted server waits its grace period.
+name. A creation or undeletion is refused when the servers `creating` or `active` plus the waiting
+creations and undeletions reach `limits.max_existing`, a creation also while the host says the disk
+is too full (a duplicate too). There is no purge: a deleted server waits its grace period.
+
+A **duplicate** (`POST /servers/duplicate`, the access page's card while `servers-status` says
+`duplicate`; **`server.duplicate`**: the server's owner and the admins) asks the host for a new
+server `name` titled `title`, with a copy of `server`'s world (all its dimensions, saved first),
+modpack, extra mods and settings, on the source's tier, owned by `by`; its whitelist, operators and
+bans start empty, and its access is the new owner's alone. The docker backend's engine answers
+`not_allowed`.
+
+![The access page's Duplicate the server card: what is copied and what starts empty, the new
+server's name and title, and Duplicate](docs/screenshots/duplicate.png)
 
 At most five requests may be unfinished (no state, `queued` or `running`, by `servers-status`'s
 `requests`), and the same one (action, server, person) only once. The checks and the write hold

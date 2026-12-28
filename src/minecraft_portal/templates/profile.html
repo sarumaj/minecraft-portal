@@ -1,7 +1,9 @@
 {#- The person's profile (app.Portal.profile_page): who the sign-in says they are (person_name,
     person_user, email, admin: one of ADMIN_GROUPS), and their Minecraft names (names): the host's
     (host: people.json names them, shown, not changed here), else their own, changed by the form
-    (token; "" while the portal is read-only, or kept is false: no PROFILES_DIR). -#}
+    (token; "" while the portal is read-only, or kept is false: no PROFILES_DIR). The crash mails
+    (notify_token defined: the host mails crashes; notice: the person's choice, notify_email: their
+    address now, "" none). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, provider_mark %}
 {% set title = t("profile_title") %}
@@ -32,6 +34,24 @@
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("profile_save") }}</button></div></form>
 {% endif %}
 </section>
+{% if notify_token is defined %}
+<section class="card" aria-labelledby="h-notify">
+<div class="card-head">{{ icon("mail") }}<h2 id="h-notify">{{ t("notify_heading") }}</h2></div>
+<p>{{ t("notify_intro") }}</p>
+{% if notice %}<p class="muted">{{ t("notify_now_" + notice.crash_mails, email=notice.email) }}</p>
+{% if notify_email and notify_email != notice.email %}<p class="callout">{{ icon("mail") }}<span>{{ t("notify_email_changed", email=notify_email) }}</span></p>{% endif %}
+{% else %}<p class="muted">{{ t("notify_now_off") }}</p>{% endif %}
+{% if not notify_email %}<p class="hint">{{ t("notify_no_email") }}</p>{% endif %}
+{% if notify_token %}
+<form method="post" action="/profile/notify"><input type="hidden" name="token" value="{{ notify_token }}">
+<fieldset><legend>{{ t("notify_legend") }}</legend>
+{% for value in ("", "owned", "managed") %}<label class="check"><input type="radio" name="crash_mails" value="{{ value }}"
+{%- if (notice.crash_mails if notice else "") == value %} checked{% endif %}{% if value and not notify_email %} disabled{% endif %}> {{ t("notify_choice_" + (value or "off")) }}</label>
+{% endfor %}</fieldset>
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("notify_save") }}</button></div></form>
+{% endif %}
+</section>
+{% endif %}
 {% if methods %}
 <section class="card" aria-labelledby="h-methods">
 <div class="card-head">{{ icon("key") }}<h2 id="h-methods">{{ t("methods_heading") }}</h2></div>

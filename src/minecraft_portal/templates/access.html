@@ -87,6 +87,19 @@
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("title_button") }}</button></div></form>
 </section>
 {% endif %}
+{% if duplicate_token %}
+<section class="card" aria-labelledby="h-duplicate">
+<div class="card-head">{{ icon("chest") }}<h2 id="h-duplicate">{{ t("duplicate_heading") }}</h2></div>
+<p class="muted">{{ t("duplicate_intro") }}</p>
+<form method="post" action="/servers/duplicate"><input type="hidden" name="token" value="{{ duplicate_token }}">{% include "ids.html" %}
+<label for="duplicate-name">{{ t("new_name_label") }}<small>{{ t("new_name_hint") }}</small></label>
+<input type="text" id="duplicate-name" name="name" required minlength="3" maxlength="20"
+ pattern="[a-z][a-z0-9\-]{1,18}[a-z0-9]" autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="duplicate-title">{{ t("new_title_label") }}<small>{{ t("title_hint") }}</small></label>
+<input type="text" id="duplicate-title" name="title" required minlength="1" maxlength="40" autocomplete="off">
+<div class="form-actions"><button class="go">{{ icon("plus") }} {{ t("duplicate_button") }}</button></div></form>
+</section>
+{% endif %}
 {% if maintainer and here.server.host_managed %}<p class="callout">{{ icon("lock") }}<span>{{ t("host_managed_note") }}</span></p>{% endif %}
 {% if maintainer and (tier_token or transfer_token or delete_token) %}
 <p class="zone">{{ t("zone") }}</p>

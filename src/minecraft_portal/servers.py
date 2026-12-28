@@ -115,7 +115,7 @@ GRACE_DAYS = 14
 TIERS_ENABLED = ("small", "medium")
 # The lifecycle requests' actions and states, and the host's message keys on them the pages know
 # (texts srv_<key>; others are shown as a generic text).
-LIFECYCLE_ACTIONS = ("create", "delete", "undelete", "grant", "revoke", "transfer", "tier", "title")
+LIFECYCLE_ACTIONS = ("create", "delete", "undelete", "grant", "revoke", "transfer", "tier", "title", "duplicate")
 REQUEST_STATES = ("queued", "running", "done", "failed")
 LIFECYCLE_MESSAGES = frozenset(
     {
@@ -254,6 +254,12 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     purpur: Offer = Offer()
     # Whether the host fetches a modpack from Modrinth on request (packs/<id>/FETCH.json).
     modpack_fetch: bool = False
+    # Whether the host copies a server's icon (packs/<id>/ICON.png) into it, mails its crashes to
+    # those who asked on their profile (PROFILES_DIR/notifications.json), and duplicates a server
+    # on request (the lifecycle action duplicate): the pages offer each only then.
+    icon: bool = False
+    crash_mails: bool = False
+    duplicate: bool = False
 
     def offer(self, software: str) -> Offer:
         """The versions the host offers for a software of SOFTWARE (an empty Offer for another)."""
@@ -312,6 +318,9 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
         paper=read_offer(data.get("paper")),
         purpur=read_offer(data.get("purpur")),
         modpack_fetch=data.get("modpack_fetch") is True,
+        icon=data.get("icon") is True,
+        crash_mails=data.get("crash_mails") is True,
+        duplicate=data.get("duplicate") is True,
     )
 
 
