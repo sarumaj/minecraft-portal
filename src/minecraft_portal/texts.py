@@ -1135,6 +1135,7 @@ TEXTS: dict[str, str] = {
     "role_owner": "you own it",
     "role_maintainer": "you are a maintainer",
     "role_manager": "you manage it",
+    "role_moderator": "you moderate it",
     "role_player": "you play",
     "role_viewer": "you may look",
     # The public front page (no person: nothing about people).
@@ -1183,6 +1184,7 @@ TEXTS: dict[str, str] = {
     "server_start_whitelist": "Only the names let in may start the server: ask on its {join} page.",
     "update_pending": "The portal waits for an update that matches the servers' new state; try again in a few minutes.",
     "managers_only": "This page is for the server's managers and the maintainers only.",
+    "moderators_only": "This page is for the server's moderators, managers and the maintainers only.",
     "owners_only": "This is for the server's owners and the maintainers only.",
     "backup_reason_final": "the last before a deletion",
     "m_read_only": "The portal is read-only for now: nothing was changed.",
@@ -1364,7 +1366,8 @@ TEXTS: dict[str, str] = {
     "roles_heading": "Roles",
     "roles_intro": (
         "Roles given here count at once. An owner does everything on the server and gives roles there; a manager"
-        " starts, stops and restarts it, changes its settings, players, operators and mods; a player joins and"
+        " starts, stops and restarts it, changes its settings, players, operators and mods; a moderator starts,"
+        " stops and restarts it, reads its log, kicks and bans players and makes backups; a player joins and"
         " starts it; a viewer sees its status."
     ),
     "roles_none": "No role given here yet.",
@@ -1381,6 +1384,7 @@ TEXTS: dict[str, str] = {
     "roles_off": "Roles are given on this portal by the sign-in's groups alone.",
     "role_name_owner": "owner",
     "role_name_manager": "manager",
+    "role_name_moderator": "moderator",
     "role_name_player": "player",
     "role_name_viewer": "viewer",
     "nav_roles": "Roles",

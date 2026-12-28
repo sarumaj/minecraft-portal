@@ -48,24 +48,28 @@ EXPECTED: dict[str, set[str]] = {
     "viewer": {"server.view"},
     "player": {"server.view", "server.packs", "server.join", "server.start", "server.stats"},
 }
-EXPECTED["manager"] = EXPECTED["player"] | {
+EXPECTED["moderator"] = EXPECTED["player"] | {
     "server.stop",
     "server.restart",
-    "server.settings",
     "server.players",
+    "server.backups",
+    "server.log",
+}
+EXPECTED["manager"] = EXPECTED["moderator"] | {
+    "server.settings",
     "server.ops",
     "server.mods",
     "server.signups",
-    "server.backups",
     "server.title",
     "server.access",
-    "server.log",
     "server.console",
 }
 EXPECTED["owner"] = EXPECTED["manager"] | {
     "server.backups.restore",
     "server.packs.upload",
     "server.import",
+    "server.worlds",
+    "server.files",
     "server.tier",
     "server.delete",
     "server.grants",
@@ -99,7 +103,7 @@ def test_every_role_and_permission(tmp_path: pathlib.Path, role: str, server: se
     rules, person = holder(role, local, server, tmp_path)
     if local and role == "admin":
         wanted: set[str] = set()
-    elif server.host_managed and role in ("owner", "manager"):
+    elif server.host_managed and role in ("owner", "manager", "moderator"):
         wanted = set()
     else:
         wanted = EXPECTED[role]
