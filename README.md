@@ -1604,7 +1604,7 @@ over) and linked into place whole, never over another file:
 
 ```json
 {"id": "<id>", "server": "main", "instance": "<32 hex>",
- "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player|keep_awake|new_world|reset_dimension",
+ "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player|keep_awake|new_world|reset_dimension|gamerules",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
  "player": "<Minecraft name, op|deop|kick|ban|pardon|ban_ip|reset_player>",
  "reason": "<≤ 100 characters, ban|ban_ip, optional>", "ip": "<a listed address, pardon_ip>",
@@ -1612,6 +1612,7 @@ over) and linked into place whole, never over another file:
  "seed": "<≤ 32 of [A-Za-z0-9 _.,:+-], new_world>", "keep_seed": false,
  "level_type": "normal|flat|large_biomes|amplified", "structures": true, "dimension": "nether|end",
  "command": "<one line, command>", "role": "admin|owner|manager",
+ "gamerules": {"<the server's name of a rule>": "true|false|<whole number>"},
  "settings": {"difficulty": "peaceful|easy|normal|hard", "gamemode": "survival|creative|adventure",
               "pvp": "true|false", "view_distance": "3…32", "simulation_distance": "3…32",
               "max_players": "1…100", "hardcore": "true|false", "force_gamemode": "true|false",
@@ -1649,7 +1650,8 @@ unfinished (no state, `queued` or `running`). The checks and the write hold the 
 (`flock` on the folder), so two requests at once cannot both pass them; a `Remote-User` that is no
 person's name of `[A-Za-z0-9._-]{1,64}` is refused before (Security, Who). The host treats every
 request as untrusted (its checks are its own) and does the work; nothing a person typed is sent
-to the server's console but a checked Minecraft name and a console command ([Console](#console)).
+to the server's console but a checked Minecraft name, a console command ([Console](#console)) and
+a game rule's checked value.
 Leftovers of a broken-off write are removed
 after a day.
 
@@ -1676,6 +1678,17 @@ and End, with New world, Reset the Nether and Reset the End behind confirmations
 
 ![The backups page: "Your copy of 2026-12-14 09:57 UTC is ready" with its download, and Back up
 now beside Back up and download](docs/screenshots/backups-download.png)
+
+A **game rules** request (`/server/settings?page=options` with `kind=gamerules`, the options page's
+own form, `server.settings`) carries the rules changed (`rule_<name>` other than
+`shown_rule_<name>`), by the names the server reported in `settings.gamerules`, each one of its
+values: a switch `true|false` or a whole number in its range. The portal offers a fixed list of
+common rules (`gamerules.GAMERULES`: keep inventory, the daylight and weather cycles, mob spawning
+and griefing, fire spread, damage kinds, raids, patrols, traders, sleeping percentage, random tick
+speed, spawn radius); a server that names them in snake_case (`keep_inventory`, from Minecraft
+1.21.11) is matched by that spelling, and the rules 1.21.11 renamed (`advance_time`, `spawn_mobs`,
+`raids`) by their new names. The host applies them with `gamerule <name> <value>` while
+the server runs, else at its next start, and checks the person and the values itself.
 
 A **start that replaces** another server adds
 `"replace": {"server": "<id>", "instance": "<32 hex>"}` to `{"action": "start", …}`: the server
@@ -1754,7 +1767,8 @@ future), and reports the outcome under `requests`.
              "whitelist": ["<name>"], "lists_read": "<time>"},
  "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false,
               "properties": {"difficulty": "normal", "spawn-protection": "16", "motd": "<text>"},
-              "properties_read": "<time>"},
+              "properties_read": "<time>", "gamerules": {"keepInventory": "false"},
+              "gamerules_read": "<time>"},
  "requests": {"<id>": {"action": "<action>", "by": "<Remote-User>|join", "created": "<time>",
                        "via": "join", "player": "<name>",
                        "state": "queued|running|done|failed", "message": "<key>", "updated": "<time>"}}}}}
@@ -1777,6 +1791,14 @@ A host that writes none of them shows the version alone, or nothing.
 `world` (optional): the world as the host read it (`level.dat`, `server.properties`), shown on the
 import page with "New world" and "Reset the Nether / the End"; without it neither form is shown. A
 backup request's entry may name the archive it made (`backup`).
+
+`gamerules` (optional): the game rules as the server has them (`gamerules_read` when the host
+read them), by the server's own names; the options page shows those of the portal's list and
+edits them; without it there is no editor (the console still changes rules).
+
+![The options page's game rules: keep inventory, the day and night, weather, mobs, fire,
+phantoms and health as switches, then the sleeping percentage, random tick speed and spawn radius
+as numbers](docs/screenshots/gamerules.png)
 
 `world_version` (optional): the Minecraft version that last saved the world (`level.dat`'s
 `Data.Version.Name`), shown on the server page; the pickers grey out every version the host's

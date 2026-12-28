@@ -114,6 +114,7 @@ from . import (
     console,
     control,
     engine,
+    gamerules,
     imports,
     lifecycle,
     logs,
@@ -155,9 +156,10 @@ from .security import (
 BODY_MAX = 4096
 FIELDS_MAX = 16
 # The settings' forms (the options page's: every setting with the value it showed, the free texts
-# percent-encoded twice over): their body and fields at most.
+# percent-encoded twice over; the game rules' form: each rule with the value it showed): their body
+# and fields at most.
 SETTINGS_BODY_MAX = 16384
-SETTINGS_FIELDS_MAX = 40
+SETTINGS_FIELDS_MAX = 64
 # What an upload's body may hold besides the file: the token and the parts' headers.
 UPLOAD_OVERHEAD = 65536
 # An upload's parts at most (the token, the file, and a few a browser may add), a part's
@@ -2403,6 +2405,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             here=here,
             server=status,
             groups=control.options_of(status, command_blocks),
+            rules=gamerules.rules_of(status.gamerules),
             command_blocks=command_blocks,
             motd_parts=control.motd_parts,
             motd_lines=control.motd_lines,
@@ -3455,6 +3458,16 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         form, here = checked
         done = "options_asked" if page else "settings_asked"
         chosen: dict[str, str] = {}
+        if form.get("kind") == "gamerules":
+
+            def check_rules(status: control.Status) -> None:
+                try:
+                    chosen.update(gamerules.gamerules_request(form, status.gamerules))
+                except gamerules.RuleRefused as refusal_key:
+                    raise control.ControlRefused(str(refusal_key)) from refusal_key
+
+            fields = {"action": "gamerules", "gamerules": chosen}
+            return self.control_request(here, page, fields, "gamerules_asked", check_rules)
 
         def check(status: control.Status) -> None:
             chosen.update(control.settings_request(form, status, here.role in console.FULL_ROLES))
