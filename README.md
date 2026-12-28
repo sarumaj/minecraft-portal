@@ -243,6 +243,8 @@ still answer).
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
 | POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                               |
 | POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                   |
+| POST   | `/backups/create` (`download=1`)                                                                           | `control` | a backup whose download the backups page offers once done, then 303 back                                                         |
+| POST   | `/server/world` (`action`, `confirm`, …)                                                                   | `control` | a new world or a Nether/End reset (owners, admins), then 303 to `/s/<id>/`                                                       |
 | POST   | `/servers/create`, `/servers/undelete`                                                                     | `servers` | a new server, an undeletion (maintainers), then 303 to `/servers`, `/deleted`                                                    |
 | POST   | `/servers/delete`                                                                                          | `servers` | a deletion, its name typed (maintainers), then 303 to `/servers`                                                                 |
 | POST   | `/servers/grant`, `/servers/revoke`, `/servers/transfer`, `/servers/tier`                                  | `servers` | a server's managers, owner, tier (maintainers), then 303 to `/s/<id>/access`                                                     |
@@ -269,7 +271,7 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 | `` Host(…) && Path(`/join/decide`) ``                                                       | `decide`  |
 | `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/software`)) `` (the 3 paths)  | `packs`   |
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
-| `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/backups/restore`)) `` (the 8 paths) | `control` |
+| `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/server/world`)) `` (the 10 paths)   | `control` |
 | `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/title`)) `` (the 8 paths) | `servers` |
 | `` Host(…) ``                                                                               | `view`    |
 
@@ -444,11 +446,11 @@ seconds (`<noscript>` refresh).
 
 A form sent says "Sending…" on its button and is not sent a second time (a double click). The
 control mode also refuses a second stop, restart, backup or restore of a server while one is not
-finished (`action_waiting`), and answers with the request's id (`&c=<id>`): until the host's
-status lists that request, the server page (or the backups page) shows it as sent, waiting for the
-host's job (after the job under way, if one runs; with since when after five minutes, for an hour
-at most). The access and deleted servers' pages refresh themselves until the host has answered
-the request they just made (`?r=`).
+finished, and a world action (a new world, a dimension reset) while either is (`action_waiting`),
+and answers with the request's id (`&c=<id>`): until the host's status lists that request, the
+server page (or the backups page) shows it as sent, waiting for the host's job (after the job under
+way, if one runs; with since when after five minutes, for an hour at most). The access and deleted
+servers' pages refresh themselves until the host has answered the request they just made (`?r=`).
 
 `/progress` answers the signed-in alone (403 otherwise) with `{"ops": {"<key>": {"stage",
 "percent", "elapsed", "detail", "label", "href", "stale", "failed"}}, "states": {"<key>":
@@ -1602,11 +1604,13 @@ over) and linked into place whole, never over another file:
 
 ```json
 {"id": "<id>", "server": "main", "instance": "<32 hex>",
- "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player|keep_awake",
+ "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player|keep_awake|new_world|reset_dimension",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
  "player": "<Minecraft name, op|deop|kick|ban|pardon|ban_ip|reset_player>",
  "reason": "<≤ 100 characters, ban|ban_ip, optional>", "ip": "<a listed address, pardon_ip>",
- "backup": "<a name in the backups folder, restore>",
+ "backup": "<a name in the backups folder, restore>", "download": true,
+ "seed": "<≤ 32 of [A-Za-z0-9 _.,:+-], new_world>", "keep_seed": false,
+ "level_type": "normal|flat|large_biomes|amplified", "structures": true, "dimension": "nether|end",
  "command": "<one line, command>", "role": "admin|owner|manager",
  "settings": {"difficulty": "peaceful|easy|normal|hard", "gamemode": "survival|creative|adventure",
               "pvp": "true|false", "view_distance": "3…32", "simulation_distance": "3…32",
@@ -1655,6 +1659,23 @@ written only for who may start the server, while a fresh status says it is `onli
 `sleeps_at` (a host that reports it takes `keep_awake`), none of the person's is unfinished, and
 they asked fewer than `KEEP_AWAKE_PER_HOUR` (4) times in the last hour (each server's apart, as
 the starts).
+
+A **world action** (`/server/world`, the import page's world card) is the server's owner's or an
+admin's (`server.import`) and carries their `role`: `new_world` (`seed` empty for a random one, or
+the world's own with `keep_seed` `true`; `level_type`; `structures`) or `reset_dimension`
+(`dimension` `nether` or `end`), each only with the server's id typed again (`confirm`) and only
+while the control status has the `world` part (the host's marker that it takes them). The host
+stops the server, backs the world up first and starts it again; it checks the person itself.
+`{"action": "backup", "download": true}` ("Back up and download") is a backup as any other; the
+backups page then offers the person's newest backup of the last hour once the host lists the
+request done (the archive its entry names in `backup`, else the newest manual backup made since
+the request).
+
+![The import page's world card: seed, type Normal, structures yes, dimensions Overworld, Nether
+and End, with New world, Reset the Nether and Reset the End behind confirmations](docs/screenshots/world.png)
+
+![The backups page: "Your copy of 2026-12-14 09:57 UTC is ready" with its download, and Back up
+now beside Back up and download](docs/screenshots/backups-download.png)
 
 A **start that replaces** another server adds
 `"replace": {"server": "<id>", "instance": "<32 hex>"}` to `{"action": "start", …}`: the server
@@ -1723,7 +1744,9 @@ future), and reports the outcome under `requests`.
             "software": "vanilla|modpack|<loader>", "loader": "fabric", "loader_version": "0.18.4",
             "world_version": "<level.dat's version name>", "sleep_minutes": 15, "updated": "<time>",
             "empty_since": "<time>", "sleeps_at": "<time>", "awake_until": "<time>",
-            "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
+            "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]},
+            "world": {"seed": "<64-bit integer>", "level_type": "normal|flat|large_biomes|amplified|single_biome|other",
+                      "structures": true, "dimensions": ["overworld", "nether", "end"], "read": "<time>"}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"],
              "ban_list": [{"name": "<name>", "created": "<time>", "source": "<who>", "reason": "<text>",
                            "expires": "forever|<time>"}],
@@ -1750,6 +1773,10 @@ observes, each source filling only what the ones before left unknown: `software`
 `modpack`); then the `dependencies` of the upload `CURRENT.txt` names (its `modrinth.index.json`:
 `minecraft`, `fabric-loader`, `quilt-loader`, `forge`, `neoforge`); then `servers-status`'s `mods`.
 A host that writes none of them shows the version alone, or nothing.
+
+`world` (optional): the world as the host read it (`level.dat`, `server.properties`), shown on the
+import page with "New world" and "Reset the Nether / the End"; without it neither form is shown. A
+backup request's entry may name the archive it made (`backup`).
 
 `world_version` (optional): the Minecraft version that last saved the world (`level.dat`'s
 `Data.Version.Name`), shown on the server page; the pickers grey out every version the host's
@@ -2060,7 +2087,8 @@ http:
       rule: >-
         Host(`portal.example.org`) && (Path(`/server/start`) || Path(`/server/stop`)
         || Path(`/server/restart`) || Path(`/server/players`) || Path(`/server/settings`)
-        || Path(`/backups/create`) || Path(`/backups/restore`) || Path(`/server/mods`))
+        || Path(`/backups/create`) || Path(`/backups/restore`) || Path(`/server/mods`)
+        || Path(`/server/console`) || Path(`/server/world`))
       middlewares: [minecraft-auth]
       service: minecraft-portal-control
       tls: {certresolver: letsencrypt}

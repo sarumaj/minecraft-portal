@@ -135,6 +135,7 @@ from . import (
     totp,
     ui,
     webauthn,
+    worlds,
 )
 from .config import Config
 from .security import (
@@ -219,6 +220,8 @@ WRITER_PATHS = {
     "/server/mods": "",
     # (the console is on /s/<id>/log, there only with SERVER_LOGS_DIR: a GET goes to the server page)
     "/server/console": "",
+    # (a new world, a dimension reset: the import page's world card, there only when the host reports the world)
+    "/server/world": "import",
 }
 # The servers mode's paths, each with its action (its form's token purpose: servers-<action>).
 LIFECYCLE_PATHS = {f"/servers/{action}": action for action in servers.LIFECYCLE_ACTIONS}
@@ -238,6 +241,9 @@ PURPOSE_PLAYERS, PURPOSE_BACKUPS = "players", "backups"
 # minute; the mods pages' images (the projects' icons) from Modrinth's CDN too.
 PURPOSE_MODS = "mods"
 PURPOSE_CONSOLE = "console"
+PURPOSE_WORLD = "world"
+# How long the backups page offers the person's newest backup as ready to download, in seconds.
+READY_SECONDS = 3600
 SEARCHES_PER_MINUTE = 20
 MODS_CSP = CSP.replace("img-src 'self';", f"img-src 'self' {mods.ICON_PREFIX.rstrip('/')};")
 # A person's own Minecraft names (their profile), and how many new ones a person may have looked
@@ -2301,8 +2307,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         listed = imports.list_imports(files.imports, files.import_status)
         ops = {item.id: self.import_op(item, self.clock(), here.server) for item in listed}
         token = self.token(here, PURPOSE_IMPORT)
+        status = control.read_status(
+            self.config.control_status_file, self.clock(), here.server.id, here.server.instance
+        )
         return self.page(
             "import.html",
+            world=status.world,
+            world_token=self.token(here, PURPOSE_WORLD, status.world is not None),
+            level_types=control.LEVEL_TYPES,
+            reset_dimensions=control.RESET_DIMENSIONS,
             here=here,
             imports=listed,
             ops=ops,
@@ -2828,8 +2841,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         op = self.server_op(here.all, server, now, status)
         sent = self.sent_op(server, status, now, op is not None)
         listed = self.backups(here)
+        ready = self.download_ready(here, status, listed)
         # A backup being made: a row in its place until its file is there (backups-<id> changes).
-        making = (sent is not None and self.message() == "backup_asked") or any(
+        making = (sent is not None and self.message() in ("backup_asked", "download_asked")) or any(
             item.action == "backup" and item.state in ("queued", "running") for item in status.requests
         )
         watch = {
@@ -2845,6 +2859,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             making=making,
             **self.polling(watch, [op, sent]),
             backups=listed,
+            ready=ready,
             token=self.token(here, PURPOSE_BACKUPS),
             restore=self.token(here, PURPOSE_BACKUPS, "server.backups.restore" in here.can),
             size=ui.size,
@@ -2852,6 +2867,18 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             href=functools.partial(ui.backup_href, here.server),
             message=self.message(),
         )
+
+    def download_ready(self, here: Here, status: control.Status, listed: list[control.Backup]) -> control.Backup | None:
+        """The backup the person's newest backup request of the last READY_SECONDS made ("Back
+        up now", "Back up and download"), once the host lists it done (worlds.made_backup), for
+        the page's "ready to download"; None without one."""
+        now = self.clock()
+        for entry in status.requests:
+            if entry.action == "backup" and entry.by == here.user:
+                if now - control.parse_time(entry.created) > READY_SECONDS:
+                    return None
+                return worlds.made_backup(entry, listed)
+        return None
 
     def backup_download(self, server_id: str, name: str) -> Response:
         """A world backup, as a file to save (the server's managers and the maintainers; a final
@@ -3127,6 +3154,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("control", "/backups/restore"): self.post_restore,
             ("control", "/server/mods"): self.post_mods,
             ("control", "/server/console"): self.post_console,
+            ("control", "/server/world"): self.post_world,
             ("servers", "/servers/create"): self.post_create,
             ("servers", "/servers/delete"): self.post_server_delete,
             ("servers", "/servers/undelete"): self.post_undelete,
@@ -3496,7 +3524,33 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         checked = self.checked_form(PURPOSE_BACKUPS, "backups", "server.backups")
         if isinstance(checked, Response):
             return checked
-        return self.control_request(checked[1], "backups", {"action": "backup"}, "backup_asked")
+        form, here = checked
+        if form.get("download") == "1":
+            # The host makes it as any backup; the page links it once done (worlds.made_backup).
+            return self.control_request(here, "backups", {"action": "backup", "download": True}, "download_asked")
+        return self.control_request(here, "backups", {"action": "backup"}, "backup_asked")
+
+    def post_world(self) -> Response:
+        """A new world or one dimension reset by the server's owner or an admin (server.import, the
+        role sent; the host checks it again), the server's id typed (worlds.world_request), only
+        while the host reports the world (its marker that it takes these): then 303 to the server
+        page, which shows the stop, the backup and the start."""
+        checked = self.checked_form(PURPOSE_WORLD, "import", "server.import")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        role = "admin" if here.role == "admin" else "owner"
+        try:
+            fields = worlds.world_request(form, here.server.id, role)
+        except control.ControlRefused as refusal_key:
+            return back(here, "import", str(refusal_key))
+
+        def check(status: control.Status) -> None:
+            if status.world is None:
+                raise control.ControlRefused("world_unsupported")
+
+        done = "new_world_asked" if fields["action"] == "new_world" else "reset_dimension_asked"
+        return self.control_request(here, "", fields, done, check)
 
     def post_restore(self) -> Response:
         """A restore of a world backup by the server's manager or a maintainer (control), by its

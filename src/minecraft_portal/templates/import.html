@@ -56,4 +56,39 @@
 {% else %}<p class="muted">{{ t("no_imports") }}</p>
 {% endif %}
 </section>
+{% if world %}
+<section class="card" aria-labelledby="h-world">
+<div class="card-head">{{ icon("map") }}<h2 id="h-world">{{ t("world_heading") }}</h2></div>
+<dl class="facts">
+<dt>{{ t("world_seed") }}</dt><dd>{% if world.seed %}<code>{{ world.seed }}</code>{% else %}{{ t("world_seed_unknown") }}{% endif %}</dd>
+{% if world.level_type %}<dt>{{ t("world_type") }}</dt><dd>{{ t("level_type_" + world.level_type) }}</dd>{% endif %}
+{% if world.structures is not none %}<dt>{{ t("world_structures") }}</dt><dd>{{ t("value_true" if world.structures else "value_false") }}</dd>{% endif %}
+{% if world.dimensions %}<dt>{{ t("world_dimensions") }}</dt><dd>{% for item in world.dimensions %}{{ t("dimension_" + item) }}{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
+</dl>
+<p class="muted">{{ t("world_hint") }}</p>
+{% if world_token %}
+<details class="confirm"><summary>{{ icon("map") }}<span class="when-closed">{{ t("new_world") }}…</span><span class="when-open">{{ t("world_keep") }}</span></summary>
+<div class="confirm-body"><p><strong>{{ t("new_world_what") }}</strong> {{ t("world_backup_first") }}</p>
+<form method="post" action="/server/world"><input type="hidden" name="token" value="{{ world_token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="new_world">
+<label for="seed">{{ t("world_seed") }}<small>{{ t("world_seed_hint") }}</small>
+<input type="text" id="seed" name="seed" maxlength="32" pattern="[A-Za-z0-9 _.,:+\-]{0,32}" autocomplete="off"></label>
+<label class="check"><input type="checkbox" name="keep_seed" value="1"> {{ t("world_keep_seed") }}</label>
+<label for="level_type">{{ t("world_type") }}<select id="level_type" name="level_type">
+{% for item in level_types %}<option value="{{ item }}">{{ t("level_type_" + item) }}</option>{% endfor %}</select></label>
+<label for="structures">{{ t("world_structures") }}<select id="structures" name="structures">
+<option value="true">{{ t("value_true") }}</option><option value="false">{{ t("value_false") }}</option></select></label>
+<label for="confirm-new">{{ t("world_confirm", id=here.server.id) }}<input type="text" id="confirm-new" name="confirm" required autocomplete="off"></label>
+<button class="danger">{{ icon("map") }} {{ t("new_world_confirm") }}</button></form></div></details>
+{% for item in reset_dimensions %}
+<details class="confirm"><summary>{{ icon("restart") }}<span class="when-closed">{{ t("reset_" + item) }}…</span><span class="when-open">{{ t("world_keep") }}</span></summary>
+<div class="confirm-body"><p><strong>{{ t("reset_" + item + "_what") }}</strong> {{ t("world_backup_first") }}</p>
+<form method="post" action="/server/world"><input type="hidden" name="token" value="{{ world_token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="reset_dimension"><input type="hidden" name="dimension" value="{{ item }}">
+<label for="confirm-{{ item }}">{{ t("world_confirm", id=here.server.id) }}<input type="text" id="confirm-{{ item }}" name="confirm" required autocomplete="off"></label>
+<button class="danger">{{ icon("restart") }} {{ t("reset_" + item) }}</button></form></div></details>
+{% endfor %}
+{% endif %}
+</section>
+{% endif %}
 {% endblock %}

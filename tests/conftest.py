@@ -253,6 +253,7 @@ CONTROL_PATHS = (
     "/backups/restore",
     "/server/mods",
     "/server/console",
+    "/server/world",
 )
 # The servers mode's paths, each form's token purpose servers-<action>.
 LIFECYCLE_PATHS = tuple(
@@ -272,6 +273,7 @@ PURPOSES = {
     "/backups/restore": "backups",
     "/server/mods": "mods",
     "/server/console": "console",
+    "/server/world": "world",
 }
 
 

@@ -524,7 +524,9 @@ def test_the_control_mode_and_view_answer_their_own_routes_alone(
 @pytest.mark.parametrize("mode", ["view", "control", "packs"])
 def test_a_get_of_a_control_path_leads_to_its_page(site: Portal, mode: str, path: str) -> None:
     response = handle(getattr(site, mode), "GET", path, maintainer())
-    page_path = "/s/main/backups" if path.startswith("/backups") else "/s/main/"
+    page_path = {"/server/world": "/s/main/import"}.get(
+        path, "/s/main/backups" if path.startswith("/backups") else "/s/main/"
+    )
     assert (response.status, response.headers["location"]) == (303, page_path)
 
 

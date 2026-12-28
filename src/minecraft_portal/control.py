@@ -55,7 +55,19 @@ ACTIONS = (
     "pardon_ip",
     "reset_player",
     "keep_awake",
+    "new_world",
+    "reset_dimension",
 )
+# The world's actions (the host stops the server, backs the world up and starts it again): a new
+# world (a seed, the same seed, a type, structures) and one dimension reset; owners and admins.
+WORLD_ACTIONS = ("new_world", "reset_dimension")
+# A seed as typed: empty (random) or a few plain characters (Minecraft hashes a text seed).
+SEED = re.compile(r"^[A-Za-z0-9 _.,:+-]{0,32}$")
+LEVEL_TYPES = ("normal", "flat", "large_biomes", "amplified")
+# The world's types as the host may report them (LEVEL_TYPES and those made elsewhere).
+LEVEL_TYPES_SEEN = (*LEVEL_TYPES, "single_biome", "other")
+DIMENSIONS = ("overworld", "nether", "end")
+RESET_DIMENSIONS = ("nether", "end")
 PLAYER_ACTIONS = ("op", "deop", "kick", "ban", "pardon", "ban_ip", "pardon_ip", "reset_player")
 # The player actions for a server's owner and the admins alone: an IP ban and its pardon (an
 # address is personal data), and one player's data deleted.
@@ -183,7 +195,7 @@ AWAKE_MINUTES = 15
 BY_JOIN = "join"
 # The actions refused while one of the same is not finished for the server (a double click would
 # mean two countdowns and two starts, two backups rotating the kept ones, two restores).
-ONCE_ACTIONS = ("stop", "restart", "backup", "restore")
+ONCE_ACTIONS = ("stop", "restart", "backup", "restore", "new_world", "reset_dimension")
 REQUEST_MAX = 4096
 STATUS_MAX = 1_000_000
 # The requests listed on the page at most.
@@ -217,6 +229,9 @@ class Request:  # pylint: disable=too-many-instance-attributes  # the host's req
         """Whether the host made it for a player joining in Minecraft (wake on join)."""
         return self.by == BY_JOIN and bool(self.player)
 
+    # The archive a backup request made (the host's optional backup), "" not reported.
+    backup: str = ""
+
 
 @dataclasses.dataclass(frozen=True)
 class Ban:
@@ -228,6 +243,18 @@ class Ban:
     source: str = ""
     reason: str = ""
     expires: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class World:
+    """The world as the host read it: its seed ("" not known), type (LEVEL_TYPES_SEEN, "" not
+    known), whether structures are made, the dimensions with data on disk, and when it was read."""
+
+    seed: str = ""
+    level_type: str = ""
+    structures: bool | None = None
+    dimensions: tuple[str, ...] = ()
+    read: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -279,6 +306,8 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     # the projects it could not install.
     mods_applied: str = ""
     mods_failed: tuple[str, ...] = ()
+    # The world as the host read it (None: not reported; then this host takes no world action).
+    world: World | None = None
 
     @property
     def startable(self) -> bool:
@@ -423,6 +452,28 @@ def read_status(
             for item in cast(list[Any], failed if isinstance(failed, list) else [])
             if isinstance(item, str) and MOD_PROJECT.fullmatch(item)
         )[:100],
+        world=read_world(server.get("world")),
+    )
+
+
+SEED_SEEN = re.compile(r"^-?[0-9]{1,20}$")
+
+
+def read_world(value: Any) -> World | None:
+    """The status's world part, each field checked (a wrong one left out), None without one."""
+    if not isinstance(value, dict):
+        return None
+    part = cast(dict[str, Any], value)
+    dimensions: Any = part.get("dimensions")
+    structures = part.get("structures")
+    return World(
+        seed=text(part.get("seed"), SEED_SEEN),
+        level_type=str(part["level_type"]) if part.get("level_type") in LEVEL_TYPES_SEEN else "",
+        structures=structures if isinstance(structures, bool) else None,
+        dimensions=tuple(
+            item for item in DIMENSIONS if isinstance(dimensions, list) and item in cast(list[Any], dimensions)
+        ),
+        read=text(part.get("read"), TIME),
     )
 
 
@@ -599,6 +650,7 @@ def request_states(found: dict[str, Any]) -> tuple[Request, ...]:
                 command=command_text(entry.get("command")) if entry["action"] == "command" else "",
                 output=lines_of(entry.get("output"), OUTPUT_LINES),
                 player=text(entry.get("player"), PLAYER) if entry.get("via") == "join" else "",
+                backup=text(entry.get("backup"), BACKUP) if entry["action"] == "backup" else "",
             )
         )
     return tuple(sorted(listed, key=lambda item: item.id, reverse=True))
@@ -729,7 +781,9 @@ def check_once(requests: list[dict[str, Any]], status: Status, instance: str, ac
     waiting = unfinished(
         of_server(requests, status.server_id, instance), {item.id: item.state for item in status.requests}
     )
-    if any(request["action"] == action for request in waiting):
+    # A new world and a dimension reset exclude each other: both replace the world.
+    group = WORLD_ACTIONS if action in WORLD_ACTIONS else (action,)
+    if any(request["action"] in group for request in waiting):
         raise ControlRefused("action_waiting")
 
 
