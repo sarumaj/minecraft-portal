@@ -9,7 +9,7 @@
 {% set shown = tail.problems() if only else tail.lines %}
 <p class="hint">{{ t("log_running" if tail.running else "log_stopped", date=when(tail.updated), count=tail.lines | length) }}
 <a class="button quiet small" href="{{ download_href }}" download>{{ icon("download") }} {{ t("log_download") }}</a></p>
-{% if shown %}<ol class="log tail" data-follow tabindex="0" aria-label="{{ t('log_title') }}">{% for line in shown %}<li data-n="{{ line.number }}"{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>
+{% if shown %}<ol class="log tail" data-follow data-count="{{ tail.lines | length }}" tabindex="0" aria-label="{{ t('log_title') }}">{% for line in shown %}<li data-n="{{ line.number }}"{% if line.level %} class="{{ line.level }}"{% endif %}><code>{{ line.text }}</code></li>{% endfor %}</ol>
 {% else %}<p class="muted">{{ t("log_no_problems") }}</p>{% endif %}
 {% endif %}
 {% endmacro %}

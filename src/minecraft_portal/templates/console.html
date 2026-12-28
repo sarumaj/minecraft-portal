@@ -34,7 +34,7 @@
 </form>
 {% endif %}
 <h3>{{ t("console_recent") }}</h3>
-<div data-live="{{ console_href }}" data-every="5">{{ history(commands, sent) }}</div>
+<div data-live="{{ console_href }}" data-every="5" data-topic="console">{{ history(commands, sent) }}</div>
 </section>
 {% endmacro %}
 {% if part %}{{ history(commands, sent) }}{% endif %}

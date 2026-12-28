@@ -26,6 +26,9 @@
 //   new tab, so moving around the panel does not stop it. At the end the browser goes where the
 //   portal's answer leads, as without the script. A browser without what this needs (crypto.subtle,
 //   fetch) sends the form by XMLHttpRequest with its percent, as before.
+// - Live: where the page names the live stream (main[data-stream]), what it shows changes at once
+//   (Server-Sent Events from /live: progress, usage, console, the log's new lines); polling stays
+//   beside it, slower while the stream is open, and alone without it.
 "use strict";
 
 (function () {
@@ -315,6 +318,7 @@
         }
         if (answer.status === 401 || answer.status === 403) {
           signedOut = true;
+          closeStream();
           showNews(news ? news.dataset.signedOut : "", false);
         }
         return answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)));
@@ -364,8 +368,10 @@
     window.clearTimeout(timer);
     if (document.hidden) {
       generation += 1;
+      closeStream();
     } else {
       back();
+      openStream();
     }
   }
 
@@ -448,17 +454,35 @@
     list.scrollTop = list.scrollHeight;
   });
   // Parts that refresh themselves (data-live: the address of their content, data-every: seconds,
-  // at least 5, which the answer's X-Portal-Every may change): asked again while the tab is shown, the portal's own HTML put in place; a
-  // failed ask keeps what is there and tries again later.
+  // at least 5, which the answer's X-Portal-Every may change): asked again while the tab is shown,
+  // the portal's own HTML put in place; a failed ask keeps what is there and tries again later.
+  // While the live stream is open (below) they ask once a minute (the log not at all: the stream
+  // brings its lines), and at once when it says their topic (data-topic) changed; one ask at a
+  // time, one more after it when asked meanwhile.
+  const loaders = {};
+  let streaming = false;
   document.querySelectorAll("[data-live]").forEach(function (box) {
+    let pending = 0;
+    let asking = false;
+    let again = false;
     function every() {
-      return Math.max(5, Number(box.dataset.every) || 30) * 1000;
+      return streaming ? SLOWEST_MS : Math.max(5, Number(box.dataset.every) || 30) * 1000;
     }
-    function load() {
-      if (document.hidden) {
-        window.setTimeout(load, every());
+    function later() {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(() => load(false), every());
+    }
+    function load(now) {
+      window.clearTimeout(pending);
+      if (asking) {
+        again = true;
         return;
       }
+      if (document.hidden || (!now && streaming && box.dataset.topic === "log")) {
+        later();
+        return;
+      }
+      asking = true;
       // An answer that never comes is given up after 15 s, so the next ask still happens.
       const signal = AbortSignal.timeout(15000);
       fetch(box.dataset.live, { cache: "no-store", credentials: "same-origin", headers: { Accept: "text/html" }, signal })
@@ -467,9 +491,10 @@
           if (fragment && answer.headers.get("X-Portal-Every")) {
             box.dataset.every = answer.headers.get("X-Portal-Every");
           }
-          return fragment ? answer.text() : Promise.reject(new Error(String(answer.status)));
+          const from = fragment ? answer.headers.get("X-Portal-Log-From") : null;
+          return fragment ? answer.text().then((html) => [html, from]) : Promise.reject(new Error(String(answer.status)));
         })
-        .then(function (html) {
+        .then(function ([html, from]) {
           const parsed = new DOMParser().parseFromString(html, "text/html");
           // A list that follows its end (data-follow, the log) stays at its end; while the
           // reader has scrolled up in it, it is not replaced (the lines would move under them).
@@ -479,6 +504,11 @@
           }
           const focused = before !== null && before.contains(document.activeElement);
           box.replaceChildren(...parsed.body.childNodes);
+          if (from) {
+            // The log as the portal has it now: the stream goes on from where it ends.
+            box.dataset.logFrom = from;
+            resync(from);
+          }
           const after = box.querySelector("[data-follow]");
           if (after) {
             after.scrollTop = after.scrollHeight;
@@ -490,11 +520,136 @@
         })
         .catch(function () {})
         .finally(function () {
-          window.setTimeout(load, every());
+          asking = false;
+          if (again) {
+            again = false;
+            load(true);
+          } else {
+            later();
+          }
         });
     }
-    window.setTimeout(load, every());
+    if (box.dataset.topic) {
+      loaders[box.dataset.topic] = () => load(true);
+    }
+    later();
   });
+
+  // The live stream (main[data-stream], the live mode's /live): one EventSource for what the page
+  // shows. "progress" asks /progress at once; "usage" and "console" ask their part again; "log"
+  // brings the log's new lines, appended here as the portal shows them (a reset: the part asked
+  // again). A stream refused or ended for good leaves the polling as it is and is tried again
+  // after a minute (a connection lost: the browser's own retry after 3 s); a hidden tab closes it,
+  // shown again it opens from where the log was (its last event's id: the browser's Last-Event-ID
+  // on its own reconnects, ?last= on these). "progress" asks at most every PUSHED_MS.
+  const LOG_MOST = 500;
+  const PUSHED_MS = 2000;
+  let source = null;
+  let reopen = 0;
+  let lastLog = "";
+  let pushedAt = 0;
+  let pushedTimer = 0;
+
+  // A change pushed: /progress asked at once, or when PUSHED_MS have passed since the last ask.
+  function pushed() {
+    window.clearTimeout(pushedTimer);
+    pushedTimer = window.setTimeout(function () {
+      pushedAt = Date.now();
+      back();
+    }, Math.max(0, pushedAt + PUSHED_MS - Date.now()));
+  }
+
+  // The log put anew by its part (a reset, the stream off): the stream reopened from its end.
+  function resync(from) {
+    lastLog = from;
+    if (source) {
+      closeStream();
+      openStream();
+    }
+  }
+
+  function appendLog(data) {
+    const box = document.querySelector('[data-topic="log"]');
+    const list = box ? box.querySelector("[data-follow]") : null;
+    if (!box || data.reset || !list) {
+      if (loaders.log) {
+        loaders.log();
+      }
+      return;
+    }
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    const last = list.lastElementChild;
+    // The lines' count (the errors-and-warnings view shows some of them: their numbers go on).
+    let number = Number(list.dataset.count || (last && last.dataset.n) || "0");
+    (Array.isArray(data.lines) ? data.lines : []).forEach(function (line) {
+      number += 1;
+      const level = line && (line.l === "error" || line.l === "warn") ? line.l : "";
+      if (box.dataset.only && !level) {
+        return;
+      }
+      const item = document.createElement("li");
+      const code = document.createElement("code");
+      item.dataset.n = String(number);
+      if (level) {
+        item.className = level;
+      }
+      code.textContent = line && typeof line.t === "string" ? line.t : "";
+      item.append(code);
+      list.append(item);
+    });
+    list.dataset.count = String(number);
+    while (list.children.length > LOG_MOST) {
+      list.firstElementChild.remove();
+    }
+    if (atEnd) {
+      list.scrollTop = list.scrollHeight;
+    }
+  }
+
+  function closeStream() {
+    window.clearTimeout(reopen);
+    if (source) {
+      source.close();
+      source = null;
+    }
+    streaming = false;
+  }
+
+  function openStream() {
+    const address = main ? main.dataset.stream : "";
+    if (!address || source || document.hidden || signedOut || !window.EventSource) {
+      return;
+    }
+    const url = new URL(address, window.location.href);
+    const box = document.querySelector('[data-topic="log"]');
+    const from = lastLog || (box && box.dataset.logFrom) || "";
+    if (from) {
+      url.searchParams.set("last", from);
+    }
+    const opened = new EventSource(url.href);
+    source = opened;
+    opened.addEventListener("open", () => (streaming = true));
+    opened.addEventListener("error", function () {
+      streaming = false;
+      if (opened.readyState === EventSource.CLOSED && source === opened) {
+        closeStream();
+        reopen = window.setTimeout(openStream, SLOWEST_MS);
+      }
+    });
+    opened.addEventListener("progress", pushed);
+    ["usage", "console"].forEach((topic) => opened.addEventListener(topic, () => loaders[topic] && loaders[topic]()));
+    opened.addEventListener("log", function (message) {
+      if (message.lastEventId) {
+        lastLog = message.lastEventId;
+      }
+      try {
+        appendLog(JSON.parse(message.data));
+      } catch (error) {
+        appendLog({ reset: true });
+      }
+    });
+  }
+
   // Back from the back-forward cache: every form may be sent again.
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) {
@@ -880,6 +1035,7 @@
   });
   hideDismissed(header);
   document.addEventListener("visibilitychange", visibility);
-  window.addEventListener("pageshow", (event) => event.persisted && back());
+  window.addEventListener("pageshow", (event) => event.persisted && (back(), openStream()));
   schedule(nextDelay());
+  openStream();
 })();

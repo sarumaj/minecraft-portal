@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
-MODES = ("view", "decide", "packs", "imports", "control", "servers", "engine")
+MODES = ("view", "decide", "packs", "imports", "control", "servers", "engine", "live")
 # Who does the servers' work: the host's jobs through the file contracts, or the portal's own engine
 # against the Docker API (MODE=engine).
 BACKENDS = ("files", "docker")
@@ -213,6 +213,13 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     servers: tuple[str, ...] = ("main",)
     read_only: bool = False
     max_connections: int = 32
+    # Live updates (live.py): view's pages open the live mode's stream (LIVE=1: the proxy sends
+    # /live to it); the live mode's streams at most (LIVE_CONNECTIONS), a person's at most
+    # (LIVE_PER_PERSON), and how long one lasts before the browser opens it anew (LIVE_SECONDS).
+    live: bool = False
+    live_connections: int = 64
+    live_per_person: int = 6
+    live_seconds: int = 300
     port: int = 8080
     title: str = "Minecraft"
     sign_out_url: str = ""
@@ -334,6 +341,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             servers=servers,
             read_only=read_only == "1",
             max_connections=number(environ, "MAX_CONNECTIONS", 32, 1),
+            **live_settings(environ),
             port=number(environ, "PORT", 8080, 1),
             title=environ.get("TITLE", "Minecraft")[:60] or "Minecraft",
             sign_out_url=sign_out(environ.get("SIGN_OUT_URL", "")),
@@ -604,6 +612,20 @@ def modrinth_settings(environ: Mapping[str, str]) -> tuple[str, str]:
             f"MODRINTH_CONTACT is at most {CONTACT_MAX} printable ASCII characters without (, ), not {contact!r}"
         )
     return api, contact
+
+
+def live_settings(environ: Mapping[str, str]) -> dict[str, Any]:
+    """LIVE (0 or 1: view's pages open the live mode's stream), LIVE_CONNECTIONS, LIVE_PER_PERSON
+    and LIVE_SECONDS (at least 30)."""
+    on = environ.get("LIVE", "0")
+    if on not in ("", "0", "1"):
+        raise ConfigError(f"LIVE is 0 or 1, not {on!r}")
+    return {
+        "live": on == "1",
+        "live_connections": number(environ, "LIVE_CONNECTIONS", 64, 1),
+        "live_per_person": number(environ, "LIVE_PER_PERSON", 6, 1),
+        "live_seconds": number(environ, "LIVE_SECONDS", 300, 30),
+    }
 
 
 def mclogs_setting(environ: Mapping[str, str]) -> str:

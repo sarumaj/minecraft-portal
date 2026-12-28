@@ -1,6 +1,6 @@
-"""The HTTP server: gunicorn, one process with a thread per connection (MAX_CONNECTIONS; more
-wait for one), one request per connection, no access log (the people's names). Nothing is
-written outside the mounts: the worker's heartbeat file is in /dev/shm (a tmpfs in every
+"""The HTTP server: gunicorn, one process with a thread per connection (MAX_CONNECTIONS; the live
+mode LIVE_CONNECTIONS and a few; more wait for one), one request per connection, no access log (the
+people's names). Nothing is written outside the mounts: the worker's heartbeat file is in /dev/shm (a tmpfs in every
 container, also with a read-only root), gunicorn's control socket is off."""
 
 from __future__ import annotations
@@ -18,15 +18,22 @@ from .config import Config
 setattr(gunicorn.http.wsgi, "SERVER", "minecraft-portal")
 
 
+# The live mode's threads besides its streams' (LIVE_CONNECTIONS): the health check and a refusal
+# (429, 503) still answer while every stream is held.
+LIVE_SPARE = 4
+
+
 def options(config: Config) -> dict[str, Any]:
-    """gunicorn's settings for the configuration."""
+    """gunicorn's settings for the configuration (the live mode: a thread per stream it holds,
+    live.py; its own process, so the streams never take the pages' threads)."""
+    threads = config.live_connections + LIVE_SPARE if config.mode == "live" else config.max_connections
     return {
         "bind": [f"0.0.0.0:{config.port}"],
         "workers": 1,
         "worker_class": "gthread",
-        # One process: the upload's lock and the connections' count are its own.
-        "threads": config.max_connections,
-        "worker_connections": config.max_connections,
+        # One process: the upload's lock, the connections' and the streams' counts are its own.
+        "threads": threads,
+        "worker_connections": threads,
         "backlog": 32,
         "keepalive": 0,
         # The worker's heartbeat (gthread's main loop beats while a thread serves a long upload).
