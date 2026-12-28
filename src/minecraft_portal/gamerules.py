@@ -50,8 +50,25 @@ GAMERULES: dict[str, tuple[int, int] | None] = {
     # Minecraft 1.21.11's raids (on: raids happen), in place of disableRaids (its opposite).
     "raids": BOOL,
 }
-# The rules Minecraft 1.21.11 renamed beyond the spelling, to the names here.
-RENAMED = {"advance_time": "doDaylightCycle", "spawn_mobs": "doMobSpawning"}
+# The rules Minecraft 1.21.11 (snapshot 25w44a) renamed beyond the spelling, to the names here.
+# disableRaids became its opposite, raids (its own entry above). doFireTick has no successor here:
+# 1.21.11 replaced it with fire_spread_radius_around_player (a radius, -1 for unlimited), left to
+# the console.
+RENAMED = {
+    "advance_time": "doDaylightCycle",
+    "advance_weather": "doWeatherCycle",
+    "spawn_mobs": "doMobSpawning",
+    "spawn_phantoms": "doInsomnia",
+    "immediate_respawn": "doImmediateRespawn",
+    "natural_health_regeneration": "naturalRegeneration",
+    "show_advancement_messages": "announceAdvancements",
+    "spawn_patrols": "doPatrolSpawning",
+    "spawn_wandering_traders": "doTraderSpawning",
+    "entity_drops": "doEntityDrops",
+    "block_drops": "doTileDrops",
+    "spread_vines": "doVinesSpread",
+    "respawn_radius": "spawnRadius",
+}
 GAMERULES_MAX = 200
 GAMERULE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 

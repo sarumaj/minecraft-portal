@@ -134,6 +134,49 @@ def test_the_rules_renamed_in_1_21_11_are_offered_by_their_new_names(site: Porta
     assert written(site)[0]["gamerules"] == {"raids": "true"}
 
 
+# What Minecraft 1.21.11 calls each rule of the list (minecraft.wiki, Java Edition 25w44a, "Game
+# rules": the rename list; the rest only changed to snake_case). doFireTick was removed.
+NAMES_1_21_11 = {
+    "keepInventory": "keep_inventory",
+    "doDaylightCycle": "advance_time",
+    "doWeatherCycle": "advance_weather",
+    "doMobSpawning": "spawn_mobs",
+    "mobGriefing": "mob_griefing",
+    "doInsomnia": "spawn_phantoms",
+    "doImmediateRespawn": "immediate_respawn",
+    "naturalRegeneration": "natural_health_regeneration",
+    "showDeathMessages": "show_death_messages",
+    "announceAdvancements": "show_advancement_messages",
+    "doPatrolSpawning": "spawn_patrols",
+    "doTraderSpawning": "spawn_wandering_traders",
+    "doEntityDrops": "entity_drops",
+    "doTileDrops": "block_drops",
+    "fallDamage": "fall_damage",
+    "fireDamage": "fire_damage",
+    "drowningDamage": "drowning_damage",
+    "freezeDamage": "freeze_damage",
+    "forgiveDeadPlayers": "forgive_dead_players",
+    "universalAnger": "universal_anger",
+    "doVinesSpread": "spread_vines",
+    "playersSleepingPercentage": "players_sleeping_percentage",
+    "randomTickSpeed": "random_tick_speed",
+    "spawnRadius": "respawn_radius",
+    "raids": "raids",
+}
+
+
+@pytest.mark.parametrize(("old", "new"), NAMES_1_21_11.items())
+def test_every_rule_is_known_by_its_1_21_11_name(old: str, new: str) -> None:
+    assert gamerules.gamerule_spec(new) == gamerules.gamerule_spec(old) == (True, gamerules.GAMERULES[old])
+
+
+def test_a_1_21_11_server_has_an_editor_for_every_rule_of_the_list_but_fire_spread(site: Portal) -> None:
+    status(site, {new: "true" if gamerules.GAMERULES[old] is None else "3" for old, new in NAMES_1_21_11.items()})
+    shown = text(site.get("/s/main/options", maintainer()))
+    assert all(f'name="rule_{new}"' in shown for new in NAMES_1_21_11.values())
+    assert set(gamerules.GAMERULES) - set(NAMES_1_21_11) == {"doFireTick", "disableRaids"}
+
+
 def test_a_value_set_elsewhere_beyond_the_range_is_shown_and_can_be_brought_back(site: Portal) -> None:
     status(site, {"randomTickSpeed": "200"})
     assert 'name="rule_randomTickSpeed" value="200"' in text(site.get("/s/main/options", maintainer()))
