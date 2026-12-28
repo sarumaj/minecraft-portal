@@ -19,7 +19,10 @@ one without its form's token, and answers only its own routes:
             GET  /s/<id>/backups/<name>  a world backup's download         (maintainers, managers)
             GET  /s/<id>/mods            its extra mods from Modrinth (MODS_DIR and the host's mod
                                          target); the search for its managers and the maintainers
-            GET  /s/<id>/mods/<project>  a mod's versions that fit it          (maintainers, managers)
+            GET  /s/<id>/mods/<project>  a mod's versions that fit it and what it needs
+                                                                           (maintainers, managers)
+            GET  /s/<id>/modpacks[/<project>]   Modrinth's Fabric modpacks, a modpack's versions to
+                                         fetch (the host's modpack_fetch)  (maintainers)
             GET  /s/<id>/usage           its usage card's content alone, for portal.js to refresh
                                          (SERVER_STATS_DIR; server.stats)
             GET  /s/<id>/log             its log: the host's redacted tail (SERVER_LOGS_DIR;
@@ -50,6 +53,8 @@ one without its form's token, and answers only its own routes:
     packs   POST /packs/upload, /packs/delete   an upload, a deletion      (maintainers)
             POST /packs/software         a software chosen (vanilla on a version the host offers) or
                                          taken back                        (maintainers)
+            POST /packs/modrinth         a modpack view offered (signed) left for the host to fetch
+                                                                           (maintainers)
     imports POST /import/upload, /import/cancel a world's archive, a cancellation  (maintainers)
     control POST /server/start           a start (the server's whitelisted players, its managers,
                                          the maintainers); with replace_server and
@@ -119,6 +124,7 @@ from . import (
     lifecycle,
     logs,
     mailer,
+    modpacks,
     mods,
     oauth2,
     oidc,
@@ -209,6 +215,7 @@ WRITER_PATHS = {
     "/packs/upload": "packs",
     "/packs/delete": "packs",
     "/packs/software": "packs",
+    "/packs/modrinth": "packs",
     "/import/upload": "import",
     "/import/cancel": "import",
     "/server/start": "",
@@ -2253,8 +2260,91 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             token=token,
             upload_query=upload_query(here.server),
             max_upload=max_upload,
+            modpack_fetch=self.servers().modpack_fetch,
+            fetch=modpacks.pending(files.packs, server),
+            fetched=modpacks.result(files.packs),
             message=self.message(),
         )
+
+    def modpacks_page(self, server_id: str) -> Response:
+        """Modrinth's Fabric modpacks for a server's maintainers (q, offset; the most downloaded
+        without q), each with its page of versions to fetch; only while the host fetches them
+        (servers-status modpack_fetch)."""
+        here = self.visit(server_id, "server.packs.upload")
+        if isinstance(here, Response):
+            return here
+        if not self.servers().modpack_fetch:
+            return self.page_error(404, "not_found", here)
+        now = self.clock()
+        query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
+        offset_text = request.args.get("offset", "0")
+        offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
+        found, search_error = mods.SearchPage(), ""
+        try:
+            found = modpacks.Catalogue(self.modrinth).search_page(
+                query, offset, lambda: self.search_limit.allow(here.user, now)
+            )
+        except mods.ModrinthLimited:
+            search_error = "mods_search_limit"
+        except mods.ModrinthFailed:
+            search_error = "mods_search_failed"
+        response = self.page(
+            "modpacks.html",
+            here=here,
+            query=query,
+            found=found,
+            page_size=mods.PAGE,
+            offset_max=mods.OFFSET_MAX,
+            search_error=search_error,
+            message=self.message(),
+        )
+        response.headers["Content-Security-Policy"] = MODS_CSP
+        return response
+
+    def modpack_page(self, server_id: str, project: str) -> Response:
+        """A Fabric modpack's versions with a file the host may fetch (at most MAX_UPLOAD_MB), each
+        offered signed to the server's maintainers."""
+        here = self.visit(server_id, "server.packs.upload")
+        if isinstance(here, Response):
+            return here
+        if not self.servers().modpack_fetch or not mods.PROJECT.fullmatch(project):
+            return self.page_error(404, "not_found", here)
+        catalogue = modpacks.Catalogue(self.modrinth)
+        hit: mods.Hit | None = None
+        versions: tuple[modpacks.PackVersion, ...] = ()
+        failed = ""
+
+        def allow() -> bool:
+            return self.search_limit.allow(here.user, self.clock())
+
+        try:
+            hit = catalogue.project(project, allow)
+            versions = catalogue.versions(project, self.config.max_upload, allow) if hit is not None else ()
+        except mods.ModrinthLimited:
+            failed = "mods_search_limit"
+        except mods.ModrinthFailed:
+            failed = "mods_search_failed"
+        if hit is None and not failed:
+            return self.page_error(404, "not_found", here)
+        now = self.clock()
+        offers = {}
+        if hit is not None and here.open:
+            for version in versions:
+                offer = modpacks.offer_of_version(hit, version)
+                offers[version.id] = offer | {"offer": modpacks.sign(self.config.secret, here.server, offer, now)}
+        response = self.page(
+            "modpack.html",
+            here=here,
+            hit=hit,
+            versions=versions,
+            offers=offers,
+            size=ui.size,
+            token=self.token(here, PURPOSE_PACKS, here.open),
+            failed=failed,
+            message=self.message(),
+        )
+        response.headers["Content-Security-Policy"] = MODS_CSP
+        return response
 
     def join_page(self, server_id: str) -> Response:
         """A server's join page for this person: their requests, and the decisions for its
@@ -2676,10 +2766,45 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """An offer's hidden fields with its signature (mods.sign_offer)."""
         return offer | {"offer": mods.sign_offer(self.config.secret, here.server, target, offer, self.clock())}
 
+    def mod_kind(self, target: servers.ModTarget, listed: mods.Mod | None = None) -> str:
+        """The kind of content a mods page is about: a listed entry's own, else the one asked for
+        (kind=) when the target takes it, else the target's first."""
+        if listed is not None:
+            return listed.kind
+        asked = request.args.get("kind", "")
+        return asked if asked in target.kinds else target.kinds[0]
+
+    def mod_updates(self, here: Here, listed: mods.ModList, target: servers.ModTarget) -> dict[str, mods.Version]:
+        """The newer versions of the pinned entries of a kind the target takes (a release when
+        there is one, else the newest of any type, listed before the pin), by project: those
+        Modrinth's kept answers know, and at most mods.UPDATES_MAX asked a page, each counted
+        against the person's searches (none after Modrinth or that limit says no)."""
+        found: dict[str, mods.Version] = {}
+        asked = [0]
+
+        def allow() -> bool:
+            # Counted only for a call Modrinth is asked (a kept answer costs nothing).
+            asked[0] += 1
+            return asked[0] <= mods.UPDATES_MAX and self.search_limit.allow(here.user, self.clock())
+
+        for mod in listed.mods:
+            if not mod.version or mod.outdated(target) or mod.kind not in target.kinds:
+                continue
+            try:
+                versions = self.modrinth.versions(mod.project, target, allow, mod.kind)
+            except mods.ModrinthFailed:
+                break
+            ids = [version.id for version in versions]
+            newest = mods.newest(versions)
+            if newest is not None and mod.version in ids and ids.index(newest.id) < ids.index(mod.version):
+                found[mod.project] = newest
+        return found
+
     def mods_page(self, server_id: str) -> Response:  # pylint: disable=too-many-locals  # the page's parts
         """A server's extra mods: the list for those who see its modpacks (server.packs); for its
-        managers and the maintainers also the search at Modrinth (q, offset; the most downloaded
-        without q), add, remove and pin (each version on the mod's page)."""
+        managers and the maintainers also a newer version of each pinned one, and the search at
+        Modrinth (kind: mods, data packs or plugins as the host takes them; q, offset; the most
+        downloaded without q), each found one's page (its dependencies, then add or pin)."""
         here = self.visit(server_id, "server.packs")
         if isinstance(here, Response):
             return here
@@ -2693,28 +2818,30 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
         offset_text = request.args.get("offset", "0")
         offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
+        kind = self.mod_kind(target)
         found, search_error = mods.SearchPage(), ""
         # The most downloaded (no q) not kept yet: the page at once, its results after it
         # (portal.js asks for them, results=1; without script a link, wait=1). A search asked for
         # (q) answers with its results: the form said it was searching.
         fragment = request.args.get("results") == "1"
         later = may_change and not (query or fragment or request.args.get("wait") == "1")
-        later = later and not self.modrinth.search_kept(query, target, offset)
+        later = later and not self.modrinth.search_kept(query, target, offset, kind)
         if may_change and not later:
             try:
-                found = self.modrinth.search(query, target, offset, lambda: self.search_limit.allow(here.user, now))
+                found = self.modrinth.search(
+                    query, target, offset, lambda: self.search_limit.allow(here.user, now), kind
+                )
             except mods.ModrinthLimited:
                 search_error = "mods_search_limit"
             except mods.ModrinthFailed:
                 search_error = "mods_search_failed"
-        offers = {hit.project: self.offer_fields(here, target, hit.offer()) for hit in found.hits} if may_change else {}
         results: dict[str, Any] = {
             "here": here,
             "listed": listed,
             "token": self.token(here, PURPOSE_MODS, may_change),
             "query": query,
+            "kind": kind,
             "found": found,
-            "offers": offers,
             "page_size": mods.PAGE,
             "offset_max": mods.OFFSET_MAX,
             "search_error": search_error,
@@ -2727,7 +2854,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             response = Response(html, 200, {"X-Portal-Fragment": "mods"}, content_type="text/html; charset=utf-8")
             response.headers["Content-Security-Policy"] = MODS_CSP
             return response
-        address = f"{here.server.href('mods')}?{urllib.parse.urlencode({'offset': offset})}"
+        address = f"{here.server.href('mods')}?{urllib.parse.urlencode({'offset': offset, 'kind': kind})}"
         response = self.page(
             "mods.html",
             later=later,
@@ -2740,6 +2867,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             restart_token=self.token(here, PURPOSE_SERVER, "server.restart" in here.can),
             reported=bool(status.mods_applied),
             failed=[mod for mod in listed.mods if mod.project in status.mods_failed],
+            updates=self.mod_updates(here, listed, target) if may_change else {},
             **results,
             when=ui.when,
             message=self.message(),
@@ -2747,9 +2875,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         response.headers["Content-Security-Policy"] = MODS_CSP
         return response
 
-    def mod_page(self, server_id: str, project: str) -> Response:
-        """A mod's versions that fit the server (its managers and the maintainers): pin one, or
-        the newest that fits, when it is on the list; else add it with one of them."""
+    def mod_page(self, server_id: str, project: str) -> Response:  # pylint: disable=too-many-locals  # its parts
+        """A mod's versions that fit the server (its managers and the maintainers) and what the
+        newest of them depends on (required ones come with it, optional ones may be added,
+        incompatible ones marked when listed): pin one, or the newest that fits, when it is on
+        the list; else add it with one of them (a data pack or plugin by kind=)."""
         here = self.visit(server_id, "server.mods")
         if isinstance(here, Response):
             return here
@@ -2757,8 +2887,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if target is None or not mods.PROJECT.fullmatch(project):
             return self.page_error(404, "not_found", here)
         listed = mods.read_mods(self.config.mods_dir, here.server)
+        kind = self.mod_kind(target, listed.get(project))
         hit: mods.Hit | None = None
         versions: tuple[mods.Version, ...] = ()
+        dependencies: list[mods.Dependency] = []
         limited = failed = False
 
         def allow() -> bool:
@@ -2767,27 +2899,32 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
         try:
             hit = self.modrinth.project(project, allow)
-            versions = self.modrinth.versions(project, target, allow) if hit is not None else ()
+            versions = self.modrinth.versions(project, target, allow, kind) if hit is not None else ()
         except mods.ModrinthLimited:
             limited = failed = True
         except mods.ModrinthFailed:
             failed = True
         if hit is None and not failed:
             return self.page_error(404, "not_found", here)
-        may_change = here.open
+        if versions:
+            dependencies = self.mod_dependencies(versions[0], listed, allow)
+        # A kind the host no longer takes: removal alone (on the mods page).
+        may_change = here.open and kind in target.kinds
         offers: dict[str, dict[str, str]] = {}
         # Only a mod with a version that fits: the newest of those, or one of them.
         if hit is not None and may_change and versions:
-            offers[""] = self.offer_fields(here, target, hit.offer())
+            offers[""] = self.offer_fields(here, target, hit.offer(kind=kind))
             for version in versions:
-                offers[version.id] = self.offer_fields(here, target, hit.offer(version.id, version.number))
+                offers[version.id] = self.offer_fields(here, target, hit.offer(version.id, version.number, kind))
         response = self.page(
             "mod.html",
             here=here,
             target=target,
             hit=hit,
             mod=listed.get(project),
+            kind=kind,
             versions=versions,
+            dependencies=dependencies,
             offers=offers,
             token=self.token(here, PURPOSE_MODS, may_change),
             failed="mods_search_limit" if limited else ("mods_search_failed" if failed else ""),
@@ -2795,6 +2932,23 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         )
         response.headers["Content-Security-Policy"] = MODS_CSP
         return response
+
+    def mod_dependencies(
+        self, version: mods.Version, listed: mods.ModList, allow: Callable[[], bool]
+    ) -> list[mods.Dependency]:
+        """What a version depends on (embedded ones left out: they come inside it), with the
+        titles Modrinth gives (one call) and whether each is on the list."""
+        wanted = [(project, how) for project, how in version.dependencies if how != "embedded"]
+        try:
+            names = self.modrinth.names(tuple(project for project, _ in wanted), allow) if wanted else {}
+        except mods.ModrinthFailed:
+            # Without their titles: the ids alone (the versions still shown, added, pinned).
+            names = {}
+        found: list[mods.Dependency] = []
+        for project, how in wanted:
+            slug, title = names.get(project, ("", ""))
+            found.append(mods.Dependency(project, how, title, slug, listed.get(project) is not None))
+        return found
 
     def post_mods(self) -> Response:
         """A change of a server's extra mods by its manager or a maintainer (control): add a mod
@@ -3146,6 +3300,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("packs", "/packs/upload"): self.post_upload,
             ("packs", "/packs/delete"): self.post_delete,
             ("packs", "/packs/software"): self.post_software,
+            ("packs", "/packs/modrinth"): self.post_modpack,
             ("imports", "/import/upload"): self.post_import,
             ("imports", "/import/cancel"): self.post_cancel,
             ("control", "/server/start"): self.post_start,
@@ -3352,6 +3507,26 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except packs.PackRefused as refusal_key:
             return back(here, "packs", str(refusal_key))
         return back(here, "packs", "vanilla_chosen")
+
+    def post_modpack(self) -> Response:
+        """A maintainer's choice of a modpack from Modrinth's catalogue (packs): the offer view
+        signed, left as the fetch request for the host (modpacks.request), which places the file as
+        an upload; only while the host fetches them."""
+        checked = self.checked_form(PURPOSE_PACKS, "packs", "server.packs.upload")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        if not self.servers().modpack_fetch:
+            return back(here, "packs", "fetch_off")
+        now = self.clock()
+        offer = modpacks.offer_valid(self.config.secret, here.server, form, now, self.config.max_upload)
+        if offer is None:
+            return back(here, "packs", "mod_stale")
+        try:
+            modpacks.request(self.paths(here).packs, here.server, offer, here.user, now)
+        except packs.PackRefused as refusal_key:
+            return back(here, "packs", str(refusal_key))
+        return back(here, "packs", "fetch_asked")
 
     def post_cancel(self) -> Response:
         """A maintainer's cancellation of a server's waiting import (imports)."""
@@ -4600,6 +4775,8 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/log.txt", "log_download", portal.log_download)
         route("/s/<server_id>/console", "console_part", portal.console_part)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
+        route("/s/<server_id>/modpacks", "modpacks_page", portal.modpacks_page)
+        route("/s/<server_id>/modpacks/<project>", "modpack_page", portal.modpack_page)
         route("/new", "new_page", portal.new_page)
         route("/roles", "roles_page", portal.roles_page)
         route("/roles/grant", "role_grant", functools.partial(portal.post_role, "grant"), ("POST",))

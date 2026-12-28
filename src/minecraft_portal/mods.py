@@ -35,7 +35,7 @@ from .imports import stamp
 from .packs import PackRefused, locked
 from .profiles import NoRedirect
 from .security import Limit, Unreadable, read_capped
-from .servers import GAME_VERSION, LOADERS, ModTarget, Server
+from .servers import GAME_VERSION, KINDS, LOADERS, PLUGIN_LOADERS, ModTarget, Server
 
 FILE = "mods.json"
 FILE_MAX = 256_000
@@ -68,6 +68,29 @@ ICON_PREFIX = "https://cdn.modrinth.com/"
 ICON = re.compile(r"^https://cdn\.modrinth\.com/[A-Za-z0-9._~/%-]{1,250}$")
 VERSION_TYPES = ("release", "beta", "alpha")
 DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})T")
+# A version's dependencies on other projects (Modrinth's dependency_type), at most DEPENDENCIES_MAX.
+DEPENDENCY_TYPES = ("required", "optional", "incompatible", "embedded")
+DEPENDENCIES_MAX = 50
+# The loaders Modrinth names on a plugin's versions that Paper runs (Purpur: its own too).
+PLUGIN_VERSIONS = ("paper", "spigot", "bukkit")
+# The pinned entries a mods page asks Modrinth about at most (a newer version; kept answers free).
+UPDATES_MAX = 10
+# A page at Modrinth per kind.
+PAGES = {"mod": "mod", "datapack": "datapack", "plugin": "plugin"}
+
+
+def loaders_of(kind: str, target: ModTarget) -> tuple[str, ...]:
+    """The loaders a version of this kind must name (any of them) to fit the target."""
+    if kind == "datapack":
+        return ("datapack",)
+    if kind == "plugin":
+        return PLUGIN_VERSIONS + (("purpur",) if target.loader == "purpur" else ())
+    return (target.loader,)
+
+
+def loader_of(kind: str, target: ModTarget) -> str:
+    """What an entry of this kind keeps as its loader (a pin holds while it matches)."""
+    return "datapack" if kind == "datapack" else target.loader
 
 
 class ModsRefused(PackRefused):
@@ -100,16 +123,19 @@ class Mod:  # pylint: disable=too-many-instance-attributes  # an entry of the li
     client: str = "unknown"
     added_by: str = ""
     added: str = ""
+    # A mod, a data pack or a plugin (KINDS); an entry without one is a mod.
+    kind: str = "mod"
 
     def outdated(self, target: ModTarget) -> bool:
         """Whether its pin was made for another loader or Minecraft version (the host then takes
         the newest version that fits)."""
-        return bool(self.version) and (self.loader, self.minecraft) != (target.loader, target.minecraft)
+        chosen_for = (loader_of(self.kind, target), target.minecraft)
+        return bool(self.version) and (self.loader, self.minecraft) != chosen_for
 
     @property
     def page(self) -> str:
         """Its page at Modrinth."""
-        return f"https://modrinth.com/mod/{self.slug}"
+        return f"https://modrinth.com/{PAGES[self.kind]}/{self.slug}"
 
     def as_json(self) -> dict[str, str]:
         """The entry as the file keeps it."""
@@ -138,14 +164,15 @@ def entry_of(value: Any) -> Mod | None:
     keys = [field.name for field in dataclasses.fields(Mod)]
     if not all(isinstance(fields.get(key, ""), str) for key in keys):
         return None
-    mod = Mod(**{key: str(fields.get(key, "")) for key in keys})
+    mod = Mod(**{key: str(fields.get(key, "")) for key in keys if key != "kind"}, kind=str(fields.get("kind", "mod")))
     checks = (
         PROJECT.fullmatch(mod.project),
         SLUG.fullmatch(mod.slug),
         title_ok(mod.title),
         not mod.version or VERSION_ID.fullmatch(mod.version),
         not mod.version_number or title_ok(mod.version_number),
-        mod.loader in ("", *LOADERS),
+        mod.loader in ("", *LOADERS, *PLUGIN_LOADERS, "datapack"),
+        mod.kind in KINDS,
         not mod.minecraft or GAME_VERSION.fullmatch(mod.minecraft),
         mod.client in CLIENT,
         not mod.added_by or USER.fullmatch(mod.added_by),
@@ -183,7 +210,7 @@ def read_mods(folder: Path | None, server: Server) -> ModList:
 
 # The offers: what view shows as addable (or a version to pin), signed, so control writes only that.
 
-OFFER_FIELDS = ("project", "slug", "title", "version", "version_number", "client")
+OFFER_FIELDS = ("project", "slug", "title", "version", "version_number", "client", "kind")
 
 
 # An offer's signature: when it was made (seconds) and the HMAC-SHA256's hex digits.
@@ -225,6 +252,7 @@ def offer_of(form: dict[str, str]) -> dict[str, str]:
     not as an offer has it."""
     offer = {key: form.get(key, "") for key in OFFER_FIELDS}
     checks = (
+        offer["kind"] in KINDS,
         PROJECT.fullmatch(offer["project"]),
         SLUG.fullmatch(offer["slug"]),
         title_ok(offer["title"]),
@@ -243,9 +271,10 @@ def change(
     folder: Path, server: Server, target: ModTarget, *, user: str, action: str, offer: dict[str, str], now: float
 ) -> str:
     """Changes the server's list under the folder's lock and returns the message key: add the
-    offered mod (not on it yet, fewer than MODS_MAX), remove it, or pin it to the offered version
-    ("": the newest that fits). ModsRefused for a change that cannot be made."""
-    if action not in ACTIONS:
+    offered mod (not on it yet, fewer than MODS_MAX, of a kind the target takes), remove it, or pin
+    it to the offered version ("": the newest that fits). ModsRefused for a change that cannot be
+    made."""
+    if action not in ACTIONS or (action != "remove" and offer.get("kind") not in target.kinds):
         raise ModsRefused("mod_invalid")
     own = folder / server.id
     with locked(own):
@@ -264,17 +293,20 @@ def change(
                     title=offer["title"],
                     version=offer["version"],
                     version_number=offer["version_number"],
-                    loader=target.loader,
+                    loader=loader_of(offer["kind"], target),
                     minecraft=target.minecraft,
                     client=offer["client"],
                     added_by=user,
                     added=stamp(now),
+                    kind=offer["kind"],
                 )
             )
         elif found is None:
             raise ModsRefused("mod_unknown")
         elif action == "remove":
             mods.remove(found)
+        elif found.kind != offer["kind"]:
+            raise ModsRefused("mod_invalid")
         else:
             # The offer's title, slug and client side too: Modrinth's as of now.
             pinned = dataclasses.replace(
@@ -284,7 +316,7 @@ def change(
                 client=offer["client"],
                 version=offer["version"],
                 version_number=offer["version_number"],
-                loader=target.loader,
+                loader=loader_of(found.kind, target),
                 minecraft=target.minecraft,
             )
             mods[mods.index(found)] = pinned
@@ -335,9 +367,10 @@ class Hit:  # pylint: disable=too-many-instance-attributes  # a search result, f
     downloads: int
     client: str
 
-    def offer(self, version: str = "", number: str = "") -> dict[str, str]:
-        """The offer to add it (or pin it to a version)."""
+    def offer(self, version: str = "", number: str = "", kind: str = "mod") -> dict[str, str]:
+        """The offer to add it as a kind of KINDS (or pin it to a version)."""
         return {
+            "kind": kind,
             "project": self.project,
             "slug": self.slug,
             "title": self.title,
@@ -349,12 +382,27 @@ class Hit:  # pylint: disable=too-many-instance-attributes  # a search result, f
 
 @dataclasses.dataclass(frozen=True)
 class Version:
-    """A project's version that fits the server: its id, number, type and the day it came out."""
+    """A project's version that fits the server: its id, number, type, the day it came out, and
+    the projects it depends on (project id, DEPENDENCY_TYPES), as Modrinth lists them."""
 
     id: str
     number: str
     type: str
     published: str
+    dependencies: tuple[tuple[str, str], ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class Dependency:
+    """A project a version depends on, as the mod's page shows it: its id, how (DEPENDENCY_TYPES
+    but embedded), its title and slug ("" when Modrinth did not name it), and whether it is on
+    the server's list."""
+
+    project: str
+    type: str
+    title: str = ""
+    slug: str = ""
+    listed: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -419,27 +467,76 @@ def hit_of(value: Any) -> Hit | None:
     )
 
 
-def version_of(value: Any, target: ModTarget) -> Version | None:
-    """A version that fits the target (its loaders and game versions name the server's), every
-    field checked; None for another."""
+def dependencies_of(value: Any) -> tuple[tuple[str, str], ...]:
+    """A version's dependencies on projects (those by a project id, each once), at most
+    DEPENDENCIES_MAX."""
+    found: dict[str, str] = {}
+    for item in cast(list[Any], value if isinstance(value, list) else []):
+        if not isinstance(item, dict):
+            continue
+        fields = cast(dict[str, Any], item)
+        project, kind = fields.get("project_id"), fields.get("dependency_type")
+        if isinstance(project, str) and PROJECT.fullmatch(project) and kind in DEPENDENCY_TYPES:
+            found.setdefault(project, str(kind))
+    return tuple(found.items())[:DEPENDENCIES_MAX]
+
+
+def version_base(value: Any, loaders: tuple[str, ...]) -> tuple[Version, dict[str, Any]] | None:
+    """A version whose loaders name one of these, its id, number, type, day and dependencies
+    checked, with its fields for the caller's other checks; None for another."""
     if not isinstance(value, dict):
         return None
     fields = cast(dict[str, Any], value)
-    version_id, number, kind = fields.get("id"), fields.get("version_number"), fields.get("version_type")
-    loaders: Any = fields.get("loaders")
-    games: Any = fields.get("game_versions")
+    version_id, number, release = fields.get("id"), fields.get("version_number"), fields.get("version_type")
+    named: Any = fields.get("loaders")
     if not (isinstance(version_id, str) and VERSION_ID.fullmatch(version_id) and isinstance(number, str)):
         return None
-    if not (
-        isinstance(loaders, list) and target.loader in loaders and isinstance(games, list) and target.minecraft in games
-    ):
+    if not (isinstance(named, list) and any(loader in named for loader in loaders)):
         return None
     number = " ".join(number.split())[:NUMBER_MAX].strip()
     if not title_ok(number):
         return None
     published = fields.get("date_published")
     day = DATE.match(published) if isinstance(published, str) else None
-    return Version(version_id, number, kind if kind in VERSION_TYPES else "release", day.group(1) if day else "")
+    version = Version(
+        version_id,
+        number,
+        release if release in VERSION_TYPES else "release",
+        day.group(1) if day else "",
+        dependencies_of(fields.get("dependencies")),
+    )
+    return version, fields
+
+
+def version_of(value: Any, target: ModTarget, kind: str = "mod") -> Version | None:
+    """A version of a kind that fits the target (its loaders name one of loaders_of, its game
+    versions the server's), every field checked; None for another."""
+    found = version_base(value, loaders_of(kind, target))
+    if found is None:
+        return None
+    games: Any = found[1].get("game_versions")
+    return found[0] if isinstance(games, list) and target.minecraft in games else None
+
+
+def page_of(data: Any, offset: int) -> SearchPage:
+    """A search's answer as a page (the projects a server runs, every field checked);
+    ModrinthFailed for no answer."""
+    if not isinstance(data, dict):
+        raise ModrinthFailed("no search answer")
+    content = cast(dict[str, Any], data)
+    found: Any = content.get("hits")
+    hits = [hit_of(item) for item in cast(list[Any], found if isinstance(found, list) else [])]
+    total = content.get("total_hits")
+    return SearchPage(
+        tuple(hit for hit in hits if hit is not None),
+        total if isinstance(total, int) and not isinstance(total, bool) and total >= 0 else 0,
+        max(0, min(offset, OFFSET_MAX)),
+    )
+
+
+def newest(versions: tuple[Version, ...]) -> Version | None:
+    """The version a pin could move to: the newest release, else the newest of any type."""
+    return next((version for version in versions if version.type == "release"), versions[0] if versions else None)
 
 
 class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings, cache and limits
@@ -509,61 +606,87 @@ class Modrinth:  # pylint: disable=too-many-instance-attributes  # its settings,
             self.kept[url] = (self.clock() + KEEP_SECONDS, data)
         return data
 
-    def search_kept(self, query: str, target: ModTarget, offset: int = 0) -> bool:
+    def search_kept(self, query: str, target: ModTarget, offset: int = 0, kind: str = "mod") -> bool:
         """Whether a search's answer is kept (search answers at once)."""
-        return self.kept_answer("/search", search_params(query, target, offset))
+        return self.kept_answer("/search", search_params(query, target, offset, kind))
 
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # a search's parts
     def search(
-        self, query: str, target: ModTarget, offset: int = 0, allow: Callable[[], bool] | None = None
+        self,
+        query: str,
+        target: ModTarget,
+        offset: int = 0,
+        allow: Callable[[], bool] | None = None,
+        kind: str = "mod",
     ) -> SearchPage:
-        """A page of mods that fit the target and run on a server: by relevance to the query, the
-        most downloaded without one (allow: as get's)."""
-        data = self.get("/search", search_params(query, target, offset), allow)
-        if not isinstance(data, dict):
-            raise ModrinthFailed("no search answer")
-        content = cast(dict[str, Any], data)
-        found: Any = content.get("hits")
-        hits = [hit_of(item) for item in cast(list[Any], found if isinstance(found, list) else [])]
-        total = content.get("total_hits")
-        return SearchPage(
-            tuple(hit for hit in hits if hit is not None),
-            total if isinstance(total, int) and not isinstance(total, bool) and total >= 0 else 0,
-            max(0, min(offset, OFFSET_MAX)),
-        )
+        """A page of projects of a kind that fit the target and run on a server: by relevance to
+        the query, the most downloaded without one (allow: as get's)."""
+        return page_of(self.get("/search", search_params(query, target, offset, kind), allow), offset)
 
-    def project(self, project: str, allow: Callable[[], bool] | None = None) -> Hit | None:
-        """A project by its id (None when Modrinth has none, or it is no mod a server runs)."""
+    def project(self, project: str, allow: Callable[[], bool] | None = None, kind: str = "mod") -> Hit | None:
+        """A project by its id (None when Modrinth has none, or it is none of Modrinth's project
+        type kind, "mod" for data packs and plugins too, that a server runs)."""
         if not PROJECT.fullmatch(project):
             return None
         data = self.get(f"/project/{project}", {}, allow)
-        if not isinstance(data, dict) or cast(dict[str, Any], data).get("project_type") != "mod":
+        if not isinstance(data, dict) or cast(dict[str, Any], data).get("project_type") != kind:
             return None
         return hit_of(data)
 
-    def versions(self, project: str, target: ModTarget, allow: Callable[[], bool] | None = None) -> tuple[Version, ...]:
-        """The project's versions that fit the target, the newest first (at most VERSIONS_MAX)."""
+    def versions(
+        self, project: str, target: ModTarget, allow: Callable[[], bool] | None = None, kind: str = "mod"
+    ) -> tuple[Version, ...]:
+        """The project's versions of a kind that fit the target, the newest first (at most
+        VERSIONS_MAX)."""
         if not PROJECT.fullmatch(project):
             return ()
         params = {
-            "loaders": json.dumps([target.loader]),
+            "loaders": json.dumps(list(loaders_of(kind, target))),
             "game_versions": json.dumps([target.minecraft]),
             "include_changelog": "false",
         }
         data = self.get(f"/project/{project}/version", params, allow)
-        listed = [version_of(item, target) for item in cast(list[Any], data if isinstance(data, list) else [])]
+        listed = [version_of(item, target, kind) for item in cast(list[Any], data if isinstance(data, list) else [])]
         return tuple(version for version in listed if version is not None)[:VERSIONS_MAX]
+
+    def versions_kept(self, project: str, target: ModTarget, kind: str = "mod") -> bool:
+        """Whether a project's versions are kept (versions answers at once)."""
+        params = {
+            "loaders": json.dumps(list(loaders_of(kind, target))),
+            "game_versions": json.dumps([target.minecraft]),
+            "include_changelog": "false",
+        }
+        return self.kept_answer(f"/project/{project}/version", params)
+
+    def names(self, projects: tuple[str, ...], allow: Callable[[], bool] | None = None) -> dict[str, tuple[str, str]]:
+        """The slug and title of each project Modrinth knows (one call for all; at most
+        DEPENDENCIES_MAX ids), by its id."""
+        ids = [project for project in projects if PROJECT.fullmatch(project)][:DEPENDENCIES_MAX]
+        if not ids:
+            return {}
+        data = self.get("/projects", {"ids": json.dumps(ids, separators=(",", ":"))}, allow)
+        found: dict[str, tuple[str, str]] = {}
+        for item in cast(list[Any], data if isinstance(data, list) else []):
+            fields = cast(dict[str, Any], item) if isinstance(item, dict) else {}
+            project, slug, title = fields.get("id"), fields.get("slug"), fields.get("title")
+            if project in ids and isinstance(slug, str) and SLUG.fullmatch(slug) and isinstance(title, str):
+                title = " ".join(title.split())[:TITLE_MAX].strip()
+                if title_ok(title):
+                    found[str(project)] = (slug, title)
+        return found
 
 
 class ModrinthLimited(ModrinthFailed):
     """A call refused by the person's own limit (not Modrinth's)."""
 
 
-def search_params(query: str, target: ModTarget, offset: int) -> dict[str, str]:
-    """A search's query: the mods that fit the target and run on a server, by relevance to the
-    query, the most downloaded without one."""
+def search_params(query: str, target: ModTarget, offset: int, kind: str = "mod") -> dict[str, str]:
+    """A search's query: the projects of a kind (mods for the loader, data packs, plugins) that
+    fit the target and run on a server, by relevance to the query, the most downloaded without
+    one."""
     facets = [
-        ["project_type:mod"],
-        [f"categories:{target.loader}"],
+        [f"project_type:{kind}"],
+        [f"categories:{loader}" for loader in loaders_of(kind, target)],
         [f"versions:{target.minecraft}"],
         ["server_side:required", "server_side:optional"],
     ]

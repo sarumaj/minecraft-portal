@@ -1,0 +1,35 @@
+{#- A Fabric modpack's versions the host may fetch (app.Portal.modpack_page): hit (mods.Hit),
+    versions (modpacks.PackVersion, the newest first), each with its signed offer (offers, by
+    version id) and "Fetch this version" (token: the packs form's); failed: why Modrinth gave no
+    answer (a text key), "" when it did. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% set title = hit.title if hit else t("modpacks_title") %}
+{% set current = "nav_pack" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-modpack">
+<div class="card-head">{% if hit and hit.icon %}<img class="mod-icon" src="{{ hit.icon }}" alt="" width="40" height="40" referrerpolicy="no-referrer">{% else %}{{ icon("chest") }}{% endif %}<h1 id="h-modpack">{{ hit.title if hit else t("modpacks_title") }}</h1></div>
+{% if failed %}<p class="callout">{{ icon("cross") }}<span>{{ t(failed) }}</span></p>
+{% else %}
+{% if hit.summary %}<p>{{ hit.summary }}</p>{% endif %}
+<p class="hint"><a href="https://modrinth.com/modpack/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
+{% endif %}
+<p><a href="{{ here.server.href('modpacks') }}">{{ t("modpacks_back") }}</a></p>
+</section>
+{% if hit and not failed %}
+<section class="card" aria-labelledby="h-versions">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-versions">{{ t("modpack_versions") }}</h2></div>
+{% if versions %}
+<ul class="items">
+{% for version in versions %}
+<li><span class="what"><strong>{{ version.number }}</strong><small>{{ t("modpack_games", versions=version.games | join(", ")) }} · {{ size(version.size) }} · {{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
+<span class="actions">{% if token and version.id in offers %}<form method="post" action="/packs/modrinth"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+{% for key, value in offers[version.id].items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<button class="go small">{{ icon("download") }} {{ t("modpack_fetch") }}</button></form>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("modpack_no_versions") }}</p>
+{% endif %}
+</section>
+{% endif %}
+{% endblock %}

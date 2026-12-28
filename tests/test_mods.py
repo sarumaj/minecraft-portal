@@ -118,9 +118,10 @@ def with_mods(site: Portal, fake: FakeModrinth, target: dict[str, str] | None = 
 
 
 def offer_form(
-    hit: dict[str, Any], version: str = "", number: str = "", target: dict[str, str] | None = None
+    hit: dict[str, Any], version: str = "", number: str = "", target: dict[str, Any] | None = None, kind: str = "mod"
 ) -> dict[str, str]:
     offer = {
+        "kind": kind,
         "project": hit["project_id"],
         "slug": hit["slug"],
         "title": hit["title"],
@@ -129,7 +130,9 @@ def offer_form(
         "client": hit["client_side"],
     }
     server = Server("creative", INSTANCES["creative"])
-    return offer | {"offer": mods.sign_offer(SECRET, server, ModTarget(**(target or TARGET)), offer, NOW)}
+    shown = target or TARGET
+    aim = ModTarget(shown["loader"], shown["minecraft"], tuple(shown.get("kinds", ("mod",))))
+    return offer | {"offer": mods.sign_offer(SECRET, server, aim, offer, NOW)}
 
 
 def send(site: Portal, who: dict[str, str], action: str, form: dict[str, str]) -> Reply:
@@ -167,7 +170,7 @@ def test_without_a_target_there_is_no_mods_page(site: Portal, fake: FakeModrinth
 
 def test_a_target_not_as_it_should_be_counts_as_none(site: Portal, fake: FakeModrinth) -> None:
     for broken in (
-        {"loader": "paper", "minecraft": "1.21.4"},
+        {"loader": "spigot", "minecraft": "1.21.4"},
         {"loader": "fabric"},
         {"loader": "fabric", "minecraft": "1 21"},
     ):
@@ -186,8 +189,8 @@ def test_everyone_sees_the_list_and_the_managers_search(site: Portal, fake: Fake
     # The page at once, the most downloaded after it (portal.js asks for them: results=1).
     page = text(site.get("/s/creative/mods", family("milo")))
     assert "Find mods" in page and "Searching Modrinth…" in page and not fake.calls
-    assert 'data-results="/s/creative/mods?offset=0&amp;results=1"' in page
-    assert 'href="/s/creative/mods?offset=0&amp;wait=1"' in page
+    assert 'data-results="/s/creative/mods?offset=0&amp;kind=mod&amp;results=1"' in page
+    assert 'href="/s/creative/mods?offset=0&amp;kind=mod&amp;wait=1"' in page
     page = text(site.get("/s/creative/mods?offset=0&results=1", family("milo")))
     assert "<html" not in page and "Sodium" in page and "Lithium" in page
     reply = site.get("/s/creative/mods?offset=0&results=1", family("milo"))
@@ -262,6 +265,7 @@ def test_a_manager_adds_a_mod_view_offered(site: Portal, fake: FakeModrinth) -> 
             "client": "required",
             "added_by": "milo",
             "added": stamp(NOW),
+            "kind": "mod",
         }
     ]
     assert oct((site.root / "mods" / "creative" / "mods.json").stat().st_mode & 0o777) == "0o640"

@@ -1,24 +1,23 @@
 {#- The search's results on the mods page (included there, or alone for portal.js: app.Portal.mods_page
-    with results=1): search_error (a text key), else found (mods.SearchPage) with each hit's offer
-    (offers) and Add (token), the pages before and after. -#}
+    with results=1): search_error (a text key), else found (mods.SearchPage) of a kind (mods,
+    data packs or plugins), each with "Add…" to its page (what it needs, then add), the pages
+    before and after. -#}
 {% from "icons.html" import icon %}
-{% from "modform.html" import mod_form with context %}
 {% if search_error %}<p class="callout">{{ icon("cross") }}<span>{{ t(search_error) }}</span></p>
 {% elif found.hits %}
-<p class="hint">{{ t("mods_found" if query else "mods_popular", count=found.total) }}</p>
+<p class="hint">{{ t("mods_found" if query else "mods_popular", count=found.total, noun=t("kind_noun_" + kind)) }}</p>
 <ul class="items mods">
 {% for hit in found.hits %}
 <li><span class="lead">{% if hit.icon %}<img class="mod-icon" src="{{ hit.icon }}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="mod-icon" aria-hidden="true">{{ icon("gear") }}</span>{% endif %}
-<span class="what"><strong><a href="https://modrinth.com/mod/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ hit.title }}</a></strong>
+<span class="what"><strong><a href="https://modrinth.com/{{ kind }}/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ hit.title }}</a></strong>
 {% if hit.summary %}<small>{{ hit.summary }}</small>{% endif %}
 <small>{{ t("mod_downloads", count="{:,}".format(hit.downloads)) }} · {{ t("mod_client_" + hit.client) }}</small></span></span>
 <span class="actions">{% if listed.get(hit.project) %}<span class="badge approved">{{ icon("check") }}<span>{{ t("mod_on_list") }}</span></span>
-{% else %}<a class="button quiet small" href="{{ here.server.href('mods/' + hit.project) }}">{{ t("mod_versions") }}</a>
-{{ mod_form("add", offers[hit.project], token, t("mod_add")) }}{% endif %}</span></li>
+{% else %}<a class="button go small" href="{{ here.server.href('mods/' + hit.project) }}?kind={{ kind }}">{{ icon("plus") }} {{ t("mod_open") }}</a>{% endif %}</span></li>
 {% endfor %}
 </ul>
 <p class="actions">
-{%- if found.offset > 0 %}<a class="button quiet small" href="{{ here.server.href('mods') }}?q={{ query | urlencode }}&amp;offset={{ [found.offset - page_size, 0] | max }}">{{ t("mods_previous") }}</a>{% endif %}
-{%- if found.offset + page_size < found.total and found.offset + page_size <= offset_max %} <a class="button quiet small" href="{{ here.server.href('mods') }}?q={{ query | urlencode }}&amp;offset={{ found.offset + page_size }}">{{ t("mods_next") }}</a>{% endif %}</p>
+{%- if found.offset > 0 %}<a class="button quiet small" href="{{ here.server.href('mods') }}?kind={{ kind }}&amp;q={{ query | urlencode }}&amp;offset={{ [found.offset - page_size, 0] | max }}">{{ t("mods_previous") }}</a>{% endif %}
+{%- if found.offset + page_size < found.total and found.offset + page_size <= offset_max %} <a class="button quiet small" href="{{ here.server.href('mods') }}?kind={{ kind }}&amp;q={{ query | urlencode }}&amp;offset={{ found.offset + page_size }}">{{ t("mods_next") }}</a>{% endif %}</p>
 {% else %}<p class="muted">{{ t("mods_no_hits") }}</p>
 {% endif %}
