@@ -60,12 +60,12 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   sign-in says they are, and their Minecraft names, which they keep themselves when the
   deployment sets `PROFILES_DIR` ([People and roles](#people-and-roles)).
 
-The servers as a maintainer sees them (each with its state, address, players and owner, a new
-server, and "Stop Survival and start this one" while another runs):
+The servers as a maintainer sees them (each with its state, address, what it runs, players and
+owner, a new server, and "Stop Survival and start this one" while another runs):
 
-![The servers page as a maintainer: New server, then Survival online with 3 of 20 players and
-Creative sleeping, each owned by the maintainer, Creative with Stop Survival and start this
-one](docs/screenshots/servers.png)
+![The servers page as a maintainer: New server, then Survival online on Minecraft 1.21.11 with
+Fabric and 3 of 20 players, and Creative sleeping on vanilla Minecraft 26.1, each owned by the
+maintainer, Creative with Stop Survival and start this one](docs/screenshots/servers.png)
 
 A server's page, here as one of its managers (its state scene, who is online as blocky faces,
 its version, modpack, owner and managers, then the managers' controls), on a computer and on a
