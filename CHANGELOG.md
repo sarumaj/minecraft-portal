@@ -8,6 +8,17 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **servers:** what each server runs is shown: its Minecraft version and software ("Minecraft 1.21.11 · Fabric", "Vanilla") on the servers list, the server page (with the loader's version, and that vanilla needs no mods) and the pack page; the front page shows the version alone. It comes from what the host observes (the control status's `version`, optional `software`, `loader`, `loader_version`; `CURRENT.txt`'s `The server runs vanilla <version>`; the running upload's index; the mod target), each source filling only what the ones before leave unknown.
+- **packs:** a server on vanilla (no modpack) says so on the pack page, and every upload may then be deleted; a vanilla choice (`VANILLA.json`) newer than the newest upload marks no upload as next and says the server switches to vanilla.
+- **failures:** a crash of the running server (the host's result of kind `crash`) and finer causes say what happened and what to do: `downgrade` (a world newer than the modpack), `bad_choice`, `unsupported_version`, `port_in_use`, `world_corrupt`, `mod_crash` (with the mod), `watchdog` (the server hung); a failure without a finer cause says what to do for its reason (instead of the modpack advice for every failure).
+- **logs:** a new permission `server.log` (admins, owners, managers) and the host's redacted lines around a failure (`SERVER_LOGS_DIR`, `<id>/failure.json`, its `finished_at` the result's) in the failure's alert: numbered, errors and warnings marked; the portal masks addresses, mail addresses and secrets once more.
+
+### Fixed
+
+- **progress:** a failure's alert is red again (the message style had painted it green).
+
 ## 0.11.0 - 2026-12-28
 
 ### Added
@@ -24,9 +35,6 @@ Unreleased section.
 - **pages:** a page reloads for news no more while the person types, has changed a field or has a confirmation open: it says "This page has news" with a button instead; an ended sign-in says so and stops the updates.
 - **pages:** polling slows down (at last once a minute) instead of stopping after half an hour, also after a failed ask; a page with nothing under way looks again every minute, so a start by someone else, players joining, a request the host took or a new backup shows by itself. `/progress` reports `requests-<id>`, `players-<id>` (a number), `backups-<id>` and `lifecycle-<id>` beside the states before.
 - **pages:** a hidden tab no longer polls; when it is shown again (or a page comes back from the back-forward cache) it asks `/progress` at once and its half hour of polling starts anew, so a page left for a while catches up.
-
-- **servers:** what each server runs is shown: its Minecraft version and software ("Minecraft 1.21.11 · Fabric", "Vanilla") on the servers list, the server page (with the loader's version, and that vanilla needs no mods) and the pack page; the front page shows the version alone. It comes from what the host observes (the control status's `version`, optional `software`, `loader`, `loader_version`; `CURRENT.txt`'s `The server runs vanilla <version>`; the running upload's index; the mod target), each source filling only what the ones before leave unknown.
-- **packs:** a server on vanilla (no modpack) says so on the pack page, and every upload may then be deleted; a vanilla choice (`VANILLA.json`) newer than the newest upload marks no upload as next and says the server switches to vanilla.
 
 ### Changed
 

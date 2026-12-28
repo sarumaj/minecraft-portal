@@ -476,7 +476,7 @@ def test_a_failed_switch_is_shown_with_its_step_reason_and_the_pack_it_went_back
     for target in ("/s/main/", "/s/main/packs"):
         page = text(site.get(target, family()))
         assert '<section class="card msg failure" role="alert" data-failure="failed-main-20261214T095500Z">' in page
-        assert words in page and "Upload a fixed modpack" in page, target
+        assert words in page and "Often a short outage at Modrinth" in page, target
         assert 'data-dismiss="failed-main-20261214T095500Z" hidden>Dismiss</button>' in page
         header = page.split('<details class="running')[1].split("</details>")[0]
         count = header.split('<span class="running-count">')[1].split("</span>")[0]
