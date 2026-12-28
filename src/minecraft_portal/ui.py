@@ -21,7 +21,7 @@ from .packs import Pack, safe_name
 from .progress import MOD_DETAILS, Progress, Result
 from .servers import Server
 from .signup import DECISIONS, Json
-from .software import Software, vanilla_version
+from .software import Software, refused_for_world, vanilla_version
 
 # The messages a form's answer may name (?m=), each a text "m_<key>"; nothing else is shown.
 MESSAGES = frozenset(key[2:] for key in TEXTS if key.startswith("m_"))
@@ -32,6 +32,8 @@ DONE = frozenset(
         "decided",
         "uploaded",
         "deleted",
+        "vanilla_chosen",
+        "vanilla_cleared",
         "import_uploaded",
         "resume_aborted",
         "import_cancelled",
@@ -268,6 +270,25 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     if to_vanilla and current is not None and not vanilla:
         hint = "vanilla_next_hint"
     return PackPage(top, top_key, rows, hint, vanilla=vanilla)
+
+
+@dataclasses.dataclass(frozen=True)
+class VersionChoice:
+    """A Minecraft version a picker offers: the version, whether the host would refuse it for
+    the world (older than the world's: software.refused_for_world), whether it is the default."""
+
+    version: str
+    refused: bool = False
+    default: bool = False
+
+
+def version_choices(offered: tuple[str, ...], default: str, world: str) -> list[VersionChoice]:
+    """The picker's versions, newest first, each marked refused for the world (world: the
+    control status's world_version, "" not known) and the default (the newest not refused)."""
+    found = [VersionChoice(version, refused_for_world(version, world)) for version in reversed(offered)]
+    allowed = [choice.version for choice in found if not choice.refused]
+    chosen = default if default in allowed else (allowed[0] if allowed else "")
+    return [dataclasses.replace(choice, default=choice.version == chosen) for choice in found]
 
 
 def newest_first(states: Iterable[Json], key: str) -> list[Json]:

@@ -280,6 +280,45 @@ def delete_pack(packs_dir: Path, name: str) -> None:
         os.fsync(folder)
 
 
+def choose_vanilla(packs_dir: Path, version: str) -> None:
+    """Writes the maintainers' choice of vanilla (VANILLA.json: {"v": 1, "version": version},
+    "" the newest the host supports), whole and at once (a hidden upload's name the pack job
+    passes over, renamed into place over an earlier choice), 0640, as of now: newer than every
+    upload, so the server switches to vanilla. The version is the caller's to check."""
+    data = json.dumps({"v": 1, "version": version}).encode()
+    with locked(packs_dir) as folder:
+        temp = f".incoming-{secrets.token_hex(8)}{SUFFIX}"
+        handle = os.open(
+            temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640, dir_fd=folder
+        )
+        try:
+            with os.fdopen(handle, "wb") as file:
+                file.write(data)
+                file.flush()
+                os.fchmod(file.fileno(), 0o640)
+                os.fsync(file.fileno())
+            os.rename(temp, VANILLA, src_dir_fd=folder, dst_dir_fd=folder)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(temp, dir_fd=folder)
+            raise
+        os.fsync(folder)
+
+
+def clear_vanilla(packs_dir: Path) -> None:
+    """Takes the choice of vanilla back (VANILLA.json removed): the server goes back to the
+    newest upload. PackRefused("vanilla_missing") when there is none (or it is no regular file)."""
+    with locked(packs_dir) as folder:
+        try:
+            info = os.stat(VANILLA, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError as error:
+            raise PackRefused("vanilla_missing") from error
+        if not stat.S_ISREG(info.st_mode):
+            raise PackRefused("vanilla_missing")
+        os.unlink(VANILLA, dir_fd=folder)
+        os.fsync(folder)
+
+
 def open_pack(packs_dir: Path, name: str) -> tuple[BinaryIO, int] | None:
     """A listed pack opened for its download, with its size; None when there is none."""
     pack = find_pack(packs_dir, name)

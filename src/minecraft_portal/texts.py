@@ -31,6 +31,24 @@ TEXTS: dict[str, str] = {
     ),
     "vanilla_next_hint": "The server switches to vanilla Minecraft, without a modpack, after a backup of the world.",
     "unknown_current": "Which modpack the server runs is not known yet.",
+    "vanilla_heading": "Run without a modpack",
+    "vanilla_intro": (
+        "Vanilla is Minecraft without mods: a normal Minecraft Java client joins. The server switches after a"
+        " backup of the world; an upload after this choice runs the modpack again."
+    ),
+    "vanilla_version_label": "Minecraft version",
+    "vanilla_newest": "the newest the server supports",
+    "vanilla_button": "Run vanilla",
+    "vanilla_clear_hint": "Vanilla is chosen. Taking it back runs the newest uploaded modpack again.",
+    "vanilla_clear_button": "Back to the newest modpack",
+    "world_version_hint": (
+        "The world was last saved by Minecraft {version}. Minecraft cannot go back: an older version would"
+        " break the world, so it cannot be chosen. To go back, an administrator restores a backup made before"
+        " the switch."
+    ),
+    "version_older_than_world": "(older than the world)",
+    "fact_world": "World",
+    "fact_world_value": "last saved by Minecraft {version}",
     "download": "Download",
     "all_packs": "Uploaded modpacks",
     "no_packs": "No modpack has been uploaded yet.",
@@ -431,6 +449,11 @@ TEXTS: dict[str, str] = {
     "m_upload_refused": "You may no longer upload here: nothing was kept.",
     "m_nofile": "Choose a .mrpack file first.",
     "m_missing": "There is no such modpack.",
+    "m_vanilla_chosen": "Vanilla chosen: the server switches after a backup of the world, within a few minutes.",
+    "m_vanilla_cleared": "Vanilla taken back: the server goes back to the newest modpack.",
+    "m_vanilla_missing": "Vanilla was not chosen.",
+    "m_vanilla_bad": "That is no choice.",
+    "m_version_not_offered": "That Minecraft version is not offered (any more).",
     "m_current": "The server runs that modpack; it cannot be deleted.",
     "m_nocurrent": "Which modpack the server runs is not known yet; try again in a few minutes.",
     "m_broken": "The upload broke off; please try again.",
@@ -958,7 +981,12 @@ TEXTS: dict[str, str] = {
     "tier_hint": "Small suits a few players and light modpacks; medium more.",
     "pack_from_label": "Start with the modpack of",
     "pack_from_hint": "Optional: the new server gets a copy of that server's modpack; else upload one later.",
-    "pack_from_none": "none (upload one later)",
+    "pack_from_none": "none: vanilla Minecraft (upload a modpack later)",
+    "new_version_label": "Minecraft version",
+    "new_version_hint": (
+        "For vanilla (no modpack to copy): a normal Java client of this version joins. A copied modpack brings"
+        " its own version. Minecraft cannot go back to an older version once the world is made."
+    ),
     "new_button": "Make the server",
     "reserved_heading": "Names that cannot be taken",
     "deleted_title": "Deleted servers",

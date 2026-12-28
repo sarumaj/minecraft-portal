@@ -162,6 +162,38 @@ class Limits:  # pylint: disable=too-many-instance-attributes  # the host's limi
         )
 
 
+# The versions the host offers for a software at most (servers-status vanilla.versions).
+OFFERED_MAX = 50
+
+
+@dataclasses.dataclass(frozen=True)
+class Offer:
+    """The Minecraft versions the host can run a software on (servers-status "vanilla":
+    {"versions", "default"}), oldest first, and the one "" stands for (the newest). Empty while
+    the host reports none: then only "" (the newest it supports) may be chosen."""
+
+    versions: tuple[str, ...] = ()
+    default: str = ""
+
+
+def read_offer(value: Any) -> Offer:
+    """A software's offer as the host writes it, every version checked (others left out, at most
+    OFFERED_MAX, no repeats); a default that is none of them counts as the newest listed."""
+    if not isinstance(value, dict):
+        return Offer()
+    fields = cast(dict[str, Any], value)
+    listed: Any = fields.get("versions")
+    versions: list[str] = []
+    for item in cast(list[Any], listed if isinstance(listed, list) else []):
+        if isinstance(item, str) and GAME_VERSION.fullmatch(item) and item not in versions:
+            versions.append(item)
+    versions = versions[:OFFERED_MAX]
+    default = fields.get("default")
+    if not (isinstance(default, str) and default in versions):
+        default = versions[-1] if versions else ""
+    return Offer(tuple(versions), default)
+
+
 @dataclasses.dataclass(frozen=True)
 class Deleted:
     """A deleted server in its grace period (servers-status deleted, by instance): its name, when
@@ -193,7 +225,8 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     """Every server the host reports, in the status's order with main first, and whether the
     portal may write (a fresh status: not missing, not older than STALE_SECONDS); the server that
     runs, how many play on it and since when it is empty (None, "": not reported), the limits,
-    the deleted servers in their grace period and the lifecycle requests (newest first)."""
+    the deleted servers in their grace period, the lifecycle requests (newest first) and the
+    versions vanilla may run on."""
 
     servers: tuple[Server, ...] = ()
     running: str = ""
@@ -204,6 +237,7 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     limits: Limits = Limits()
     deleted: tuple[Deleted, ...] = ()
     requests: tuple[Lifecycle, ...] = ()
+    vanilla: Offer = Offer()
 
     def get(self, server_id: str) -> Server | None:
         """The server of this id, None when there is none."""
@@ -252,6 +286,7 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
         limits=read_limits(section(data, "limits")),
         deleted=read_deleted(section(data, "deleted")),
         requests=read_lifecycle(section(data, "requests")),
+        vanilla=read_offer(data.get("vanilla")),
     )
 
 

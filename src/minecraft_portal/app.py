@@ -46,6 +46,7 @@ one without its form's token, and answers only its own routes:
                  /files[/...], /download[/...]   301 to main's page (the addresses of before)
     decide  POST /join/decide            a decision                        (maintainers, managers)
     packs   POST /packs/upload, /packs/delete   an upload, a deletion      (maintainers)
+            POST /packs/vanilla          vanilla chosen (a version the host offers) or taken back
     imports POST /import/upload, /import/cancel a world's archive, a cancellation  (maintainers)
     control POST /server/start           a start (the server's whitelisted players, its managers,
                                          the maintainers); with replace_server and
@@ -195,6 +196,7 @@ WRITER_PATHS = {
     "/join/decide": "join",
     "/packs/upload": "packs",
     "/packs/delete": "packs",
+    "/packs/vanilla": "packs",
     "/import/upload": "import",
     "/import/cancel": "import",
     "/server/start": "",
@@ -2213,9 +2215,14 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
         content = dataclasses.replace(content, software=self.observed_software(server, status))
         ended = self.ended_badly(server, status, now, packs_only=True)
+        offer = self.servers().vanilla
+        chosen = packs.vanilla_chosen(files.packs) is not None
         return self.page(
             "pack.html",
             here=here,
+            vanilla_choices=ui.version_choices(offer.versions, offer.default, status.world_version) if token else [],
+            vanilla_set=chosen,
+            world_version=status.world_version,
             failures=ended,
             uploads=bool(token),
             page=content,
@@ -2851,6 +2858,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             limits=every.limits,
             existing=every.existing,
             sources=[server for server in every.servers if server.active],
+            vanilla_choices=ui.version_choices(every.vanilla.versions, every.vanilla.default, ""),
             reserved=sorted(lifecycle.RESERVED | self.config.reserved_servers),
             size=ui.size,
             message=self.message(),
@@ -3041,6 +3049,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("decide", "/join/decide"): self.post_decision,
             ("packs", "/packs/upload"): self.post_upload,
             ("packs", "/packs/delete"): self.post_delete,
+            ("packs", "/packs/vanilla"): self.post_vanilla,
             ("imports", "/import/upload"): self.post_import,
             ("imports", "/import/cancel"): self.post_cancel,
             ("control", "/server/start"): self.post_start,
@@ -3180,6 +3189,29 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except packs.PackRefused as refusal_key:
             return back(here, "packs", str(refusal_key))
         return back(here, "packs", "deleted")
+
+    def post_vanilla(self) -> Response:
+        """A maintainer's choice of vanilla for a server (packs): action "choose" writes
+        VANILLA.json with a version the host offers (servers-status vanilla.versions; "" the
+        newest, the only choice while the host lists none), "clear" takes it back."""
+        checked = self.checked_form(PURPOSE_PACKS, "packs", "server.packs.upload")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        folder = self.paths(here).packs
+        action, version = form.get("action", ""), form.get("version", "")
+        try:
+            if action == "clear":
+                packs.clear_vanilla(folder)
+                return back(here, "packs", "vanilla_cleared")
+            if action != "choose":
+                return back(here, "packs", "vanilla_bad")
+            if version and version not in self.servers().vanilla.versions:
+                return back(here, "packs", "version_not_offered")
+            packs.choose_vanilla(folder, version)
+        except packs.PackRefused as refusal_key:
+            return back(here, "packs", str(refusal_key))
+        return back(here, "packs", "vanilla_chosen")
 
     def post_cancel(self) -> Response:
         """A maintainer's cancellation of a server's waiting import (imports)."""
@@ -3422,6 +3454,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if source is None or not source.active:
                 return see_other("/new?m=pack_from_invalid")
             fields |= {"pack_from": source.id, "pack_from_instance": source.instance}
+        else:
+            # Vanilla (no modpack to copy) on a version the host offers; "" the host's newest.
+            version = form.get("version", "")
+            if version and version not in every.vanilla.versions:
+                return see_other("/new?m=version_not_offered")
+            if version:
+                fields |= {"software": "vanilla", "version": version}
 
         def check(current: servers.Servers, asked: set[str]) -> None:
             taken = {server.id for server in current.servers} | {item.server for item in current.deleted} | asked
