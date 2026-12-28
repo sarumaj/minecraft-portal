@@ -1,0 +1,48 @@
+# The browser test of the live updates (README.md, Browser test; make browser-test): the portal's
+# image with view and the live mode at one address (serve.py), and Chromium driven by Playwright
+# (check_live.py) on Compose's network, both on one volume of the host's folders (files.py), so
+# the test changes them on disk while the page is open, as the host's jobs do.
+name: minecraft-portal-browser
+
+services:
+  portal:
+    build: ../..
+    # serve.py lays out the folders the test writes into as well.
+    user: "0:0"
+    entrypoint: ["python3", "/suite/browser/serve.py", "/work"]
+    environment:
+      PYTHONPATH: /suite
+    volumes:
+      - ./:/suite/browser:ro
+      - work:/work
+    healthcheck:
+      test: ["CMD", "python3", "-I", "-m", "minecraft_portal.health"]
+      interval: 1s
+      retries: 30
+
+  browser:
+    # Playwright's image of Chromium and the libraries it needs, pinned; its Python package, of
+    # the version the image was made for (its .docker-info), is installed at the start.
+    image: mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
+    depends_on:
+      portal:
+        condition: service_healthy
+    environment:
+      PORTAL: http://portal:8080
+      PYTHONPATH: /suite
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_ROOT_USER_ACTION: ignore
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        version=$$(python3 -I -c 'import json; print(json.load(open("/ms-playwright/.docker-info"))["driverVersion"])')
+        python3 -I -m pip install -q "playwright==$$version"
+        python3 /suite/browser/check_live.py /work
+    volumes:
+      - ./:/suite/browser:ro
+      - work:/work
+    init: true
+
+volumes:
+  work:

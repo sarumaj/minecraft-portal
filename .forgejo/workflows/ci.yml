@@ -110,12 +110,24 @@ jobs:
       - name: markdownlint
         run: npx --yes markdownlint-cli2@0.25.0
 
+  # The live updates in headless Chromium (README.md, Development; make browser-test): Compose in
+  # the rootless Docker of ubuntu-latest (docker jobs have none), a Compose project of its own.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        run: *checkout
+
+      - name: Browser test
+        run: make browser-test
+
   # Built in the rootless Docker of ubuntu-latest (a runner with Docker; docker jobs have none),
   # from the newest base image and without cache, and started once (read-only, as a deployment
   # runs it) to answer its health check. Pushed only from main, a version tag, the weekly run
   # and a manual one; a pull request's image is built and checked only.
   image:
-    needs: [test, markdown]
+    needs: [test, markdown, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
