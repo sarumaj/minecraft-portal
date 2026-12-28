@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from . import packs
+from .gamerules import read_gamerules
 from .imports import stamp, write_json
 from .packs import PackRefused
 from .logs import Line, lines_of, redact
@@ -57,6 +58,7 @@ ACTIONS = (
     "keep_awake",
     "new_world",
     "reset_dimension",
+    "gamerules",
 )
 # The world's actions (the host stops the server, backs the world up and starts it again): a new
 # world (a seed, the same seed, a type, structures) and one dimension reset; owners and admins.
@@ -297,6 +299,10 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     # while the host does not report it; when it was read.
     properties: dict[str, str] | None = None
     properties_read: str = ""
+    # The game rules as the server has them (gamerule_spec's alone, by its own names; None: not
+    # reported, then there is no editor) and when they were read.
+    gamerules: dict[str, str] | None = None
+    gamerules_read: str = ""
     locked: frozenset[str] = frozenset()
     restart_pending: bool = False
     requests: tuple[Request, ...] = ()
@@ -437,6 +443,8 @@ def read_status(
         },
         properties=read_properties(settings.get("properties")),
         properties_read=text(settings.get("properties_read"), TIME),
+        gamerules=read_gamerules(settings.get("gamerules")),
+        gamerules_read=text(settings.get("gamerules_read"), TIME),
         locked=frozenset(
             item
             for item in cast(list[Any], locked if isinstance(locked, list) else [])
