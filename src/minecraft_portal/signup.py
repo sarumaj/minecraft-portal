@@ -153,6 +153,44 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
     return request
 
 
+def add_direct(  # pylint: disable=too-many-arguments  # what a request is made of
+    requests: list[Json],
+    states: list[Json],
+    *,
+    request_id: str,
+    user: str,
+    name: str,
+    reserved: frozenset[str],
+    now: float,
+    instance: str,
+) -> Json:
+    """A name a manager lets in at once, as a request for a friend with the id the page gave
+    (16 hex, no request's yet), appended to requests: the decide mode approves it next. Refused
+    for no such id (unknown) or one in use (stale), or a name another request holds or RESERVED
+    lets in (taken); none of the family's limits."""
+    user = valid_user(user)
+    name = valid_name(name)
+    if not re.fullmatch(r"[0-9a-f]{16}", request_id):
+        raise Refused("unknown")
+    if any(item.get("id") == request_id for item in requests):
+        raise Refused("stale")
+    taken = {item.casefold() for item in reserved} | {str(s["name"]).casefold() for s in states if active(s)}
+    if name.casefold() in taken:
+        raise Refused("taken")
+    request = {
+        "id": request_id,
+        "name": name,
+        "kind": "friend",
+        "note": "",
+        "requested_by": user,
+        "requested_by_email": "",
+        "created": stamp(now),
+        "instance": instance,
+    }
+    requests.append(request)
+    return request
+
+
 def decide(  # pylint: disable=too-many-arguments,too-many-positional-arguments  # a decision's parts
     decisions: list[Json],
     states: list[Json],

@@ -2263,6 +2263,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             family=True,
             request_token=self.token(here, PURPOSE_REQUEST),
             decide_token=self.token(here, PURPOSE_DECIDE, manages),
+            direct_id=secrets.token_hex(8),
+            whitelist=self.whitelist_shown(here, states) if manages else None,
             mine=[s for s in ui.newest_first(states, "created") if s["requested_by"] == here.user],
             own_name=next(iter(self.names_of(here.user, here.people)[0]), ""),
             player_mods=self.player_mods(here),
@@ -2273,6 +2275,18 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             state_text=ui.state_text,
             message=self.message(),
         )
+
+    def whitelist_shown(self, here: Here, states: list[signup.Json]) -> list[tuple[str, bool]] | None:
+        """The server's own whitelist as the host read it (None: not reported), each name with
+        whether it came from elsewhere (no sign-up let it in, nor the deployment: the console, a
+        file edited by hand)."""
+        server = here.server
+        status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+        if status.whitelist is None:
+            return None
+        known = {name.casefold() for name in self.reserved(here)}
+        known |= {str(state["name"]).casefold() for state in states if state["status"] == "approved"}
+        return [(name, name.casefold() not in known) for name in status.whitelist]
 
     def import_page(self, server_id: str) -> Response:
         """A server's world import page, for the maintainers: the upload with what to bring, and
@@ -2339,6 +2353,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             server_token=self.token(here, PURPOSE_SERVER, "server.stop" in here.can),
             settings_token=self.token(here, PURPOSE_SETTINGS, "server.settings" in here.can),
             players_token=self.token(here, PURPOSE_PLAYERS, "server.players" in here.can),
+            owner_powers=here.role in console.FULL_ROLES,
             **self.operator_hints(here, status),
             settings=control.SETTINGS,
             live_settings=control.LIVE_SETTINGS,
@@ -3170,12 +3185,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return form, here
 
     def post_request(self) -> Response:
-        """A family member's sign-up request for a server (view)."""
+        """A family member's sign-up request for a server (view); with direct=1, a name its
+        managers or a maintainer let in at once: the request (with the page's new id, none of a
+        pending one's limits), then 307 to the decide mode's /join/decide, whose approval of it
+        the same form asks for (its decide_token, action approve)."""
         checked = self.checked_form(PURPOSE_REQUEST, "join", "server.join")
         if isinstance(checked, Response):
             return checked
         form, here = checked
         files = self.paths(here)
+        if form.get("direct") == "1":
+            return self.direct_request(form, here)
         try:
             with signup.Store(files.requests, signup.read_requests).changing() as own:
                 signup.add_request(
@@ -3195,6 +3215,34 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except signup.Refused as refusal_key:
             return back(here, "join", str(refusal_key))
         return back(here, "join", "requested")
+
+    def direct_request(self, form: dict[str, str], here: Here) -> Response:
+        """A name a server's managers or a maintainer let in at once (post_request's direct=1):
+        the request, then 307 to the decide mode's approval."""
+        files = self.paths(here)
+        if "server.signups" not in here.can:
+            return self.page_error(403, only_for("server.signups"), here)
+        # The approval's token checked here too (and again there): no request left pending
+        # for a form the decide mode would refuse.
+        if not token_valid(self.config.secret, PURPOSE_DECIDE, here.user, form.get("decide_token", ""), self.clock()):
+            return back(here, "join", "token")
+        try:
+            with signup.Store(files.requests, signup.read_requests).changing() as own:
+                signup.add_direct(
+                    own,
+                    signup.request_states(own, signup.read_decisions(files.decisions)),
+                    request_id=form.get("id", ""),
+                    user=here.user,
+                    # As sent (the decide mode compares it so): a name with spaces is no name.
+                    name=form.get("name", ""),
+                    reserved=self.reserved(here),
+                    now=self.clock(),
+                    instance=here.server.instance,
+                )
+        except signup.Refused as refusal_key:
+            return back(here, "join", str(refusal_key))
+        # (a 307 keeps its method and body; there it is checked again by its own token).
+        return Response("", 307, {"Location": "/join/decide"})
 
     def post_decision(self) -> Response:
         """A decision on a server's sign-up request by its manager or a maintainer (decide)."""
@@ -3364,20 +3412,25 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.control_request(here, page, fields, done, check)
 
     def post_players(self) -> Response:
-        """An op, deop, kick, ban or pardon of a Minecraft name by the server's manager or a
-        maintainer (control)."""
+        """An op, deop, kick, ban (with a reason) or pardon of a Minecraft name by the server's
+        manager or a maintainer (control); an IP ban of a player online, its pardon, and one
+        player's data deleted (the name typed again, while the server does not run) by its owner
+        and the admins alone (control.player_request, check_player)."""
         checked = self.checked_form(PURPOSE_PLAYERS, "", "server.players")
         if isinstance(checked, Response):
             return checked
         form, here = checked
-        action, player = form.get("action", ""), form.get("player", "").strip()
-        if action not in control.PLAYER_ACTIONS:
-            return back(here, "", "player_action")
-        if action in ("op", "deop") and "server.ops" not in here.can:
+        if form.get("action") in ("op", "deop") and "server.ops" not in here.can:
             return self.page_error(403, only_for("server.ops"), here)
-        if not control.PLAYER.fullmatch(player):
-            return back(here, "", "player_name")
-        return self.control_request(here, "", {"action": action, "player": player}, "player_asked")
+        try:
+            fields = control.player_request(form, here.role)
+        except control.ControlRefused as refusal_key:
+            return back(here, "", str(refusal_key))
+
+        def check(status: control.Status) -> None:
+            control.check_player(fields, status)
+
+        return self.control_request(here, "", fields, "player_asked", check)
 
     def post_console(self) -> Response:
         """A console command by the server's admins, owner or managers (control): checked

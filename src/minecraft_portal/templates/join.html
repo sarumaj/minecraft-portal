@@ -61,6 +61,31 @@
 {% if cards %}
 <p class="zone">{{ t("zone") }}</p>
 {% endif %}
+{% if decide_token and request_token %}
+<section class="card" aria-labelledby="h-direct">
+<div class="card-head">{{ icon("plus") }}<h2 id="h-direct">{{ t("direct_heading") }}</h2></div>
+<p class="muted">{{ t("direct_intro") }}</p>
+<form method="post" action="/join"><input type="hidden" name="token" value="{{ request_token }}">{% include "ids.html" %}
+<input type="hidden" name="decide_token" value="{{ decide_token }}"><input type="hidden" name="direct" value="1">
+<input type="hidden" name="id" value="{{ direct_id }}"><input type="hidden" name="action" value="approve">
+<label for="direct-name">{{ t("name_label") }}<small>{{ t("player_name_hint") }}</small>
+<input type="text" id="direct-name" name="name" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("direct_button") }}</button></div></form>
+{% if whitelist is not none %}
+<h3>{{ t("whitelist_heading") }}</h3>
+<p class="hint">{{ t("whitelist_hint") }}</p>
+{% if whitelist %}<ul class="items">
+{% for name, elsewhere in whitelist %}
+{% set initials, colour = face(name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
+{%- if elsewhere %}<small>{{ t("whitelist_elsewhere") }}</small>{% endif %}</span></span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("none") }}</p>
+{% endif %}
+{% endif %}
+</section>
+{% endif %}
 {% for card in cards %}
 {% set level = 1 if loop.first and not family else 2 %}
 <section class="card" aria-labelledby="h-card-{{ loop.index }}">

@@ -302,7 +302,7 @@ def test_a_maintainer_stops_or_restarts(site: Portal, action: str) -> None:
     assert (request["action"], request["by"]) == (action, "oscar")
 
 
-@pytest.mark.parametrize("action", control.PLAYER_ACTIONS)
+@pytest.mark.parametrize("action", [action for action in control.PLAYER_ACTIONS if action not in control.OWNER_ACTIONS])
 def test_a_maintainer_acts_on_a_player(site: Portal, action: str) -> None:
     response = site.post("/server/players", maintainer(), action=action, player=" Alex_1 ")
     assert response.headers["location"].split("&c=")[0] == "/s/main/?m=player_asked"

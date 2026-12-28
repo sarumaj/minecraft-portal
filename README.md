@@ -54,7 +54,17 @@ two talk only through files ([File contracts](#file-contracts)). The host report
 - **`/s/<id>/join` the sign-up page**: a family member asks for a Minecraft name to be
   whitelisted on the server, their own or a friend's, and sees their requests' states; its
   managers and the maintainers also see the requests waiting and the recent decisions, and
-  approve, deny or remove.
+  approve, deny or remove. They also let a name in at once (a request in their name and its
+  approval, so the whitelist job needs nothing new), and see the server's own whitelist as the
+  host reads it back, names added on the server (the console, by hand) marked.
+
+  ![The join page as a manager: "Let a name in" with a Minecraft name field, and the server's own
+  whitelist with the names added on the server marked](docs/screenshots/join-direct.png)
+
+  ![The server page's players card as the server's owner: who is online, operators, the bans with
+  when, by whom and why, the banned addresses, and "Delete a player's
+  data"](docs/screenshots/players.png)
+
 - **`/s/<id>/import` the world import page** (maintainers): a world from another Minecraft Java
   server, uploaded as its folder's or its backup's archive (`.zip`, `.tar.gz`), with what to bring
   besides the map (the players' data, the Nether and the End, the mods' data, the settings); the
@@ -173,7 +183,7 @@ still answer).
 | GET    | `/s/<id>/packs`                                                                                            | `view`    | the modpack page (family, maintainers)                                                                                           |
 | GET    | `/s/<id>/packs/<name>`                                                                                     | `view`    | a pack's download, as an attachment (family, maintainers)                                                                        |
 | GET    | `/s/<id>/join`                                                                                             | `view`    | the sign-up page (family, maintainers)                                                                                           |
-| POST   | `/join`                                                                                                    | `view`    | a request (family), then 303 to `/s/<id>/join`                                                                                   |
+| POST   | `/join`                                                                                                    | `view`    | a request (family), then 303 to `/s/<id>/join`; `direct=1` (managers): 307 to `/join/decide`                                     |
 | GET    | `/s/<id>/import`                                                                                           | `view`    | the world import page (maintainers)                                                                                              |
 | GET    | `/s/<id>/backups`                                                                                          | `view`    | the world backups page (managers, maintainers)                                                                                   |
 | GET    | `/s/<id>/backups/<name>`                                                                                   | `view`    | a world backup's download, as an attachment (managers, maintainers)                                                              |
@@ -220,7 +230,7 @@ still answer).
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
 | POST   | `/server/start`                                                                                            | `control` | a start (whitelisted players, managers, maintainers), then 303 to `/s/<id>/`                                                     |
 | POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (managers, maintainers), then 303 to `/s/<id>/`                                                                |
-| POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers), then 303 back                                                               |
+| POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers); IP bans, one player's data (owners, admins); then 303 back                  |
 | POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                |
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                   |
 | POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                               |
@@ -758,10 +768,10 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `server.stop`            | manager        | a stop, also of the running server for this one    |
 | `server.restart`         | manager        | a restart                                          |
 | `server.settings`        | manager        | the settings                                       |
-| `server.players`         | manager        | kick, ban, pardon                                  |
+| `server.players`         | manager        | kick, ban, pardon (owners, admins: IP bans, reset) |
 | `server.ops`             | manager        | operator rights given and taken                    |
 | `server.mods`            | manager        | the extra mods changed                             |
-| `server.signups`         | manager        | the sign-ups' decisions                            |
+| `server.signups`         | manager        | the sign-ups' decisions, a name let in at once     |
 | `server.backups`         | manager        | the backups page, a download, a backup now         |
 | `server.title`           | manager        | the title                                          |
 | `server.access`          | manager        | the access page                                    |
@@ -1579,9 +1589,10 @@ over) and linked into place whole, never over another file:
 
 ```json
 {"id": "<id>", "server": "main", "instance": "<32 hex>",
- "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command",
+ "action": "start|stop|restart|backup|restore|op|deop|kick|ban|pardon|settings|command|ban_ip|pardon_ip|reset_player",
  "by": "<Remote-User>", "created": "2026-12-24T10:15:00Z",
- "player": "<Minecraft name, op|deop|kick|ban|pardon>",
+ "player": "<Minecraft name, op|deop|kick|ban|pardon|ban_ip|reset_player>",
+ "reason": "<≤ 100 characters, ban|ban_ip, optional>", "ip": "<a listed address, pardon_ip>",
  "backup": "<a name in the backups folder, restore>",
  "command": "<one line, command>", "role": "admin|owner|manager",
  "settings": {"difficulty": "peaceful|easy|normal|hard", "gamemode": "survival|creative|adventure",
@@ -1596,7 +1607,11 @@ over) and linked into place whole, never over another file:
 
 `server` is the server the request is for, an `active` one of `servers-status`, and `instance` its
 instance there (the form's, checked against the status: the host refuses another one,
-`stale_instance`). `player` matches `[A-Za-z0-9_]{3,16}`; `backup`
+`stale_instance`). `player` matches `[A-Za-z0-9_]{3,16}`; a ban's `reason` is one line of at most 100
+characters without control characters, `"`, `\`, `$`, `` ` `` or `§`. `ban_ip` (a player online),
+`pardon_ip` (an address the status lists in `ip_bans`) and `reset_player` (one player's data
+deleted, the name typed again, while the server neither runs nor is being changed) are the
+server's owner's and the admins' alone and carry their `role`; `backup`
 `[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,200}\.tar\.gz` (no `..`; a `-final` one only a maintainer's);
 `settings` holds those a manager or maintainer changed (never one the status says the deployment
 sets, nor one left as the page showed it, so a page shown before another maintainer's change does
@@ -1688,7 +1703,11 @@ future), and reports the outcome under `requests`.
             "software": "vanilla|modpack|<loader>", "loader": "fabric", "loader_version": "0.18.4",
             "world_version": "<level.dat's version name>", "sleep_minutes": 15, "updated": "<time>",
             "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
- "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"]},
+ "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"],
+             "ban_list": [{"name": "<name>", "created": "<time>", "source": "<who>", "reason": "<text>",
+                           "expires": "forever|<time>"}],
+             "ip_bans": [{"ip": "<address>", "created": "<time>", "source": "<who>", "reason": "<text>"}],
+             "whitelist": ["<name>"], "lists_read": "<time>"},
  "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false,
               "properties": {"difficulty": "normal", "spawn-protection": "16", "motd": "<text>"},
               "properties_read": "<time>"},
@@ -1717,19 +1736,22 @@ downgrade check refuses (an older release; for a world of a snapshot, every othe
 `sleep_minutes` 0: the server never sleeps. `mods` (optional): `applied` the `updated` of the
 `mods.json` the server started with (the mods page says it waits for the next start while the list's
 differs), `failed` the projects it could not install. `ops` are the portal's operators (a maintainer
-may take them back), `inventory_ops` the deployment's (shown, not changed). `values` are the
-settings as they apply (the deployment's over the portal's over an imported server's), `locked`
-those the deployment sets. `properties` (optional): the server's own `server.properties` as the
-host last read it (`properties_read`), the settings' keys there (`spawn-protection` for
-`spawn_protection`), values as strings (the MOTD as sent, `\n` between its lines): the options page
-shows these as the current values and a value asked for that differs as applying at the next
-start, and leaves out a setting the server's version lacks; without it, it shows `values`. Every
-field is checked (names, versions, the known values); a status
-older than five minutes is shown as old. The page shows fixed texts for the message keys it knows
-(`waiting`, `running`, `done`, `next_start`, `already_running`, `not_running`, `rate_limited`,
-`no_pack`, `start_failed`, `stop_failed`, `unknown_backup`, `bad_backup`, `too_new`, `no_space`,
-`unhealthy`, `rollback_failed`, `locked`, `inventory_op`, `bad_request`, `error`, and for several
-servers `other_running`, `replace_refused`, `waiting_slot`, `not_routed`, `stale_instance`,
+may take them back), `inventory_ops` the deployment's (shown, not changed). Optional, the server's
+own files as the host read them (`lists_read`): `ban_list` (`banned-players.json`, shown with when,
+by whom and why in place of `bans`), `ip_bans` (`banned-ips.json`, shown to the server's owner and
+the admins alone: personal data), `whitelist` (`whitelist.json`, on the join page for its managers).
+`values` are the settings as they apply (the deployment's over the portal's over an imported
+server's), `locked` those the deployment sets. `properties` (optional): the server's own
+`server.properties` as the host last read it (`properties_read`), the settings' keys there
+(`spawn-protection` for `spawn_protection`), values as strings (the MOTD as sent, `\n` between its
+lines): the options page shows these as the current values and a value asked for that differs as
+applying at the next start, and leaves out a setting the server's version lacks; without it, it
+shows `values`. Every field is checked (names, versions, the known values); a status older than
+five minutes is shown as old. The page shows fixed texts for the message keys it knows (`waiting`,
+`running`, `done`, `next_start`, `already_running`, `not_running`, `rate_limited`, `no_pack`,
+`start_failed`, `stop_failed`, `unknown_backup`, `bad_backup`, `too_new`, `no_space`, `unhealthy`,
+`rollback_failed`, `locked`, `inventory_op`, `unknown_player`, `bad_request`, `error`, and for
+several servers `other_running`, `replace_refused`, `waiting_slot`, `not_routed`, `stale_instance`,
 `not_allowed`), a generic text for another.
 
 **A server's backups folder** (`world-backups/<id>/`, the host's, read only): the world backups,

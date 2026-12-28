@@ -116,7 +116,10 @@
 <details class="confirm"><summary><span class="when-closed">{{ t("player_ban") }}…</span><span class="when-open">{{ t("player_ban_keep") }}</span></summary>
 <div class="confirm-body"><p>{{ t("player_ban_what", name=name) }}</p><form method="post" action="/server/players">
 <input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}<input type="hidden" name="player" value="{{ name }}">
-<button name="action" value="ban" class="danger">{{ t("player_ban_name", name=name) }}</button></form></div></details>
+<label for="reason-{{ loop.index }}">{{ t("ban_reason") }}<small>{{ t("ban_reason_hint") }}</small>
+<input type="text" id="reason-{{ loop.index }}" name="reason" maxlength="100" autocomplete="off"></label>
+<button name="action" value="ban" class="danger">{{ t("player_ban_name", name=name) }}</button>
+{%- if owner_powers %} <button name="action" value="ban_ip" class="danger">{{ t("player_ban_ip_name", name=name) }}</button>{% endif %}</form></div></details>
 </span></li>
 {% endfor %}
 </ul>
@@ -140,10 +143,17 @@
 {% else %}<p class="muted">{{ t("none") }}</p>
 {% endif %}
 <h3>{{ t("bans_heading") }}</h3>
-{% if server.bans %}<ul class="items">
-{% for name in server.bans %}
+{% set ban_list = server.ban_list if server.ban_list is not none else [] %}
+{% set details = {} %}{% for ban in ban_list %}{% set _ = details.update({ban.who: ban}) %}{% endfor %}
+{% set banned = ban_list | map(attribute="who") | list if server.ban_list is not none else server.bans %}
+{% if banned %}<ul class="items">
+{% for name in banned %}
 {% set initials, colour = face(name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong></span></span><span class="actions">
+{% set ban = details.get(name) %}
+<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
+{%- if ban and (ban.created or ban.source) %}<small>{{ t("ban_when", time=when(ban.created) if ban.created else "–", by=ban.source or "–") }}</small>{% endif %}
+{%- if ban and ban.reason %}<small>{{ t("ban_why", reason=ban.reason) }}</small>{% endif %}
+{%- if ban and ban.expires and ban.expires != "forever" %}<small>{{ t("ban_until", time=when(ban.expires)) }}</small>{% endif %}</span></span><span class="actions">
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="pardon" class="quiet small">{{ t("player_pardon") }}</button></form>
 </span></li>
@@ -151,14 +161,45 @@
 </ul>
 {% else %}<p class="muted">{{ t("nobody_banned") }}</p>
 {% endif %}
+{% if owner_powers %}
+<h3>{{ t("ip_bans_heading") }}</h3>
+<p class="hint">{{ t("ip_bans_hint") }}</p>
+{% if server.ip_bans %}<ul class="items">
+{% for ban in server.ip_bans %}
+<li><span class="lead"><span class="what"><strong><code>{{ ban.who }}</code></strong>
+{%- if ban.created or ban.source %}<small>{{ t("ban_when", time=when(ban.created) if ban.created else "–", by=ban.source or "–") }}</small>{% endif %}
+{%- if ban.reason %}<small>{{ t("ban_why", reason=ban.reason) }}</small>{% endif %}</span></span><span class="actions">
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
+<input type="hidden" name="ip" value="{{ ban.who }}"><button name="action" value="pardon_ip" class="quiet small">{{ t("player_pardon") }}</button></form>
+</span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("nobody_banned") }}</p>
+{% endif %}
+{% endif %}
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
+{#- The form's first button, disabled: Enter in a field sends nothing (else the first, "Make operator"). #}
+<button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
 <label for="player-name">{{ t("name_label") }}<small>{{ t("player_name_hint") }}</small></label>
 <input type="text" id="player-name" name="player" required minlength="3" maxlength="16"
  pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false">
 <div class="form-actions"><button name="action" value="op" class="quiet">{{ t("player_op") }}</button>
 <details class="confirm"><summary><span class="when-closed">{{ t("player_ban") }}…</span><span class="when-open">{{ t("player_ban_keep") }}</span></summary>
 <div class="confirm-body"><p>{{ t("player_ban_typed_what") }}</p>
+<label for="reason-typed">{{ t("ban_reason") }}<small>{{ t("ban_reason_hint") }}</small>
+<input type="text" id="reason-typed" name="reason" maxlength="100" autocomplete="off"></label>
 <button name="action" value="ban" class="danger">{{ t("player_ban_confirm") }}</button></div></details></div></form>
+{%- if owner_powers and not server.resettable %}<p class="hint">{{ t("player_reset_stop_first") }}</p>
+{%- elif owner_powers %}
+<details class="confirm"><summary><span class="when-closed">{{ t("player_reset") }}…</span><span class="when-open">{{ t("player_reset_keep") }}</span></summary>
+<div class="confirm-body"><p>{{ t("player_reset_what") }}</p>
+<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
+<label for="reset-player">{{ t("name_label") }}
+<input type="text" id="reset-player" name="player" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label for="reset-confirm">{{ t("player_reset_confirm_label") }}
+<input type="text" id="reset-confirm" name="confirm" required maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<button name="action" value="reset_player" class="danger">{{ t("player_reset_button") }}</button></form></div></details>
+{%- endif %}
 </section>
 <section class="card" aria-labelledby="h-settings">
 <div class="card-head">{{ icon("gear") }}<h2 id="h-settings">{{ t("settings_heading") }}</h2></div>
