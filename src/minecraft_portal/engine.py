@@ -361,6 +361,9 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
             return self.create(registry, request, steward, now)
         if action == "undelete":
             return self.undelete(registry, request, steward, now)
+        if action == "duplicate":
+            # No copy of a world here (the engine reports no duplicate: the pages offer none).
+            return Outcome("failed", "not_allowed")
         if entry is None:
             return Outcome("failed", "not_found")
         if request.get("instance") != entry.get("instance"):

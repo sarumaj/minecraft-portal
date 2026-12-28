@@ -132,6 +132,9 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
     server_stats_dir: Path | None = None
     modrinth_api: str = "https://api.modrinth.com/v2"
     modrinth_contact: str = ""
+    # mclo.gs' API (MCLOGS_API, e.g. https://api.mclo.gs; "": no sharing), where view shares a
+    # server's redacted log on request (logshare.py).
+    mclogs_api: str = ""
     # How a person signs in (AUTH_MODE): proxy (the headers above) or oidc (the portal's own
     # OpenID Connect client, its session cookie in every mode). The portal's own address
     # (PUBLIC_URL, https://host, its redirect URI <public_url>/auth/callback); the issuer, the
@@ -299,6 +302,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # the settings, o
             server_stats_dir=Path(server_stats) if server_stats else None,
             modrinth_api=modrinth_api,
             modrinth_contact=contact,
+            mclogs_api=mclogs_setting(environ),
             auth_mode=str(auth["auth_mode"]),
             public_url=str(auth["public_url"]),
             oidc_issuer=str(auth["oidc_issuer"]),
@@ -600,6 +604,14 @@ def modrinth_settings(environ: Mapping[str, str]) -> tuple[str, str]:
             f"MODRINTH_CONTACT is at most {CONTACT_MAX} printable ASCII characters without (, ), not {contact!r}"
         )
     return api, contact
+
+
+def mclogs_setting(environ: Mapping[str, str]) -> str:
+    """MCLOGS_API: "" (no sharing of logs), else an https address without path."""
+    api = environ.get("MCLOGS_API", "").rstrip("/")
+    if api and not https_origin(api):
+        raise ConfigError(f"MCLOGS_API is an https:// address without path, not {api!r}")
+    return api
 
 
 def https_origin(url: str, path: bool = False) -> bool:

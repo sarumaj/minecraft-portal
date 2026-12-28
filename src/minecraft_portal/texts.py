@@ -1664,4 +1664,77 @@ TEXTS: dict[str, str] = {
     "m_account_enable": "The account is enabled.",
     "m_account_remove": "The account is removed.",
     "m_account_revoke_passkeys": "The passkeys are revoked; a new invite lets the friend make another.",
+    # The server's icon (its options page, packs.ICON; the host copies it into the server).
+    "icon_heading": "Server icon",
+    "icon_intro": (
+        "The picture players see beside the server in Minecraft's server list: a PNG of exactly {size} × {size}"
+        " pixels. It shows from the server's next start."
+    ),
+    "icon_alt": "The server's icon",
+    "icon_none": "No icon yet: Minecraft shows its default.",
+    "icon_label": "A PNG file",
+    "icon_hint": "Exactly {size} × {size} pixels; it is drawn again here, so only the picture is kept.",
+    "icon_upload": "Upload the icon",
+    "icon_remove": "Remove the icon",
+    "m_icon_saved": "The icon is saved; it shows from the server's next start.",
+    "m_icon_removed": "The icon is removed; from the server's next start Minecraft shows its default.",
+    "m_icon_off": "The host does not take server icons.",
+    "m_icon_nofile": "Choose a PNG file first.",
+    "m_icon_invalid": "That file is no PNG this page can take (an ordinary, not interlaced PNG, at most 256 KB).",
+    "m_icon_size": "The icon must be exactly 64 × 64 pixels.",
+    "m_icon_missing": "There is no icon to remove.",
+    # A server's log shared at mclo.gs (its log page; MCLOGS_API).
+    "share_heading": "Share the log",
+    "share_intro": (
+        "To ask for help elsewhere: every line of the log, as it is when you share it, goes to {site}, a public"
+        " paste site for Minecraft logs (run by Aternos), which points out known errors. Addresses, mail"
+        " addresses and secrets are hidden as here; player names and chat stay in it. Anyone with the link can"
+        " read it until you take it down here (for a day) or it expires there."
+    ),
+    "share_confirm": "I know the log becomes readable by anyone with the link at {site}",
+    "share_button": "Share the log",
+    "share_link": "You shared it {date}:",
+    "share_remove": "Take it down",
+    "m_share_done": "The log is shared; its link is below.",
+    "m_share_removed": "The shared log is taken down.",
+    "m_share_off": "Sharing the log is not set up here.",
+    "m_share_confirm": "Tick that you know the log becomes public first.",
+    "m_share_empty": "There is no log to share yet.",
+    "m_share_rate": "You shared logs often in the last hour; try again later.",
+    "m_share_failed": "The paste site did not answer as it should; nothing changed. Try again later.",
+    "m_share_missing": "There is no shared log of yours to take down (or the portal restarted since).",
+    # A copy of a server, its world and all (its access page; the host's duplicate).
+    "lifecycle_duplicate": "Copy {server}",
+    "duplicate_heading": "Duplicate the server",
+    "duplicate_intro": (
+        "A new server with a copy of this one: its world, modpack, extra mods and settings. You become its"
+        " owner; its whitelist, operators and bans start empty, and nobody else manages it until you say so."
+        " It counts towards the servers there may be."
+    ),
+    "duplicate_button": "Duplicate",
+    "m_duplicate_asked": "Sent; the host copies the server within a few minutes (its state shows below).",
+    "m_duplicate_off": "The host does not duplicate servers.",
+    # A person's crash mails (their profile; the host's monitor sends them).
+    "notify_heading": "Crash mails",
+    "notify_intro": (
+        "A mail when one of your servers crashes or does not come up, with what the host found and a link to"
+        " its log. Off unless you choose it."
+    ),
+    "notify_legend": "Mail me when",
+    "notify_choice_off": "never",
+    "notify_choice_owned": "a server I own crashes",
+    "notify_choice_managed": "a server I own or manage crashes",
+    "notify_now_off": "You get no crash mails.",
+    "notify_now_owned": "Crash mails of the servers you own go to {email}.",
+    "notify_now_managed": "Crash mails of the servers you own or manage go to {email}.",
+    "notify_email_changed": "Your mail address is {email} now: save again to have them sent there.",
+    "notify_no_email": (
+        "Crash mails need a mail address, and your sign-in has none (a local account's must be verified)."
+    ),
+    "notify_save": "Save",
+    "m_notify_saved": "Saved: crash mails go to your address.",
+    "m_notify_stopped": "Saved: you get no crash mails.",
+    "m_notify_off": "The host sends no crash mails.",
+    "m_notify_bad": "That is no choice of the form.",
+    "m_notify_no_email": "Crash mails need a mail address, and your sign-in has none.",
 }

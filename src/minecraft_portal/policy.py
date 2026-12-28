@@ -94,11 +94,13 @@ SERVER_PERMISSIONS: dict[str, str] = {
     "server.access": MANAGER,  # its access page (owner, managers, roles)
     "server.console": MANAGER,  # the live console: any command (admin, owner), a list's (manager)
     "server.log": MODERATOR,  # its log: a failure's excerpt, the log page (logs.py, redacted by the host)
+    "server.log.share": MANAGER,  # its redacted log shared at mclo.gs (logshare.py), the link taken down
     "server.backups.restore": OWNER,
     "server.packs.upload": OWNER,  # a modpack uploaded or deleted
     "server.import": OWNER,  # a world imported, an import cancelled
     "server.worlds": OWNER,  # a new world, the Nether or the End reset (worlds.py)
     "server.files": OWNER,  # its files: the allowlisted folders read and edited (the files page)
+    "server.duplicate": OWNER,  # a new server made as its copy, world and all (the host's duplicate)
     "server.tier": OWNER,
     "server.delete": OWNER,
     "server.grants": OWNER,  # manager, moderator, player and viewer granted and revoked there

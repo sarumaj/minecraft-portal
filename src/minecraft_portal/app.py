@@ -125,9 +125,11 @@ from . import (
     datafiles,
     engine,
     gamerules,
+    icons,
     imports,
     lifecycle,
     logs,
+    logshare,
     mailer,
     modpacks,
     mods,
@@ -221,6 +223,8 @@ WRITER_PATHS = {
     "/packs/delete": "packs",
     "/packs/software": "packs",
     "/packs/modrinth": "packs",
+    # (the server's icon: its options page's card, there only when the host copies icons)
+    "/packs/icon": "options",
     "/import/upload": "import",
     "/import/cancel": "import",
     "/server/start": "",
@@ -260,6 +264,14 @@ PURPOSE_CONSOLE = "console"
 PURPOSE_WORLD = "world"
 PURPOSE_FILES = "files"
 EDITS_PER_HOUR = 30
+# The server's icon (icons.py), on its options page; a log shared at mclo.gs (logshare.py): the
+# shares a person may make an hour, and how long the log page offers the link and its take-down;
+# a person's crash mails (their profile).
+PURPOSE_ICON = "icon"
+PURPOSE_SHARE = "log-share"
+SHARES_PER_HOUR = 5
+SHARE_SHOWN = 86400
+PURPOSE_NOTIFY = "notify"
 # How long the backups page offers the person's newest backup as ready to download, in seconds.
 READY_SECONDS = 3600
 SEARCHES_PER_MINUTE = 20
@@ -368,7 +380,7 @@ INVITE_TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 RESUME_STEPS = frozenset({"start", "status", "chunk", "finish", "abort"})
 RESUME_KEEP = frozenset({"resume_busy", "resume_chunk", "read_only", "space", "import_waiting", "server_unavailable"})
 # The permission an upload's page needs (its form's checks before the body is read).
-UPLOAD_PERMISSIONS = {"packs": "server.packs.upload", "import": "server.import"}
+UPLOAD_PERMISSIONS = {"packs": "server.packs.upload", "import": "server.import", "options": "server.settings"}
 # The permissions that make the server page's "For the maintainers" part.
 MANAGING = frozenset({"server.stop", "server.restart", "server.settings", "server.players", "server.ops"})
 
@@ -419,6 +431,24 @@ class Upload:
     name: str = ""
     sinks: list[Sink] = dataclasses.field(default_factory=list[Sink])
     values: dict[str, list[str]] = dataclasses.field(default_factory=dict[str, list[str]])
+
+
+class Kept:
+    """A small upload kept in memory (a server's icon), at most limit bytes."""
+
+    def __init__(self, limit: int, refusal: str) -> None:
+        self.limit, self.refusal = limit, refusal
+        self.data = b""
+
+    def write(self, chunk: bytes) -> None:
+        """Appends a chunk; PackRefused(refusal) beyond the limit."""
+        if len(self.data) + len(chunk) > self.limit:
+            raise packs.PackRefused(self.refusal)
+        self.data += chunk
+
+    def discard(self) -> None:
+        """Forgets what came."""
+        self.data = b""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -619,6 +649,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.lookup_limit = Limit(LOOKUPS_PER_HOUR, 3600.0)
         # The files page's edits a person may leave an hour (each writes a text for the host).
         self.edit_limit = Limit(EDITS_PER_HOUR, 3600.0)
+        # The logs shared at mclo.gs (view): a person's shares an hour, and each person's shares of
+        # each server (their links and take-down tokens), kept in memory SHARE_SHOWN.
+        self.share_limit = Limit(SHARES_PER_HOUR, 3600.0)
+        self.shares: dict[tuple[str, str], list[logshare.Shared]] = {}
+        self.shares_lock = threading.Lock()
         # The mods pages' search at Modrinth (view), its answers kept, and each person's searches.
         self.modrinth = mods.Modrinth(config.modrinth_api, config.modrinth_contact)
         # Who may do what (policy.py: Casbin's enforcer, the grants of the policy snapshot), and
@@ -1027,6 +1062,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             message=self.message(),
             request_class=ui.import_state_class,
             **self.console_shown(here),
+            **self.share_shown(here),
         )
 
     def console_shown(self, here: Here) -> dict[str, Any]:
@@ -1083,6 +1119,111 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             "Cache-Control": "no-store",
         }
         return Response(tail.text(), 200, headers, content_type="text/plain; charset=utf-8")
+
+    def share_shown(self, here: Here) -> dict[str, Any]:
+        """The log page's sharing at mclo.gs for this person ({} without server.log.share or
+        MCLOGS_API): the form's token ("" while the portal may not write: only a take-down then),
+        and their shares of the server's log while they are kept (the newest first)."""
+        if "server.log.share" not in here.can or not self.config.mclogs_api:
+            return {}
+        now = self.clock()
+        with self.shares_lock:
+            kept = [item for item in self.shares.get((here.user, here.server.id), []) if now - item.at < SHARE_SHOWN]
+        return {
+            "share_token": make_token(self.config.secret, PURPOSE_SHARE, here.user, now) if here.writable else "",
+            "remove_token": make_token(self.config.secret, PURPOSE_SHARE, here.user, now),
+            "shared": kept[::-1],
+            "share_site": urllib.parse.urlsplit(logshare.site_of(self.config.mclogs_api)).hostname or "",
+        }
+
+    # pylint: disable-next=too-many-return-statements,too-many-branches  # one per check
+    def post_share(self, server_id: str) -> Response:
+        """A server's log shared at mclo.gs (view; server.log.share, MCLOGS_API, while the portal may
+        write): every line of its log page (the host's redacted tail, redacted again), once the person
+        ticked that it becomes public, at most SHARES_PER_HOUR an hour; action remove (also while
+        read-only) takes one of their shares of it (share: its id) down again. Each share's link and
+        take-down token are kept in memory SHARE_SHOWN."""
+        if not self.member():
+            return self.page_error(403, "forbidden")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        here = self.here(server_id)
+        if here is None:
+            return self.page_error(404, "not_found")
+        if "server.log.share" not in here.can:
+            return self.page_error(403, only_for("server.log.share"), here)
+        page, api, now = here.server.href("log"), self.config.mclogs_api, self.clock()
+        folder = paths_of(self.config, here.server.id).logs
+        if not api or folder is None:
+            return see_other(f"{page}?m=share_off")
+        if not token_valid(self.config.secret, PURPOSE_SHARE, here.user, form.get("token", ""), now):
+            return see_other(f"{page}?m=token")
+        key = (here.user, here.server.id)
+        if form.get("action") == "remove":
+            return see_other(f"{page}?m={self.take_down(key, form.get('share', ''))}")
+        if not here.writable:
+            return see_other(f"{page}?m=read_only")
+        if form.get("confirm") != "1":
+            return see_other(f"{page}?m=share_confirm")
+        tail = logs.read_latest(folder, here.server.instance)
+        if tail is None or not tail.lines:
+            return see_other(f"{page}?m=share_empty")
+        if not self.share_limit.allow(here.user, now):
+            return see_other(f"{page}?m=share_rate")
+        try:
+            shared = logshare.share(api, tail.text(), now)
+        except logshare.ShareFailed as error:
+            print(f"log share: not shared: {error}", file=sys.stderr, flush=True)
+            return see_other(f"{page}?m=share_failed")
+        print(f"log share: {here.user} shared {here.server.id}'s log as {shared.id}", file=sys.stderr, flush=True)
+        with self.shares_lock:
+            # Every share kept until it is old (at most SHARES_PER_HOUR an hour each): none is lost.
+            self.shares = {
+                item: fresh
+                for item, found in self.shares.items()
+                if (fresh := [one for one in found if now - one.at < SHARE_SHOWN])
+            }
+            self.shares.setdefault(key, []).append(shared)
+        return see_other(f"{page}?m=share_done")
+
+    def take_down(self, key: tuple[str, str], share_id: str) -> str:
+        """One of the person's shares of a server's log (key: the person, the server; share_id: its
+        id) taken down at mclo.gs; the message key."""
+        with self.shares_lock:
+            shared = next((item for item in self.shares.get(key, []) if item.id == share_id), None)
+        if shared is None:
+            return "share_missing"
+        try:
+            logshare.take_down(self.config.mclogs_api, shared)
+        except logshare.ShareFailed as error:
+            print(f"log share: not taken down: {error}", file=sys.stderr, flush=True)
+            return "share_failed"
+        with self.shares_lock:
+            left = [item for item in self.shares.get(key, []) if item != shared]
+            if left:
+                self.shares[key] = left
+            else:
+                self.shares.pop(key, None)
+        return "share_removed"
+
+    def server_icon(self, server_id: str) -> Response:
+        """A server's icon (packs.ICON, while the host copies icons), for its pages."""
+        here = self.visit(server_id)
+        if isinstance(here, Response):
+            return here
+        found = packs.read_icon(self.paths(here).packs, icons.UPLOAD_MAX) if here.all.icon else None
+        if found is None:
+            return self.page_error(404, "not_found", here)
+        return Response(found[0], 200, {"Cache-Control": "private, max-age=300"}, content_type="image/png")
+
+    def icon_version(self, here: Here) -> str:
+        """The address of the server's icon as it is now ("" without one, or while the host copies
+        none): its time in the query, so a new one is fetched anew."""
+        found = packs.read_icon(self.paths(here).packs, icons.UPLOAD_MAX) if here.all.icon else None
+        return "" if found is None else f"{here.server.href('icon.png')}?v={int(found[1])}"
 
     def pack_download(self, name: str) -> Response:
         """A server's current modpack for anybody (/p/<id>.mrpack; who(): nobody), under its own
@@ -2524,6 +2665,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             settings_token=self.token(here, PURPOSE_SETTINGS),
             server_token=self.token(here, PURPOSE_SERVER, "server.restart" in here.can),
             sent=self.sent_op(server, status, self.clock(), False),
+            icon_on=here.all.icon,
+            icon_href=self.icon_version(here),
+            icon_token=self.token(here, PURPOSE_ICON),
+            icon_query=upload_query(server),
+            icon_size=icons.ICON_SIZE,
             when=ui.when,
             message=self.message(),
         )
@@ -3184,6 +3330,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             transfer_token=self.token(here, "servers-transfer", "server.transfer" in can),
             tier_token=self.token(here, "servers-tier", "server.tier" in can and server.allows("tier")),
             title_token=self.token(here, "servers-title", "server.title" in can),
+            duplicate_token=self.token(here, "servers-duplicate", "server.duplicate" in can and here.all.duplicate),
             delete_token=self.lifecycle_token("delete", deletable),
             **self.roles_context(here),
             grace_days=here.all.limits.grace_days,
@@ -3229,6 +3376,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             token=make_token(self.config.secret, PURPOSE_PROFILE, user, self.clock()) if allowed else "",
             message=self.message(),
             **self.methods_context(),
+            **self.notify_shown(),
         )
 
     def post_profile(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
@@ -3268,6 +3416,60 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except profiles.ProfileRefused as refusal_key:
             return see_other(f"/profile?m={refusal_key}")
         return see_other("/profile?m=profile_saved")
+
+    def mail_address(self) -> str:
+        """The person's mail address for their crash mails ("" without one): the sign-in's, a local
+        account's once verified."""
+        person = who()
+        if person.local:
+            account = None if self.database is None else self.database.account(person.user or "")
+            address = account.email if account is not None and account.email_verified else ""
+        else:
+            address = person.email
+        return address if profiles.EMAIL.fullmatch(address) else ""
+
+    def notify_shown(self) -> dict[str, Any]:
+        """The profile's crash mails ({} unless the host mails crashes and PROFILES_DIR is set):
+        the person's choice, the address they go to now, the form's token."""
+        folder, user, every = self.config.profiles_dir, who().user or "", self.servers()
+        if folder is None or not every.crash_mails:
+            return {}
+        writable = not self.config.read_only and every.fresh
+        return {
+            "notice": profiles.read_notices(folder).get(user),
+            "notify_email": self.mail_address(),
+            "notify_token": make_token(self.config.secret, PURPOSE_NOTIFY, user, self.clock()) if writable else "",
+        }
+
+    def post_notify(self) -> Response:  # pylint: disable=too-many-return-statements  # one per check
+        """The person's crash mails (view, PROFILES_DIR, while the host mails crashes): none, or
+        those of the servers they own (owned), or also of those they manage (managed), to their
+        address now (mail_address); the host checks who owns and manages what itself."""
+        if not self.member():
+            return self.page_error(403, "forbidden")
+        if not same_site(browser()):
+            return plain(403, "refused\n")
+        form = self.form()
+        if isinstance(form, Response):
+            return form
+        folder, user, every = self.config.profiles_dir, who().user or "", self.servers()
+        if folder is None or not every.crash_mails:
+            return see_other("/profile?m=notify_off")
+        if self.config.read_only or not every.fresh:
+            return see_other("/profile?m=read_only")
+        if not token_valid(self.config.secret, PURPOSE_NOTIFY, user, form.get("token", ""), self.clock()):
+            return see_other("/profile?m=token")
+        choice = form.get("crash_mails", "")
+        if choice not in ("", *profiles.CRASH_MAILS):
+            return see_other("/profile?m=notify_bad")
+        address = self.mail_address()
+        if choice and not address:
+            return see_other("/profile?m=notify_no_email")
+        try:
+            profiles.save_notice(folder, user, choice, address, self.clock())
+        except profiles.ProfileRefused as refusal_key:
+            return see_other(f"/profile?m={refusal_key}")
+        return see_other("/profile?m=" + ("notify_saved" if choice else "notify_stopped"))
 
     def look_up(self, user: str, new: list[str]) -> None:
         """A profile's new names looked up at Mojang (MOJANG_CHECK): ProfileRefused for one it does
@@ -3321,6 +3523,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("packs", "/packs/delete"): self.post_delete,
             ("packs", "/packs/software"): self.post_software,
             ("packs", "/packs/modrinth"): self.post_modpack,
+            ("packs", "/packs/icon"): self.post_icon,
             ("imports", "/import/upload"): self.post_import,
             ("imports", "/import/cancel"): self.post_cancel,
             ("control", "/server/start"): self.post_start,
@@ -3342,6 +3545,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             ("servers", "/servers/transfer"): functools.partial(self.post_person, "transfer"),
             ("servers", "/servers/tier"): self.post_tier,
             ("servers", "/servers/title"): self.post_title,
+            ("servers", "/servers/duplicate"): self.post_duplicate,
         }
         handler = posts.get((self.config.mode, path))
         return handler() if handler else self.page_error(404, "not_found")
@@ -3548,6 +3752,43 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except packs.PackRefused as refusal_key:
             return back(here, "packs", str(refusal_key))
         return back(here, "packs", "fetch_asked")
+
+    def post_icon(self) -> Response:
+        """A server's icon (packs; server.settings, while the host copies icons): an upload (a PNG of
+        icons.ICON_SIZE pixels square, drawn again by icons.clean) placed as packs.ICON; a plain form
+        (action remove) removes it."""
+        kind = parse_options_header(request.headers.get("Content-Type", ""))[0].lower()
+        if kind == "multipart/form-data":
+            return self.multipart("options", icons.UPLOAD_MAX, self.icon_upload)
+        checked = self.checked_form(PURPOSE_ICON, "options", "server.settings")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        if not here.all.icon:
+            return back(here, "options", "icon_off")
+        if form.get("action") != "remove":
+            return back(here, "options", "icon_nofile")
+        try:
+            packs.remove_icon(self.paths(here).packs)
+        except packs.PackRefused as refusal_key:
+            return back(here, "options", str(refusal_key))
+        return back(here, "options", "icon_removed")
+
+    def icon_upload(self, here: Here, boundary: bytes) -> Response:
+        """post_icon's upload, one at a time."""
+        if not here.all.icon:
+            drain()
+            return back(here, "options", "icon_off")
+        form = Upload(PURPOSE_ICON, lambda _: Kept(icons.UPLOAD_MAX, "icon_invalid"), "icon_nofile")
+
+        def place() -> None:
+            try:
+                clean = icons.clean(cast(Kept, form.sinks[0]).data)
+            except icons.IconRefused as refusal_key:
+                raise packs.PackRefused(str(refusal_key)) from refusal_key
+            packs.write_icon(self.paths(here).packs, clean)
+
+        return self.received(here, "options", boundary, self.clock(), form, place)
 
     def post_cancel(self) -> Response:
         """A maintainer's cancellation of a server's waiting import (imports)."""
@@ -3922,6 +4163,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if chosen[1]:
                 fields |= {"software": chosen[0], "version": chosen[1]}
 
+        return self.lifecycle_request(fields, "/new", "/servers?m=create_asked", self.new_name_check(name))
+
+    def new_name_check(self, name: str) -> Callable[[servers.Servers, set[str]], None]:
+        """A new server's check under the requests' lock (lifecycle_request): its name free (no
+        server's, no deleted one's in its grace, none asked for), below the limit, room on the disk."""
+
         def check(current: servers.Servers, asked: set[str]) -> None:
             taken = {server.id for server in current.servers} | {item.server for item in current.deleted} | asked
             problem = lifecycle.name_problem(name, taken, self.config.reserved_servers)
@@ -3932,7 +4179,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if current.limits.low_space:
                 raise lifecycle.LifecycleRefused("no_space")
 
-        return self.lifecycle_request(fields, "/new", "/servers?m=create_asked", check)
+        return check
 
     def post_server_delete(self) -> Response:
         """A maintainer's deletion of a server (servers), its name typed as the confirmation: the
@@ -4022,6 +4269,28 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return back(here, "access", "same_title")
         fields = {"action": "title", "by": here.user, "server": server.id, "instance": server.instance, "title": title}
         return self.lifecycle_request(fields, server.href("access"), f"{server.href('access')}?m=title_asked")
+
+    def post_duplicate(self) -> Response:
+        """A new server made as a copy of this one, its world and all (servers; server.duplicate:
+        its owner, the admins; while the host duplicates): its name and title, checked as a new
+        server's; the host copies the server and makes the person its owner."""
+        checked = self.checked_form("servers-duplicate", "access", "server.duplicate")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        if not here.all.duplicate:
+            return back(here, "access", "duplicate_off")
+        name, title = form.get("name", "").strip(), form.get("title", "").strip()
+        problem = lifecycle.name_problem(name, set(), self.config.reserved_servers)
+        if problem:
+            return back(here, "access", problem)
+        if not servers.title_ok(title):
+            return back(here, "access", "title_invalid")
+        server = here.server
+        fields = {"action": "duplicate", "by": here.user, "server": server.id, "instance": server.instance}
+        fields |= {"name": name, "title": title}
+        done = f"{server.href('access')}?m=duplicate_asked"
+        return self.lifecycle_request(fields, server.href("access"), done, self.new_name_check(name))
 
     def post_upload(self) -> Response:
         """A maintainer's upload of a pack for a server (packs): one form, or a resumable upload's
@@ -4388,7 +4657,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             if not placed:
                 for sink in form.sinks:
                     sink.discard()
-        return back(here, page, "uploaded" if page == "packs" else "import_uploaded")
+        return back(here, page, {"packs": "uploaded", "options": "icon_saved"}.get(page, "import_uploaded"))
 
     def receive(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements  # one per kind of part
         self, boundary: bytes, now: float, form: Upload
@@ -4857,6 +5126,9 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/files/<path:path>", "file_page", portal.files_page)
         route("/s/<server_id>/log/part", "log_part", portal.log_part)
         route("/s/<server_id>/log.txt", "log_download", portal.log_download)
+        route("/s/<server_id>/log/share", "log_share", portal.post_share, ("POST",))
+        route("/s/<server_id>/icon.png", "server_icon", portal.server_icon)
+        route("/profile/notify", "profile_notify", portal.post_notify, ("POST",))
         route("/s/<server_id>/console", "console_part", portal.console_part)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
         route("/s/<server_id>/modpacks", "modpacks_page", portal.modpacks_page)

@@ -63,6 +63,7 @@ EXPECTED["manager"] = EXPECTED["moderator"] | {
     "server.title",
     "server.access",
     "server.console",
+    "server.log.share",
 }
 EXPECTED["owner"] = EXPECTED["manager"] | {
     "server.backups.restore",
@@ -70,6 +71,7 @@ EXPECTED["owner"] = EXPECTED["manager"] | {
     "server.import",
     "server.worlds",
     "server.files",
+    "server.duplicate",
     "server.tier",
     "server.delete",
     "server.grants",

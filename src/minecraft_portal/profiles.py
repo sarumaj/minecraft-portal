@@ -1,6 +1,7 @@
 """The people's own Minecraft names, from their profile page: PROFILES_DIR/profiles.json, written
-by the view mode alone (under a lock, renamed into place), read by view and control; and the
-optional lookup of a new name at Mojang's public profile API (MOJANG_CHECK).
+by the view mode alone (under a lock, renamed into place), read by view and control; the
+optional lookup of a new name at Mojang's public profile API (MOJANG_CHECK); and who asked for a
+mail when a server crashes (PROFILES_DIR/notifications.json, the host's monitor reads it).
 
 A name here only counts where the host's people.json names none for the person (the host's file
 wins), and only for what people.json's names do: it lets its person start a server on whose
@@ -10,6 +11,7 @@ no name is held by two people.
 
 from __future__ import annotations
 
+import dataclasses
 import http.client
 import json
 import re
@@ -26,6 +28,11 @@ from . import __version__, signup
 from .security import USER, Unreadable
 
 FILE = "profiles.json"
+# Who asked for crash mails, and for which servers: owned (those they own) or managed (also those
+# they manage); the address the mails go to (the sign-in's when they asked), and when.
+NOTIFY_FILE = "notifications.json"
+CRASH_MAILS = ("owned", "managed")
+EMAIL = re.compile(r"^[^@\s\x00-\x1f\x7f]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 # A Minecraft name (online mode: Mojang's accounts) and how many a person may give.
 NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 NAMES_MAX = 5
@@ -76,6 +83,58 @@ def read_profiles(folder: Path | None) -> dict[str, tuple[str, ...]]:
     if folder is None:
         return {}
     return {str(entry["user"]): tuple(entry["minecraft"]) for entry in read_entries(folder / FILE)}
+
+
+@dataclasses.dataclass(frozen=True)
+class Notice:
+    """A person's crash mails: for which servers (CRASH_MAILS), to which address, since when."""
+
+    crash_mails: str
+    email: str
+    updated: str
+
+
+def read_notice_entries(path: Path) -> list[signup.Json]:
+    """The crash mails' entries, each checked (a person once, a choice of CRASH_MAILS, an address,
+    the time it was saved); none while the file is missing. Unreadable for a file that is not as
+    it should be."""
+    entries = signup.read_list(path)
+    seen: set[str] = set()
+    for entry in entries:
+        if not (
+            signup.matches(USER, entry.get("user"))
+            and entry.get("crash_mails") in CRASH_MAILS
+            and signup.matches(EMAIL, entry.get("email"))
+            and signup.matches(signup.STAMP, entry.get("updated"))
+            and entry["user"] not in seen
+        ):
+            raise Unreadable(f"{path} has an entry that is no notice")
+        seen.add(str(entry["user"]))
+    return entries
+
+
+def read_notices(folder: Path | None) -> dict[str, Notice]:
+    """Each person's crash mails (none without PROFILES_DIR or the file); Unreadable as
+    read_notice_entries."""
+    if folder is None:
+        return {}
+    return {
+        str(entry["user"]): Notice(str(entry["crash_mails"]), str(entry["email"]), str(entry["updated"]))
+        for entry in read_notice_entries(folder / NOTIFY_FILE)
+    }
+
+
+def save_notice(folder: Path, user: str, crash_mails: str, email: str, now: float) -> None:
+    """The person's crash mails saved (crash_mails one of CRASH_MAILS, to email), or taken back
+    (crash_mails ""), under the file's lock; ProfileRefused("profile_full") when the file would
+    grow too large. The caller checks the choice and the address."""
+    try:
+        with signup.Store(folder / NOTIFY_FILE, read_notice_entries).changing() as entries:
+            entries[:] = [entry for entry in entries if entry["user"] != user]
+            if crash_mails:
+                entries.append({"user": user, "crash_mails": crash_mails, "email": email, "updated": signup.stamp(now)})
+    except signup.Refused as error:
+        raise ProfileRefused("profile_full") from error
 
 
 def own_names(host: tuple[str, ...], profile: tuple[str, ...]) -> tuple[tuple[str, ...], bool]:

@@ -65,6 +65,12 @@ DONE = frozenset(
         "email_sent",
         "email_check",
         "email_verified",
+        "icon_saved",
+        "icon_removed",
+        "share_done",
+        "share_removed",
+        "notify_saved",
+        "notify_stopped",
     }
 ) | frozenset(key for key in MESSAGES if key.endswith("_asked"))
 # Denials and removals shown to the maintainers for this many days.

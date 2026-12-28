@@ -164,7 +164,13 @@ class Portal:
         """The mode the proxy sends a request to."""
         if method == "POST" and path == "/join/decide":
             return self.decide
-        if method == "POST" and path in ("/packs/upload", "/packs/delete", "/packs/software", "/packs/modrinth"):
+        if method == "POST" and path in (
+            "/packs/upload",
+            "/packs/delete",
+            "/packs/software",
+            "/packs/modrinth",
+            "/packs/icon",
+        ):
             return self.packs
         if method == "POST" and path in ("/import/upload", "/import/cancel"):
             return self.imports
@@ -258,7 +264,8 @@ CONTROL_PATHS = (
 )
 # The servers mode's paths, each form's token purpose servers-<action>.
 LIFECYCLE_PATHS = tuple(
-    f"/servers/{action}" for action in ("create", "delete", "undelete", "grant", "revoke", "transfer", "tier", "title")
+    f"/servers/{action}"
+    for action in ("create", "delete", "undelete", "grant", "revoke", "transfer", "tier", "title", "duplicate")
 )
 PURPOSES = {
     **{path: "servers-" + path.rsplit("/", 1)[1] for path in LIFECYCLE_PATHS},

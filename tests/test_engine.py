@@ -261,6 +261,17 @@ def test_the_engine_checks_every_request_again(docker: Site) -> None:
     assert docker.status()["servers"]["survival"]["tier"] == "small"
 
 
+def test_the_engine_duplicates_nothing(docker: Site) -> None:
+    create(docker, "survival")
+    instance = docker.instance("survival")
+    copy = {"server": "survival", "instance": instance, "name": "survival-two", "title": "Mine"}
+    lifecycle_file(docker, action="duplicate", by="oscar", **copy)
+    docker.tick()
+    assert docker.outcomes()[1:] == [("duplicate", "failed", "not_allowed")]
+    assert docker.status()["servers"]["survival"]["title"] == "Survival"
+    assert "survival-two" not in docker.status()["servers"]
+
+
 def test_without_people_json_the_engine_does_nothing(docker: Site) -> None:
     create(docker, "survival")
     (docker.site.root / "people" / "people.json").unlink()
