@@ -1,0 +1,136 @@
+"""The host's side of the browser test (README.md, Browser test): its folders and files as the
+host's jobs write them, for two servers (main and creative), at the time of writing. The portal's
+harness (serve.py) lays them out; the test (check_live.py) changes them while a page is open, as
+the host would. The standard library alone: it runs in the portal's image and in Playwright's."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+INSTANCES = {"main": "0123456789abcdef0123456789abcdef", "creative": "fedcba9876543210fedcba9876543210"}
+# The folders of the modes' mounts, each with a folder per server.
+PER_SERVER = (
+    "requests",
+    "decisions",
+    "status",
+    "packs",
+    "applied",
+    "imports",
+    "import-status",
+    "backups",
+    "server-logs",
+    "server-stats",
+)
+SHARED = ("branding", "control", "control-status", "servers-status", "people", "server-requests")
+# oscar: an admin; alice: a player (on main alone: creative is milo's to manage).
+PEOPLE: dict[str, dict[str, list[str]]] = {
+    "oscar": {"groups": ["family", "maintainers"]},
+    "alice": {"groups": ["family"], "minecraft": ["Steve"]},
+    "milo": {"groups": ["family"], "minecraft": ["Alex"]},
+}
+
+
+def stamp(now: float | None = None) -> str:
+    """A UTC time as the host's files keep it."""
+    return datetime.fromtimestamp(time.time() if now is None else now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def write(path: Path, content: Any) -> None:
+    """A JSON file replaced at once (written beside it, then renamed), as the host's jobs do."""
+    partial = path.with_name(f".{path.name}.new")
+    partial.write_text(json.dumps(content))
+    os.replace(partial, path)
+
+
+def lay_out(root: Path) -> None:
+    """Every folder and the host's files as a fresh start finds them: both servers online."""
+    for folder in SHARED:
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    for folder in PER_SERVER:
+        for server in INSTANCES:
+            (root / folder / server).mkdir(parents=True, exist_ok=True)
+    servers_status(root)
+    write(root / "people" / "people.json", {"v": 1, "people": PEOPLE})
+    control_status(root)
+    for server, instance in INSTANCES.items():
+        usage(root, server, 10.0)
+        tail: dict[str, Any] = {"v": 1, "instance": instance, "updated": stamp(), "running": True, "lines": []}
+        write(root / "server-logs" / server / "latest.json", tail)
+        # A new file (a new inode): a page of an earlier test begins anew.
+        log = root / "server-logs" / server / f"live-{instance}.log"
+        partial = log.with_name(f".{log.name}.new")
+        partial.write_text(f"[10:00:00] [Server thread/INFO]: {server} started\n")
+        os.replace(partial, log)
+
+
+def servers_status(root: Path) -> None:
+    """The host's servers-status: main (oscar's) and creative (oscar's, managed by milo), active."""
+    entries = {
+        server: {
+            "instance": instance,
+            "title": server.title(),
+            "address": f"{server}.minecraft.example.org",
+            "kind": "panel",
+            "state": "active",
+            "tier": "small",
+            "owner": "oscar",
+            "managers": ["milo"] if server == "creative" else [],
+            "stale_grants": [],
+        }
+        for server, instance in INSTANCES.items()
+    }
+    content = {"v": 1, "updated": stamp(), "running": None, "servers": entries, "deleted": {}, "requests": {}}
+    write(root / "servers-status" / "status.json", content)
+
+
+def control_status(
+    root: Path, states: dict[str, str] | None = None, requests: dict[str, dict[str, Any]] | None = None
+) -> None:
+    """The control job's status: each server's state (online unless states says otherwise) and
+    its control requests (requests: creative's, by id)."""
+    servers = {
+        server: {
+            "instance": instance,
+            "server": {
+                "state": (states or {}).get(server, "online"),
+                "players": list[str](),
+                "max_players": 20,
+                "updated": stamp(),
+            },
+            "requests": (requests or {}) if server == "creative" else {},
+        }
+        for server, instance in INSTANCES.items()
+    }
+    write(root / "control-status" / "status.json", {"servers": servers})
+
+
+def usage(root: Path, server: str, cpu: float) -> None:
+    """The host's usage sample of a server: cpu per cent of its one core."""
+    now = time.time()
+    sample = {"at": stamp(now), "cpu_percent": cpu, "mem_bytes": 2 * 1024**3, "tps": 20.0}
+    content = {
+        "v": 1,
+        "instance": INSTANCES[server],
+        "updated": stamp(now),
+        "interval": 10,
+        "cpu_percent": cpu,
+        "cpu_cores": 1.0,
+        "mem_bytes": 2 * 1024**3,
+        "mem_limit": 4 * 1024**3,
+        "tps": 20.0,
+        "mspt": 10.0,
+        "history": [sample],
+    }
+    write(root / "server-stats" / server / "stats.json", content)
+
+
+def append_log(root: Path, server: str, *lines: str) -> None:
+    """Lines appended to the server's append-only log tail, as the host's log job does."""
+    path = root / "server-logs" / server / f"live-{INSTANCES[server]}.log"
+    with open(path, "a", encoding="utf-8") as file:
+        file.write("".join(f"{line}\n" for line in lines))

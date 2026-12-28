@@ -458,15 +458,20 @@
   // the portal's own HTML put in place; a failed ask keeps what is there and tries again later.
   // While the live stream is open (below) they ask once a minute (the log not at all: the stream
   // brings its lines), and at once when it says their topic (data-topic) changed; one ask at a
-  // time, one more after it when asked meanwhile.
+  // time, one more after it when asked meanwhile. The stream lost, they ask at their own pace
+  // again at once (reschedule). The log the stream asked to begin anew (a reset) that could not
+  // be put in place (the reader scrolled up in it, the ask failed) is behind: the stream's lines
+  // would leave a gap, so it is asked at its own pace, and at once when the reader is back at its
+  // end, until it is in place.
   const loaders = {};
+  const reschedulers = [];
   let streaming = false;
   document.querySelectorAll("[data-live]").forEach(function (box) {
     let pending = 0;
     let asking = false;
     let again = false;
     function every() {
-      return streaming ? SLOWEST_MS : Math.max(5, Number(box.dataset.every) || 30) * 1000;
+      return streaming && !box.dataset.behind ? SLOWEST_MS : Math.max(5, Number(box.dataset.every) || 30) * 1000;
     }
     function later() {
       window.clearTimeout(pending);
@@ -478,7 +483,7 @@
         again = true;
         return;
       }
-      if (document.hidden || (!now && streaming && box.dataset.topic === "log")) {
+      if (document.hidden || (!now && streaming && box.dataset.topic === "log" && !box.dataset.behind)) {
         later();
         return;
       }
@@ -504,6 +509,7 @@
           }
           const focused = before !== null && before.contains(document.activeElement);
           box.replaceChildren(...parsed.body.childNodes);
+          delete box.dataset.behind;
           if (from) {
             // The log as the portal has it now: the stream goes on from where it ends.
             box.dataset.logFrom = from;
@@ -532,6 +538,20 @@
     if (box.dataset.topic) {
       loaders[box.dataset.topic] = () => load(true);
     }
+    reschedulers.push(() => asking || later());
+    // Back at the end of a log that is behind: asked at once (scroll does not bubble: captured).
+    box.addEventListener(
+      "scroll",
+      function (event) {
+        const list = event.target;
+        if (box.dataset.behind && list.matches && list.matches("[data-follow]")) {
+          if (list.scrollHeight - list.scrollTop - list.clientHeight < 40) {
+            load(true);
+          }
+        }
+      },
+      true
+    );
     later();
   });
 
@@ -571,7 +591,10 @@
   function appendLog(data) {
     const box = document.querySelector('[data-topic="log"]');
     const list = box ? box.querySelector("[data-follow]") : null;
-    if (!box || data.reset || !list) {
+    if (!box || data.reset || !list || box.dataset.behind) {
+      if (box) {
+        box.dataset.behind = "1";
+      }
       if (loaders.log) {
         loaders.log();
       }
@@ -630,7 +653,10 @@
     source = opened;
     opened.addEventListener("open", () => (streaming = true));
     opened.addEventListener("error", function () {
-      streaming = false;
+      if (streaming) {
+        streaming = false;
+        reschedulers.forEach((reschedule) => reschedule());
+      }
       if (opened.readyState === EventSource.CLOSED && source === opened) {
         closeStream();
         reopen = window.setTimeout(openStream, SLOWEST_MS);

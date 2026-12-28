@@ -522,7 +522,9 @@ instead of at its next poll. Each page of the signed-in opens one stream (`Event
 - **Fallback:** the pages poll as before beside the stream (their parts once a minute while it is
   open, the log not at all); without `LIVE`, with the stream refused (tried again after a minute;
   a lost connection: the browser's own retry after 3 s), or where the proxy buffers it, they poll
-  alone. A hidden tab closes its stream.
+  alone, at their own pace again as soon as the stream is lost. A hidden tab closes its stream. A
+  log to begin anew while the reader is scrolled up in it is put in place once they are back at
+  its end (asked at its own pace meanwhile; the stream's lines wait for it).
 - **The proxy:** route `PathPrefix(`/live`)` to `live` with the same forward authentication, no
   compression and no buffering middleware on it (Traefik passes `text/event-stream` on at once by
   itself), and a write timeout of 0 (Traefik's default) or above `LIVE_SECONDS`.
@@ -2475,6 +2477,7 @@ python3 -m venv .venv && .venv/bin/pip install --require-hashes --no-deps -r req
 .venv/bin/coverage run -m pytest && .venv/bin/coverage report
 npx --yes markdownlint-cli2@0.25.0
 docker build -t minecraft-portal .
+make browser-test
 ```
 
 The tests use Flask's test client, and start `python -m minecraft_portal` (gunicorn) on a free local
@@ -2484,6 +2487,20 @@ follows `.markdownlint-cli2.yaml` (lines of at most 100 characters, tables exemp
 (`.forgejo/workflows/ci.yml`, Forgejo Actions) runs the same, builds the image, starts each mode
 once, and pushes it to the Forgejo instance's container registry as `:main` and `:sha-<12>` from
 main (`:<version>` and `:latest` from a tag `v<version>`), weekly too on a fresh base image.
+
+`make browser-test` (Docker with Compose) runs the [live updates](#live-updates) in a real
+browser: `tests/browser/compose.yml` builds the image and starts `view` with `LIVE=1` and the
+`live` mode at one address behind a stand-in for the proxy (`serve.py`: the person from a cookie,
+`/live` to `live`), on a volume of the host's folders (`files.py`), and drives headless Chromium
+with Playwright (`check_live.py`, in Playwright's image, pinned by digest). The test changes the
+files on disk while a page is open and checks that the usage card, a bar, the log's new lines and
+a console refresh show within 2 s without a reload, and a state change by the page's reload; that
+the polling still updates the page while `live` answers 503; that a stream that ends is opened
+again with `Last-Event-ID` and a tab shown again with `?last=`, without a line lost or twice; that
+a stream lost for good leaves the polling at its own pace; that more lines than the page keeps
+load the log anew, also once a reader scrolled up in it is back at its end; and that one person's
+stream gets nothing of another's server nor a stream they may not follow. CI runs it as the job
+`browser`, before the image.
 
 ### Dependencies
 
