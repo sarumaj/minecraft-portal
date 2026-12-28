@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import stat
+import time
 import zipfile
 import zlib
 from collections.abc import Generator
@@ -106,6 +107,13 @@ def vanilla_chosen(packs_dir: Path) -> float | None:
     return info.st_mtime if stat.S_ISREG(info.st_mode) else None
 
 
+def choice_in_force(packs_dir: Path) -> bool:
+    """Whether the choice of vanilla is in force: newer than the newest upload (an upload after
+    it wins)."""
+    chosen, listed = vanilla_chosen(packs_dir), list_packs(packs_dir)
+    return chosen is not None and (not listed or chosen > listed[0].mtime)
+
+
 def safe_name(name: str) -> str:
     """The name the pack job gives the server's copy of an upload (its safe_name)."""
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", PurePosixPath(name).stem).strip("._") or "modpack"
@@ -174,10 +182,11 @@ def safe_path(name: str) -> bool:
 @contextlib.contextmanager
 def locked(packs_dir: Path) -> Generator[int]:
     """The folder, open and locked (flock on the folder itself: no lock file, which
-    the pack job would remove), for a change by this mode (also the control folder's);
+    the pack job would remove), for a change by this mode (also the control folder's), never
+    through a link (a server's folder that is one would send the change to another's);
     Unreadable when it cannot be opened."""
     try:
-        handle = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        handle = os.open(packs_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError as error:
         raise Unreadable(f"{packs_dir}: {error.strerror}") from error
     try:
@@ -283,8 +292,8 @@ def delete_pack(packs_dir: Path, name: str) -> None:
 def choose_vanilla(packs_dir: Path, version: str) -> None:
     """Writes the maintainers' choice of vanilla (VANILLA.json: {"v": 1, "version": version},
     "" the newest the host supports), whole and at once (a hidden upload's name the pack job
-    passes over, renamed into place over an earlier choice), 0640, as of now: newer than every
-    upload, so the server switches to vanilla. The version is the caller's to check."""
+    passes over, renamed into place over an earlier choice), 0640, as of now and newer than
+    every upload, so the server switches to vanilla. The version is the caller's to check."""
     data = json.dumps({"v": 1, "version": version}).encode()
     with locked(packs_dir) as folder:
         temp = f".incoming-{secrets.token_hex(8)}{SUFFIX}"
@@ -297,6 +306,11 @@ def choose_vanilla(packs_dir: Path, version: str) -> None:
                 file.flush()
                 os.fchmod(file.fileno(), 0o640)
                 os.fsync(file.fileno())
+            # Newer than every upload, also one stamped as now or later (the pack job takes the
+            # newest by modification time; a tie would be the upload's).
+            newest = max((pack.mtime for pack in list_packs(packs_dir)), default=0.0)
+            stamp = max(time.time(), newest + 1)
+            os.utime(temp, (stamp, stamp), dir_fd=folder, follow_symlinks=False)
             os.rename(temp, VANILLA, src_dir_fd=folder, dst_dir_fd=folder)
         except BaseException:
             with contextlib.suppress(OSError):

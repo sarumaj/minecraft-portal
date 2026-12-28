@@ -164,7 +164,7 @@ class Portal:
         """The mode the proxy sends a request to."""
         if method == "POST" and path == "/join/decide":
             return self.decide
-        if method == "POST" and path in ("/packs/upload", "/packs/delete", "/packs/vanilla"):
+        if method == "POST" and path in ("/packs/upload", "/packs/delete", "/packs/software"):
             return self.packs
         if method == "POST" and path in ("/import/upload", "/import/cancel"):
             return self.imports

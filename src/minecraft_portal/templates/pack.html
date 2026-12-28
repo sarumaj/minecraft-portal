@@ -51,15 +51,16 @@
 <div class="card-head">{{ icon("book") }}<h2 id="h-vanilla">{{ t("vanilla_heading") }}</h2></div>
 <p class="muted">{{ t("vanilla_intro") }}</p>
 {% if world_version %}<p class="hint">{{ t("world_version_hint", version=world_version) }}</p>{% endif %}
-<form method="post" action="/packs/vanilla">
-<input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="choose">
+{% if vanilla_choices and vanilla_choices | rejectattr("refused") | list | length == 0 %}<p class="callout">{{ t("vanilla_none_for_world") }}</p>
+{% else %}<form method="post" action="/packs/software">
+<input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="choose"><input type="hidden" name="software" value="vanilla">
 <label for="vanilla-version">{{ t("vanilla_version_label") }}</label>
 <select id="vanilla-version" name="version">
 {% if not vanilla_choices %}<option value="" selected>{{ t("vanilla_newest") }}</option>{% endif %}
 {% for choice in vanilla_choices %}<option value="{{ choice.version }}"{% if choice.default %} selected{% endif %}{% if choice.refused %} disabled{% endif %}>{{ choice.version }}{% if choice.refused %} {{ t("version_older_than_world") }}{% endif %}</option>{% endfor %}
 </select>
-<div class="form-actions"><button class="go">{{ t("vanilla_button") }}</button></div></form>
-{% if vanilla_set and page.rows %}<form method="post" action="/packs/vanilla">
+<div class="form-actions"><button class="go">{{ t("vanilla_button") }}</button></div></form>{% endif %}
+{% if vanilla_set and page.rows %}<form method="post" action="/packs/software">
 <input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="clear">
 <p class="hint">{{ t("vanilla_clear_hint") }}</p>
 <div class="form-actions"><button class="quiet">{{ t("vanilla_clear_button") }}</button></div></form>{% endif %}

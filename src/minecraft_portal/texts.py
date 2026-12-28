@@ -47,6 +47,7 @@ TEXTS: dict[str, str] = {
         " the switch."
     ),
     "version_older_than_world": "(older than the world)",
+    "vanilla_none_for_world": "Every version vanilla can run is older than the world: vanilla cannot be chosen.",
     "fact_world": "World",
     "fact_world_value": "last saved by Minecraft {version}",
     "download": "Download",
