@@ -816,6 +816,55 @@ TEXTS: dict[str, str] = {
     "action_ban_ip": "Address banned",
     "action_pardon_ip": "Address ban lifted",
     "action_reset_player": "Player data deleted",
+    "action_new_world": "New world",
+    "action_reset_dimension": "Dimension reset",
+    "backup_download_now": "Back up and download",
+    "backup_download_hint": (
+        "Back up and download makes a copy of the world as it is now, also while it runs; its download appears"
+        " here when it is ready."
+    ),
+    "download_ready": "Your copy of {date} is ready.",
+    "m_download_asked": "Asked: the world is being copied. Its download appears here when it is ready.",
+    "world_heading": "The world",
+    "world_seed": "Seed",
+    "world_seed_unknown": "not known",
+    "world_seed_hint": "Empty: a random one. Letters, digits and a few signs, at most 32.",
+    "world_type": "World type",
+    "world_structures": "Villages and other structures",
+    "world_dimensions": "Dimensions",
+    "world_hint": (
+        "A new world or a reset stops the server (with a countdown in the game), backs the world up first and"
+        " starts it again. The whitelist, operators, bans and settings stay."
+    ),
+    "world_keep": "Keep the world",
+    "world_backup_first": "The world as it is is backed up first; the backups page can bring it back.",
+    "world_keep_seed": "Use the world's own seed again (the same landscape, everything built gone)",
+    "world_confirm": "Type the server's name ({id}) to confirm",
+    "new_world": "New world",
+    "new_world_what": (
+        "Everything in the world is replaced by a new one: buildings, inventories, the Nether and the End."
+    ),
+    "new_world_confirm": "Make a new world",
+    "reset_nether": "Reset the Nether",
+    "reset_nether_what": "The Nether is made anew when someone enters it; the overworld and the End stay.",
+    "reset_end": "Reset the End",
+    "reset_end_what": (
+        "The End is made anew (the dragon too) when someone enters it; the overworld and the Nether stay."
+    ),
+    "level_type_normal": "Normal",
+    "level_type_flat": "Superflat",
+    "level_type_large_biomes": "Large biomes",
+    "level_type_amplified": "Amplified",
+    "level_type_single_biome": "Single biome",
+    "level_type_other": "Other",
+    "dimension_overworld": "Overworld",
+    "dimension_nether": "Nether",
+    "dimension_end": "End",
+    "m_new_world_asked": "Asked: the server stops, backs the world up and starts with a new world.",
+    "m_reset_dimension_asked": "Asked: the server stops, backs the world up and starts with that dimension reset.",
+    "m_world_confirm": "Type the server's name exactly to confirm.",
+    "m_world_invalid": "That is no seed, world type or dimension the server takes.",
+    "m_world_unsupported": "This server's host cannot make new worlds yet.",
     "ctl_unknown_player": "The server has no data for that player.",
     "nobody_banned": "Nobody is banned.",
     "settings_heading": "Settings",

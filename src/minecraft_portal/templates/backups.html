@@ -4,7 +4,9 @@
     backup of the world as it is; restore: its token, for its owners and the maintainers), and a
     backup now (token: the backups form's); a backup or a restore under way (op: the server's
     operation, progress.html), the request this page's form just left while the host does not
-    list it (sent), and a row for a backup being made until its file is there (making). -#}
+    list it (sent), a row for a backup being made until its file is there (making), "Back up
+    and download" (the same request with download=1) and the person's newest backup of the last
+    hour once it is there (ready), with its download. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import bar with context %}
@@ -17,8 +19,13 @@
 <p class="callout">{{ icon("check") }}<span>{{ t("backups_safe") }}</span></p>
 {{ bar(op) }}
 {{ bar(sent) }}
-{% if token %}<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
-<button class="go big">{{ icon("chest") }} {{ t("backup_now") }}</button></form>{% endif %}
+{% if ready %}<p class="callout">{{ icon("check") }}<span>{{ t("download_ready", date=when(ready.time)) }}
+<a class="button go small" href="{{ href(ready.name) }}" download>{{ icon("download") }} {{ t("download") }}</a></span></p>{% endif %}
+{% if token %}<div class="actions"><form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<button class="go big">{{ icon("chest") }} {{ t("backup_now") }}</button></form>
+<form method="post" action="/backups/create"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<input type="hidden" name="download" value="1"><button class="quiet big">{{ icon("download") }} {{ t("backup_download_now") }}</button></form></div>
+<p class="hint">{{ t("backup_download_hint") }}</p>{% endif %}
 </section>
 <section class="card" aria-labelledby="h-list">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-list">{{ t("backups_heading") }}</h2></div>
