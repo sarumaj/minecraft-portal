@@ -1279,6 +1279,10 @@ and with errors (`ERROR`, `FATAL`, exceptions, stack traces) and warnings marked
 server's log around it" in the failure's alert, to the admins, the server's owner and its managers
 (`server.log`) alone: logs name players and may hold chat.
 
+![A failed start on the server page as an admin: why (a mod dependency is missing, create) and
+what to do, then the server's log around it, twelve numbered lines with the warning and the
+errors marked and a player's address hidden](docs/screenshots/failure.png)
+
 **Redaction.** The host masks before writing (its rule): IP addresses (v4 and v6), mail addresses,
 values given by a name holding `password`, `secret`, `token`, `api_key`, `access_key`,
 `authorization` or `credential` (`rcon.password=…`, `"access_token": "…"`), `Bearer` and `Basic`

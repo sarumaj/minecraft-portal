@@ -122,7 +122,8 @@ button.sign-out{background:transparent;font:inherit;font-weight:600;cursor:point
 .running-list span{font-size:.9rem;color:var(--muted)}
 .running.has-failed summary{color:var(--danger);background:var(--danger-soft)}
 .running-list li.failed strong{color:var(--danger)}
-.failure{background:var(--danger-soft);box-shadow:0 -3px 0 var(--danger),0 3px 0 var(--danger),-3px 0 0 var(--danger),3px 0 0 var(--danger)}
+.msg.failure{background:var(--danger-soft);box-shadow:0 -3px 0 var(--danger),0 3px 0 var(--danger),-3px 0 0 var(--danger),3px 0 0 var(--danger)}
+.msg.failure .px{color:var(--danger)}
 .excerpt{margin:.5rem 0}.excerpt summary{cursor:pointer;font-weight:700}
 .log{margin:.5rem 0;padding:.5rem 0;max-height:24rem;overflow:auto;background:var(--surface);border:2px solid var(--edge);list-style:none;counter-reset:line;font-size:.85rem}
 .log li{display:flex;gap:.75rem;padding:0 .5rem;counter-increment:line;white-space:pre-wrap;overflow-wrap:anywhere}
