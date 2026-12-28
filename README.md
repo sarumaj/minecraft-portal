@@ -202,6 +202,7 @@ still answer).
 | POST   | `/join/decide`                                                                                             | `decide`  | a decision (managers, maintainers), then 303 to `/s/<id>/join`                                                                   |
 | POST   | `/packs/upload?server=<id>&instance=<hex>`                                                                 | `packs`   | an upload (maintainers), then 303 to `/s/<id>/packs`; with `&step=…` a resumable upload's step (JSON; Resumable uploads)         |
 | POST   | `/packs/delete`                                                                                            | `packs`   | a deletion (maintainers), then 303 to `/s/<id>/packs`                                                                            |
+| POST   | `/packs/software` (`action`: `choose` with `software`, `version`; `clear`)                                 | `packs`   | vanilla chosen or taken back (maintainers), then 303 to `/s/<id>/packs`                                                          |
 | POST   | `/import/upload?server=<id>&instance=<hex>`                                                                | `imports` | a world's archive (maintainers), then 303 to `/s/<id>/import`; with `&step=…` a resumable upload's step (JSON)                   |
 | POST   | `/import/cancel`                                                                                           | `imports` | a waiting import cancelled (maintainers), then 303 back                                                                          |
 | POST   | `/server/start` (`replace_server`, `replace_instance`)                                                     | `control` | a start that stops the server that runs first (its managers, maintainers; anyone once it has been empty `REPLACE_EMPTY_MINUTES`) |
@@ -236,7 +237,7 @@ copies), are those of 0.4 (the uploads' query does not change a `Path` rule) and
 | Rule                                                                                        | Container |
 |---------------------------------------------------------------------------------------------|-----------|
 | `` Host(…) && Path(`/join/decide`) ``                                                       | `decide`  |
-| `` Host(…) && (Path(`/packs/upload`) \|\| Path(`/packs/delete`)) ``                         | `packs`   |
+| `` Host(…) && (Path(`/packs/upload`) \|\| … \|\| Path(`/packs/software`)) `` (the 3 paths)  | `packs`   |
 | `` Host(…) && (Path(`/import/upload`) \|\| Path(`/import/cancel`)) ``                       | `imports` |
 | `` Host(…) && (Path(`/server/start`) \|\| … \|\| Path(`/backups/restore`)) `` (the 8 paths) | `control` |
 | `` Host(…) && (Path(`/servers/create`) \|\| … \|\| Path(`/servers/title`)) `` (the 8 paths) | `servers` |
@@ -1157,8 +1158,17 @@ read on every request. The portal reads these fields and ignores the others (`al
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
  "requests": {"<request id>": {"action": "create", "server": "creative", "by": "<person>",
                                "state": "queued|running|done|failed", "message": "<key>",
-                               "updated": "<time>"}}}
+                               "updated": "<time>"}}},
+ "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}}
 ```
+
+**Optional, vanilla's versions:** `vanilla.versions` (oldest first, each `[0-9A-Za-z._+-]{1,32}`,
+at most 50, the rest left out) are the Minecraft versions the host can run vanilla on, `default`
+the one an empty choice means (one of them, else the newest). The pack page's "Run without a
+modpack" and `/new` offer them as a picker, newest first, the default selected; a version older
+than the world's (`control-status`' `world_version`) is greyed out and explained. Without the key
+both offer "the newest the server supports" alone (`"version": ""`), and a version is refused
+(`version_not_offered`) unless the host lists it.
 
 **Optional, for self-service (0.7.0):** `limits`, `running.players`,
 `running.empty_since`, `deleted` and `requests`. Without them every page still works: the limits
@@ -1470,7 +1480,15 @@ writes (`The server runs <name>`, `The server runs vanilla <version>` for a serv
 modpack, or `The server has no modpack yet`); the server runs the newest valid pack by modification
 time. `VANILLA.json` (optional, the host's to read): the maintainers' choice of vanilla; while it is
 newer than the newest upload, the pack page marks no upload as next and says the server goes to
-vanilla. With vanilla every upload may be deleted. An upload is written as
+vanilla. With vanilla every upload may be deleted. The packs mode writes it (`POST /packs/software`,
+`action` `choose`, `software` `vanilla`): `{"v": 1, "version": "<one of vanilla.versions>"}` or
+`""` (the host's newest), 0640, written as a hidden `.incoming-<16 hex>.mrpack` and renamed over
+an earlier choice, stamped newer than every upload; `action` `clear` removes it (a regular file
+alone, never a link): the server goes back to the newest upload.
+
+![The pack page as a maintainer: the running modpack, then "Run without a modpack" with the
+world's version explained and a Minecraft version picker (the host's versions, newest first, those
+older than the world greyed out)](docs/screenshots/pack-vanilla.png) An upload is written as
 `.incoming-<16 hex>.mrpack` (hidden, so the pack job passes over it, and `.mrpack`, so its tidy-up
 leaves it), checked whole, then linked to its name (never over another file, nor one differing only
 in case) and so appears at once and complete.
@@ -1593,7 +1611,10 @@ into place whole, never over another file; at most 4 KB:
 | `title`    | `server`, `instance`, `title` (not its own)                                   | maintainers, the server's managers |
 
 No other field is ever written, every one a string. `by` is the person (`[A-Za-z0-9._-]{1,64}`);
-`created` a UTC time; `instance` and `pack_from_instance` 32 hex digits, those `servers-status`
+`created` a UTC time; `create`'s optional `software` (`vanilla`) comes with `version`, one of
+`servers-status`' `vanilla.versions`, never beside `pack_from` (whose modpack brings its version;
+without either the host starts the new server on its newest vanilla); `instance` and
+`pack_from_instance` 32 hex digits, those `servers-status`
 lists for `server` and `pack_from` (an `active` server; `delete` also a `failed` one; for
 `undelete` the instance under `deleted`). A **new server's name** (`create`'s `server`) is
 `^[a-z][a-z0-9-]{1,18}[a-z0-9]$` without `--` (3 to 20 characters, a DNS label), not one of the
@@ -1623,7 +1644,7 @@ future), and reports the outcome under `requests`.
  "server": {"state": "online|starting|sleeping|stopped|failed|busy", "players": ["<name>"],
             "max_players": 20, "version": "<Minecraft version>", "pack": "<the server's copy>.mrpack",
             "software": "vanilla|modpack|<loader>", "loader": "fabric", "loader_version": "0.18.4",
-            "sleep_minutes": 15, "updated": "<time>",
+            "world_version": "<level.dat's version name>", "sleep_minutes": 15, "updated": "<time>",
             "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"]},
  "settings": {"values": {"difficulty": "normal"}, "locked": ["max_players"], "restart_pending": false},
@@ -1644,6 +1665,10 @@ observes, each source filling only what the ones before left unknown: `software`
 `modpack`); then the `dependencies` of the upload `CURRENT.txt` names (its `modrinth.index.json`:
 `minecraft`, `fabric-loader`, `quilt-loader`, `forge`, `neoforge`); then `servers-status`'s `mods`.
 A host that writes none of them shows the version alone, or nothing.
+
+`world_version` (optional): the Minecraft version that last saved the world (`level.dat`'s
+`Data.Version.Name`), shown on the server page; the pickers grey out every version the host's
+downgrade check refuses (an older release; for a world of a snapshot, every other version).
 
 `sleep_minutes` 0: the server never sleeps. `mods` (optional): `applied` the `updated` of the
 `mods.json` the server started with (the mods page says it waits for the next start while the list's

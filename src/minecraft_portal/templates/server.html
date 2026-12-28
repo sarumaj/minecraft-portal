@@ -51,6 +51,7 @@
 <dl class="facts">
 {% if software.minecraft %}<dt>{{ t("fact_version") }}</dt><dd>{{ software.minecraft }}</dd>{% endif %}
 {% if software.loader %}<dt>{{ t("fact_software") }}</dt><dd>{{ t("loader_" + software.loader) }}{% if software.loader_version %} {{ t("loader_version", version=software.loader_version) }}{% endif %}{% if software.loader == "vanilla" %} {{ t("vanilla_no_mods") }}{% endif %}</dd>{% endif %}
+{% if server.world_version %}<dt>{{ t("fact_world") }}</dt><dd>{{ t("fact_world_value", version=server.world_version) }}</dd>{% endif %}
 {% if server.pack %}<dt>{{ t("fact_pack") }}</dt><dd><a href="{{ here.server.href('packs') }}">{{ server.pack }}</a></dd>{% endif %}
 {% if server.sleep_minutes %}<dt>{{ t("fact_sleeps") }}</dt><dd>{{ t("fact_sleeps_value", minutes=server.sleep_minutes) }}</dd>{% endif %}
 <dt>{{ t("fact_owner") }}</dt><dd>{{ owner if owner else t("fact_no_owner") }}</dd>

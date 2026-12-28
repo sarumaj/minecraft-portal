@@ -179,3 +179,24 @@ def observed(
     if target is not None and found.loader != "vanilla":
         found = found.filled(target)
     return found
+
+
+RELEASE = re.compile(r"^\d{1,4}(\.\d{1,4}){1,3}$")
+
+
+def release(version: str) -> tuple[int, ...] | None:
+    """A release's numbers ("1.21.11" → (1, 21, 11), "26.1" → (26, 1)), None for anything else
+    (a snapshot, a release candidate): the order the host's downgrade check uses."""
+    return tuple(int(part) for part in version.split(".")) if RELEASE.fullmatch(version) else None
+
+
+def refused_for_world(version: str, world: str) -> bool:
+    """Whether the host refuses version for a world last saved by world (its downgrade check): a
+    release older than the world's; for a world of no release (a snapshot), every other version.
+    An unknown world ("") or version ("": the newest) refuses nothing here (the host decides)."""
+    if not world or not version or version == world:
+        return False
+    found, saved = release(version), release(world)
+    if saved is None:
+        return True
+    return found is None or found < saved

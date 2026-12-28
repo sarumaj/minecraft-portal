@@ -204,7 +204,7 @@ def test_an_upload_named_like_vanilla_is_an_upload(site: Portal) -> None:
     assert software.vanilla_version("vanilla 1.21.mrpack") == ""
     assert software.vanilla_version("vanilla 1.21.MRPACK") == ""
     body = page(site, "/s/main/packs")
-    assert "without a modpack" not in body
+    assert "The server runs vanilla" not in body
     assert ">current<" in body
 
 
@@ -248,7 +248,7 @@ def test_a_vanilla_line_the_status_contradicts_offers_no_deletion(site: Portal) 
     current(site, "The server runs vanilla 1.21.11")
     upload(site, "Family 1.0.mrpack")
     body = page(site, "/s/main/packs", maintainer())
-    assert "without a modpack" not in body
+    assert "The server runs vanilla" not in body
     assert 'name="name" value="Family 1.0.mrpack"' not in body
 
 

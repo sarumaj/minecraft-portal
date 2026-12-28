@@ -23,7 +23,10 @@ from .control import ID, INCOMING, INSTANCE, SERVER, TIME, USER, new_id, request
 from .imports import stamp, write_json
 from .packs import PackRefused
 from .security import read_object
-from .servers import LIFECYCLE_ACTIONS, TIERS, title_ok
+from .servers import GAME_VERSION, LIFECYCLE_ACTIONS, TIERS, title_ok
+
+# The software a new server may be made with (vanilla; Paper and Purpur when the host offers them).
+SOFTWARE = re.compile(r"^vanilla$")
 
 VERSION = 1
 # The names no server may take (the deployment may add more, RESERVED_SERVERS):
@@ -60,7 +63,15 @@ WAITING_MAX = 5
 REQUEST_MAX = 4096
 # Each action's fields besides v, id, action, by and created: (name, required).
 FIELDS: dict[str, tuple[tuple[str, bool], ...]] = {
-    "create": (("server", True), ("title", True), ("tier", True), ("pack_from", False), ("pack_from_instance", False)),
+    "create": (
+        ("server", True),
+        ("title", True),
+        ("tier", True),
+        ("pack_from", False),
+        ("pack_from_instance", False),
+        ("software", False),
+        ("version", False),
+    ),
     "delete": (("server", True), ("instance", True), ("confirm", True)),
     "undelete": (("server", True), ("instance", True)),
     "grant": (("server", True), ("instance", True), ("person", True)),
@@ -99,6 +110,9 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "pack_from_instance": INSTANCE,
     "person": USER,
     "tier": TIERS,
+    # A new server's software and Minecraft version (vanilla: one servers-status offers).
+    "software": SOFTWARE,
+    "version": GAME_VERSION,
 }
 
 
@@ -128,7 +142,11 @@ def valid(request: dict[str, Any]) -> bool:
         return False
     if any(required and name not in request for name, required in fields.items()):
         return False
-    if ("pack_from" in request) != ("pack_from_instance" in request):
+    # Paired fields both or neither; a software never beside a modpack to copy (it brings its own).
+    pairs = (("pack_from", "pack_from_instance"), ("software", "version"))
+    if any((first in request) != (second in request) for first, second in pairs) or (
+        "software" in request and "pack_from" in request
+    ):
         return False
     return all(field_ok(request, name) for name in request if name not in ("v", "action"))
 

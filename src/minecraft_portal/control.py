@@ -160,6 +160,9 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     software: str = ""
     loader: str = ""
     loader_version: str = ""
+    # The Minecraft version the world was last saved by (level.dat's), "" not known or no world:
+    # the host refuses anything older.
+    world_version: str = ""
     sleep_minutes: int = 0
     updated: str = ""
     stale: bool = True
@@ -275,6 +278,7 @@ def read_status(
         software=text(server.get("software"), SOFTWARE),
         loader=text(server.get("loader"), SOFTWARE),
         loader_version=text(server.get("loader_version"), VERSION),
+        world_version=text(server.get("world_version"), VERSION),
         sleep_minutes=whole(server.get("sleep_minutes"), 0, 100_000),
         updated=updated,
         stale=not updated or now - parse_time(updated) > STALE_SECONDS,
