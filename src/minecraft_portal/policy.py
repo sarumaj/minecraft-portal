@@ -73,6 +73,7 @@ SERVER_PERMISSIONS: dict[str, str] = {
     "server.packs": PLAYER,  # its modpack page and downloads, its mods' list
     "server.join": PLAYER,  # its sign-up page, a sign-up
     "server.start": PLAYER,  # a start (a player's: once on its whitelist)
+    "server.stats": PLAYER,  # its usage: CPU, memory, ticks per second (stats.py)
     "server.stop": MANAGER,  # a stop (also of the running server, for this one)
     "server.restart": MANAGER,
     "server.settings": MANAGER,

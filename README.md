@@ -191,6 +191,7 @@ still answer).
 | GET    | `/static/portal.js`                                                                                        | `view`    | the pages' script ([Progress](#progress); family, maintainers)                                                                   |
 | GET    | `/s/<id>/mods`                                                                                             | `view`    | the mods page ([Mods](#mods); family, maintainers; the search: managers, maintainers)                                            |
 | GET    | `/s/<id>/mods/<project>`                                                                                   | `view`    | a mod's versions that fit the server (managers, maintainers)                                                                     |
+| GET    | `/s/<id>/usage`                                                                                            | `view`    | the usage card's content alone, refreshed by the script (`SERVER_STATS_DIR`; `server.stats`)                                     |
 | GET    | `/progress`                                                                                                | `view`    | the operations under way as JSON, for the script ([Progress](#progress); family, maintainers)                                    |
 | GET    | `/server[?server=<id>]`, `/join`, `/join/admin`, `/import`, `/backups`, `/backups/<name>`, `/packs/<name>` | `view`    | 301 to main's page (`/s/main/…`; `/server?server=<id>` that server's): the addresses of 0.4, kept for good                       |
 | GET    | `/files[/…]`, `/download[/…]`                                                                              | `view`    | 301 to `/s/main/packs` (an earlier file browser's and download page's addresses)                                                 |
@@ -531,6 +532,7 @@ folder, and builds a path only from a server id the host lists.
 | `/data/server-requests` | `<data>/server-requests` (flat) | –      | –        | –       | –         | –         | **rw**    |
 | `/data/mods`            | `<data>/mods` (optional)        | ro     | –        | –       | –         | **rw**    | –         |
 | `/data/server-logs`     | `<data>/server-logs` (optional) | ro     | –        | –       | –         | –         | –         |
+| `/data/server-stats`    | `<data>/server-stats` (optional)| ro     | –        | –       | –         | –         | –         |
 | `/data/policy`          | `<data>/policy` (optional)      | **rw** | ro       | ro      | ro        | ro        | ro        |
 | `/data/portal`          | `<data>/portal` (optional)      | **rw** | –        | –       | –         | –         | –         |
 
@@ -614,6 +616,7 @@ Modrinth's API with `MODS_DIR`: [Mods](#mods)).
 | `OAUTH2_DISCORD_REDIRECT_URI`       | `<PUBLIC_URL>/auth/discord/callback` | the redirect URI registered at Discord, when another than the portal's own                                       |
 | `MODS_DIR`                          | (none: no mods pages)                | the servers' extra mods, `<id>/mods.json` (`control` writes, `view` reads; [Mods](#mods))                        |
 | `SERVER_LOGS_DIR`                   | (none: no log shown)                 | the host's redacted log files, `<id>/failure.json` (`view` reads; [Logs](#logs))                                 |
+| `SERVER_STATS_DIR`                  | (none: no usage shown)               | the host's samples of each server's usage, `<id>/stats.json` (`view` reads; [Usage](#usage))                     |
 | `MODRINTH_API`                      | `https://api.modrinth.com/v2`        | Modrinth's API, which `view` searches (an `https://` address)                                                    |
 | `MODRINTH_CONTACT`                  | (none)                               | a contact (a mail address or URL) added to the User-Agent of `view`'s calls to Modrinth                          |
 | `MOJANG_CHECK`                      | `1`                                  | `1`: a profile's new Minecraft name must be one Mojang knows; `0`: no lookup (an offline install)                |
@@ -731,6 +734,7 @@ there are no custom roles, and nothing a deployment writes can change what a rol
 | `server.packs`           | player         | the modpack page, its downloads, the mods' list    |
 | `server.join`            | player         | the sign-up page, a sign-up                        |
 | `server.start`           | player         | a start (a player's once on its whitelist)         |
+| `server.stats`           | player         | the usage: CPU, memory, ticks per second           |
 | `server.stop`            | manager        | a stop, also of the running server for this one    |
 | `server.restart`         | manager        | a restart                                          |
 | `server.settings`        | manager        | the settings                                       |
@@ -1289,6 +1293,33 @@ values given by a name holding `password`, `secret`, `token`, `api_key`, `access
 credentials, and long runs of key-like characters (32 or more letters, digits, `+`, `=`, `_`, with
 letters and digits both). The portal applies the same rules again to every line
 as a second net (`logs.py`); player names, UUIDs, versions and Java class names stay.
+
+### Usage
+
+**`server-stats/<id>/stats.json`** (optional, `SERVER_STATS_DIR`, the host's, read only by `view`,
+at most 64 KB): the host's samples of a server's usage while it runs, every `interval` seconds:
+
+```json
+{"v": 1, "instance": "<32 hex>", "updated": "2026-12-28T10:00:10Z", "interval": 10,
+ "cpu_percent": 37.5, "cpu_cores": 2.0, "mem_bytes": 2147483648, "mem_limit": 4294967296,
+ "tps": 19.9, "mspt": 12.4,
+ "history": [{"at": "2026-12-28T09:45:20Z", "cpu_percent": 35.0, "mem_bytes": 2100000000, "tps": 20.0}]}
+```
+
+`cpu_percent` as `docker stats` gives it (100 is one core; 0 to 6400), `cpu_cores` the
+container's limit (0.1 to 64; the page shows the share of it, else of one core), `mem_bytes` and
+`mem_limit` in bytes, `tps` 0 to 20 and `mspt` (Minecraft's `tick query`, 1.20.3 and later), `history`
+at most 90 samples, oldest first, each with its `at`. Every field is optional but `v`, `instance`
+(the server's) and `updated`; one out of range is left out alone. The server page shows a usage
+card (CPU, memory with a meter, ticks per second marked smooth, a little slow below 19.5 or laggy
+below 15, each with a sparkline of the history) while the server runs, to those who hold
+`server.stats` (players and above, not viewers); the script asks `/s/<id>/usage` for it again at
+the host's `interval` (at least every 10 s) while the tab is shown. A sample older than three
+intervals counts as none ("No numbers from the server yet").
+
+![The server page of a running server with its usage card: CPU 42 % of 2 cores, memory 3.0 GiB of
+4.0 GiB with a meter, 19.8 ticks per second marked smooth at 14.2 ms a tick, each with a sparkline
+of the last fifteen minutes](docs/screenshots/usage.png)
 
 **`profiles/profiles.json`** (optional, `PROFILES_DIR`; written by `view` alone under a lock, beside
 it `.profiles.json.lock`, renamed into place, 0640, at most 1.5 MB; read by `view` and `control`): a

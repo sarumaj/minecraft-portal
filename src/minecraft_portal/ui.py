@@ -112,6 +112,13 @@ def when(value: str | float) -> str:
     return moment.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def memory(number: int) -> str:
+    """An amount of memory in MiB or GiB (binary, as a memory limit is set)."""
+    if number < 1 << 30:
+        return f"{number / (1 << 20):.0f} MiB"
+    return f"{number / (1 << 30):.1f} GiB"
+
+
 def size(number: int) -> str:
     """A file size in kB, MB or GB (decimal)."""
     value, unit = float(number), "B"

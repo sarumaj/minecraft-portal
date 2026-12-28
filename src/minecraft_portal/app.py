@@ -20,6 +20,8 @@ one without its form's token, and answers only its own routes:
             GET  /s/<id>/mods            its extra mods from Modrinth (MODS_DIR and the host's mod
                                          target); the search for its managers and the maintainers
             GET  /s/<id>/mods/<project>  a mod's versions that fit it          (maintainers, managers)
+            GET  /s/<id>/usage           its usage card's content alone, for portal.js to refresh
+                                         (SERVER_STATS_DIR; server.stats)
             GET  /s/<id>/access          its owner, managers, tier, title and deletion
                                          (maintainers; managers: the title alone)
             GET  /new                    the form for a new server         (maintainers)
@@ -117,6 +119,7 @@ from . import (
     servers,
     signup,
     software,
+    stats,
     store,
     totp,
     ui,
@@ -379,6 +382,8 @@ class Paths:  # pylint: disable=too-many-instance-attributes  # a path each
     backups: Path
     # The host's redacted log files (None: no SERVER_LOGS_DIR).
     logs: Path | None = None
+    # The host's samples of its usage (None: no SERVER_STATS_DIR).
+    stats: Path | None = None
 
 
 def paths_of(config: Config, server_id: str) -> Paths:
@@ -394,7 +399,18 @@ def paths_of(config: Config, server_id: str) -> Paths:
         import_status=config.import_status_dir / server_id / "status.json",
         backups=config.backups_dir / server_id,
         logs=None if config.server_logs_dir is None else config.server_logs_dir / server_id,
+        stats=None if config.server_stats_dir is None else config.server_stats_dir / server_id,
     )
+
+
+@dataclasses.dataclass(frozen=True)
+class UsageShown:
+    """A server's usage card: the address its content is asked again at, whether the server runs,
+    and the host's numbers (None: none that hold now)."""
+
+    href: str
+    running: bool
+    usage: stats.Usage | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -885,6 +901,31 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         reported = software.from_status(status.software, status.loader, status.loader_version, status.version)
         current = packs.current_pack(folder)
         return software.observed(reported, current, folder, target, modpack=status.software == "modpack")
+
+    def usage_shown(self, here: Here, status: control.Status) -> UsageShown | None:
+        """The server's usage card for this person: None without SERVER_STATS_DIR or the
+        permission (no card); else the host's numbers while the server runs (stats.py)."""
+        folder = paths_of(self.config, here.server.id).stats
+        if folder is None or "server.stats" not in here.can:
+            return None
+        found = stats.read_usage(folder, here.server.instance, self.clock()) if status.running else None
+        return UsageShown(here.server.href("usage"), status.running, found)
+
+    def usage_part(self, server_id: str) -> Response:
+        """The usage card's content alone (usage.html's), for portal.js to put in place; 404
+        without SERVER_STATS_DIR."""
+        here = self.visit(server_id, "server.stats")
+        if isinstance(here, Response):
+            return here
+        server = here.server
+        status = control.read_status(self.config.control_status_file, self.clock(), server.id, server.instance)
+        shown = self.usage_shown(here, status)
+        if shown is None:
+            return self.page_error(404, "not_found", here)
+        html = render_template("usage.html", t=self.words, usage=shown, part=True)
+        every = shown.usage.refresh if shown.usage else 30
+        headers = {"X-Portal-Fragment": "live", "X-Portal-Every": str(every), "Cache-Control": "no-store"}
+        return Response(html, 200, headers, content_type="text/html; charset=utf-8")
 
     def pack_download(self, name: str) -> Response:
         """A server's current modpack for anybody (/p/<id>.mrpack; who(): nobody), under its own
@@ -2156,6 +2197,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             here=here,
             server=status,
             software=self.observed_software(server, status),
+            usage=self.usage_shown(here, status),
             op=op,
             sent=sent,
             failures=failures,
@@ -4003,6 +4045,9 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         "face": ui.face,
         "xp": ui.xp_class,
         "done": ui.DONE,
+        "size": ui.size,
+        "memory": ui.memory,
+        "when": ui.when,
     }
     cast(dict[str, Any], app.jinja_env.globals).update(helpers)
     static = pathlib.Path(__file__).parent / "static"
@@ -4096,6 +4141,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/backups/<name>", "backup_download", portal.backup_download)
         route("/s/<server_id>/access", "access_page", portal.access_page)
         route("/s/<server_id>/mods", "mods_page", portal.mods_page)
+        route("/s/<server_id>/usage", "usage_part", portal.usage_part)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
         route("/new", "new_page", portal.new_page)
         route("/roles", "roles_page", portal.roles_page)

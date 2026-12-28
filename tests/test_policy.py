@@ -46,7 +46,7 @@ HOST_MANAGED = servers.Server("main", INSTANCES["main"], host_managed=True, mana
 # documentation's table: README, Roles and permissions).
 EXPECTED: dict[str, set[str]] = {
     "viewer": {"server.view"},
-    "player": {"server.view", "server.packs", "server.join", "server.start"},
+    "player": {"server.view", "server.packs", "server.join", "server.start", "server.stats"},
 }
 EXPECTED["manager"] = EXPECTED["player"] | {
     "server.stop",
