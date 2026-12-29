@@ -162,6 +162,28 @@ def control_status(
     write(root / "control-status" / "status.json", {"servers": servers})
 
 
+def busy(root: Path) -> None:
+    """main as a busy server: 15 players online, 12 bans, 20 recent requests (check_layout.py)."""
+    players = [f"Player_{n:02d}" for n in range(15)]
+    requests = {
+        f"20261214T09{n:02d}00Z-0123ab{n:02d}": {
+            "action": "backup",
+            "by": "oscar",
+            "created": stamp(time.time() - 60 * (n + 1)),
+            "state": "done",
+            "message": "done",
+        }
+        for n in range(20)
+    }
+    entry: dict[str, Any] = {
+        "instance": INSTANCES["main"],
+        "server": {"state": "online", "players": players, "max_players": 20, "updated": stamp()},
+        "requests": requests,
+        "players": {"ops": [], "inventory_ops": [], "bans": [f"Griefer_{n}" for n in range(12)]},
+    }
+    write(root / "control-status" / "status.json", {"servers": {"main": entry}})
+
+
 def usage(root: Path, server: str, cpu: float) -> None:
     """The host's usage sample of a server: cpu per cent of its one core."""
     now = time.time()

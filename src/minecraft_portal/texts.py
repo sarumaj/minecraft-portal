@@ -858,6 +858,12 @@ TEXTS: dict[str, str] = {
     "ctl_bad_request": "The request could not be read; send it again.",
     "ctl_error": "It failed; tell an administrator.",
     # The players and the settings (maintainers).
+    # The server page's faces past the first ten, its players card's typed-name part, the recent
+    # requests past the first five.
+    "players_more": "and {count} more",
+    "players_more_link": "(all in the players card)",
+    "player_typed_heading": "Someone not online",
+    "requests_more": "{count} earlier",
     "players_heading": "Players",
     "players_hint": (
         "Who may join at all is decided on the Join page. Operators may use the game's commands; a ban keeps"

@@ -2,7 +2,7 @@
 Playwright against the portal of serve.py, on the host's files of files.py. A list's buttons keep
 to one right edge whatever each row's text, on a desktop's width and a phone's; on a phone the top
 bar keeps a server's pages behind a menu and scrolls away, and nothing is wider than the screen;
-those who decide find the join page's decisions first.
+those who decide find the join page's decisions first; a busy server's long lists are folded.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -14,6 +14,7 @@ Runs in Playwright's image (compose.yml), on its Python: the standard library an
 from __future__ import annotations
 
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -21,7 +22,7 @@ from typing import Any
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
-from browser.files import control_status, lay_out
+from browser.files import busy, control_status, lay_out
 
 PORTAL = os.environ.get("PORTAL", "http://portal:8080")
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -195,6 +196,30 @@ class JoinPage(Browsing):
                 self.assertFalse(page.locator("#join-name").is_visible())
                 page.get_by_text("Ask for a name to be let in").click()
                 self.assertTrue(page.locator("#join-name").is_visible())
+
+
+class ServerPage(Browsing):
+    """A busy server's page: its long lists folded with their counts."""
+
+    def test_long_lists_are_folded_and_open_on_asking(self) -> None:
+        busy(ROOT)
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main", size)
+                # Ten faces, then how many more.
+                self.assertEqual(page.locator("ul.faces > li").count(), 10)
+                self.assertIn("and 5 more", page.locator("ul.faces + p.hint").inner_text())
+                # The bans folded with their count; opened by a tap.
+                bans = page.locator("details.fold > summary").filter(has_text=re.compile(r"^Banned\s+12$"))
+                self.assertEqual(bans.count(), 1)
+                self.assertFalse(page.get_by_text("Griefer_3", exact=True).is_visible())
+                bans.click()
+                self.assertTrue(page.get_by_text("Griefer_3", exact=True).is_visible())
+                # Five recent requests, the 15 earlier ones folded.
+                recent = page.locator("section[aria-labelledby=h-recent]")
+                self.assertEqual(recent.locator("> ul.items > li").count(), 5)
+                self.assertFalse(recent.locator("details.fold li").first.is_visible())
+                self.assertIn("15 earlier", recent.locator("details.fold > summary").inner_text())
 
 
 if __name__ == "__main__":

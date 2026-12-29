@@ -117,10 +117,12 @@ def test_values_out_of_range_are_left_out_alone(sampled: Portal) -> None:
     assert usage is not None and usage.cpu_percent is None and usage.tps is None and usage.mspt is None
 
 
-def test_a_stopped_server_shows_no_numbers(sampled: Portal) -> None:
+def test_a_stopped_server_shows_no_usage_card(sampled: Portal) -> None:
     sample(sampled)
     running(sampled, "sleeping")
-    assert "The server does not run" in card(sampled)
+    # Nothing to show: the card is left out (its part, asked by the script, still says why).
+    assert 'aria-labelledby="h-usage"' not in text(sampled.get("/s/main/", maintainer()))
+    assert "The server does not run" in text(sampled.get("/s/main/usage", maintainer()))
 
 
 def test_without_the_folder_there_is_no_card(site: Portal) -> None:

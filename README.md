@@ -110,6 +110,17 @@ phone:
 players and their faces, the Minecraft version, modpack, sleep time, owner and managers, then
 Restart and Stop](docs/screenshots/server.png)
 
+A busy server's page stays short: ten faces and how many more, the players card's lists (online,
+operators, bans, banned addresses) folded with their counts when longer than ten, the form for
+someone not online folded, the five newest requests with the earlier ones folded, and no usage
+card while the server does not run:
+
+![A busy server's page as its owner: ten faces and "and 5 more", the usage, the controls, the
+players card with Online now 15 and Banned 12 folded, Operators 3 and Banned addresses 5 open,
+the settings, and five recent actions with "15 earlier"](docs/screenshots/server-busy.png)
+
+![The same page on a phone](docs/screenshots/server-busy-phone.png)
+
 On a phone the server's pages sit behind one "Menu" button (naming the page shown), the top bar
 scrolls away with the page, and the server switcher keeps to the screen's width:
 
@@ -2566,7 +2577,8 @@ the mods list's buttons keep to one right edge whatever each row's text; and on 
 top bar keeps a server's pages behind its menu (opened by a tap and by the keyboard) and scrolls
 away, and that no page, switcher or long badge is wider than the screen; and that those who
 decide find the join page's request waiting before their own form (folded) and "Let a name
-in". CI runs it as the job `browser`, before the image.
+in", and that a busy server's long lists are folded and open on asking. CI runs it as the job
+`browser`, before the image.
 
 ### Dependencies
 
