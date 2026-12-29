@@ -25,6 +25,8 @@
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
 {% set state = scene(server.state) %}
+{# The recent requests shown at once; the rest folded. #}
+{% set recent_shown = 5 %}
 {% block cards %}
 {{ failure_cards(failures) }}
 <section class="card status is-{{ state }}" aria-labelledby="h-status">
@@ -44,12 +46,13 @@
 <span class="xp {{ xp(server.players | length, server.max_players) }}" aria-hidden="true"><span></span></span>
 {% if server.players %}
 <ul class="faces" aria-label="{{ t('players_online') }}">
-{% for name in server.players %}
+{% for name in server.players[:fold_above] %}
 {% set initials, colour = face(name) %}
 <li><span class="face {{ colour }} lg" aria-hidden="true">{{ initials }}</span>{{ name }}
 {%- if name in server.ops or name in server.inventory_ops %}<span class="tag">{{ t("operator") }}</span>{% endif %}</li>
 {% endfor %}
 </ul>
+{% if server.players | length > fold_above %}<p class="hint">{{ t("players_more", count=server.players | length - fold_above) }}{% if controls %} <a href="#h-players">{{ t("players_more_link") }}</a>{% endif %}</p>{% endif %}
 {% endif %}
 {% if woken %}<p class="hint">{{ t("woken_by_join", player=woken.player, date=when(woken.created)) if woken.by_join else t("woken_by", user=woken.by or "?", date=when(woken.created)) }}</p>{% endif %}
 {% endif %}
@@ -69,7 +72,7 @@
 </dl>
 {% if server.updated %}<p class="hint">{{ t("server_updated_old" if server.stale else "server_updated", date=when(server.updated)) }}</p>{% endif %}
 </section>
-{% if usage %}{{ usage_card(usage) }}{% endif %}
+{% if usage and usage.running %}{{ usage_card(usage) }}{% endif %}
 {% if not manages %}
 <section class="card" aria-labelledby="h-play">
 <div class="card-head">{{ icon("map") }}<h2 id="h-play">{{ t("play_heading") }}</h2></div>
@@ -103,7 +106,7 @@
 <section class="card" aria-labelledby="h-players">
 <div class="card-head">{{ icon("friends") }}<h2 id="h-players">{{ t("players_heading") }}</h2></div>
 <p class="muted">{{ t("players_hint") }}</p>
-<h3>{{ t("online_now") }}</h3>
+<details class="fold"{% if server.players | length <= fold_above %} open{% endif %}><summary>{{ t("online_now") }} <span class="fold-count">{{ server.players | length }}</span></summary>
 {% if server.players %}
 {#- Why a player can be made operator alone: said in the player's row, and once above the list for
     the players nobody here is known to play as (the common case). -#}
@@ -142,7 +145,9 @@
 </ul>
 {% else %}<p class="muted">{{ t("nobody_online") }}</p>
 {% endif %}
-<h3>{{ t("ops_heading") }}</h3>
+</details>
+{% set op_count = server.ops | length + server.inventory_ops | length %}
+<details class="fold"{% if op_count <= fold_above %} open{% endif %}><summary>{{ t("ops_heading") }} <span class="fold-count">{{ op_count }}</span></summary>
 <p class="hint">{{ t("ops_hint") }}</p>
 {% if server.ops or server.inventory_ops %}<ul class="items">
 {% for name in server.inventory_ops %}
@@ -161,10 +166,11 @@
 </ul>
 {% else %}<p class="muted">{{ t("none") }}</p>
 {% endif %}
-<h3>{{ t("bans_heading") }}</h3>
+</details>
 {% set ban_list = server.ban_list if server.ban_list is not none else [] %}
 {% set details = {} %}{% for ban in ban_list %}{% set _ = details.update({ban.who: ban}) %}{% endfor %}
 {% set banned = ban_list | map(attribute="who") | list if server.ban_list is not none else server.bans %}
+<details class="fold"{% if banned | length <= fold_above %} open{% endif %}><summary>{{ t("bans_heading") }} <span class="fold-count">{{ banned | length }}</span></summary>
 {% if banned %}<ul class="items">
 {% for name in banned %}
 {% set initials, colour = face(name) %}
@@ -180,8 +186,9 @@
 </ul>
 {% else %}<p class="muted">{{ t("nobody_banned") }}</p>
 {% endif %}
+</details>
 {% if owner_powers %}
-<h3>{{ t("ip_bans_heading") }}</h3>
+<details class="fold"{% if server.ip_bans | length <= fold_above %} open{% endif %}><summary>{{ t("ip_bans_heading") }} <span class="fold-count">{{ server.ip_bans | length }}</span></summary>
 <p class="hint">{{ t("ip_bans_hint") }}</p>
 {% if server.ip_bans %}<ul class="items">
 {% for ban in server.ip_bans %}
@@ -195,7 +202,9 @@
 </ul>
 {% else %}<p class="muted">{{ t("nobody_banned") }}</p>
 {% endif %}
+</details>
 {% endif %}
+<details class="fold"><summary>{{ t("player_typed_heading") }}</summary>
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 {#- The form's first button, disabled: Enter in a field sends nothing (else the first, "Make operator"). #}
 <button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
@@ -219,6 +228,7 @@
 <input type="text" id="reset-confirm" name="confirm" required maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 <button name="action" value="reset_player" class="danger">{{ t("player_reset_button") }}</button></form></div></details>
 {%- endif %}
+</details>
 </section>
 {% if "server.settings" in here.can %}
 <section class="card" aria-labelledby="h-settings">
@@ -248,14 +258,23 @@
 {% endif %}
 <section class="card" aria-labelledby="h-recent">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-recent">{{ t("requests_heading") }}</h2></div>
-{% if shown %}<ul class="items">
-{% for item in shown %}
+{% macro request_rows(items) %}
+{% for item in items %}
 <li><span class="what"><strong>{{ t("action_" + item.action) }}</strong>
 <small>{{ t("request_meta_join", player=item.player, date=when(item.created)) if item.by_join else t("request_meta", user=item.by or "?", date=when(item.created)) }}</small>
 <small>{{ t("ctl_" + item.message) if item.message else t("is_unknown") }}</small></span>
 <span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
 {% endfor %}
+{% endmacro %}
+{% if shown %}<ul class="items">
+{{ request_rows(shown[:recent_shown]) }}
 </ul>
+{% if shown | length > recent_shown %}
+<details class="fold"><summary>{{ t("requests_more", count=shown | length - recent_shown) }}</summary>
+<ul class="items">
+{{ request_rows(shown[recent_shown:]) }}
+</ul></details>
+{% endif %}
 {% else %}<p class="muted">{{ t("no_requests") }}</p>
 {% endif %}
 </section>

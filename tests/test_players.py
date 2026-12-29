@@ -242,3 +242,13 @@ def test_a_direct_name_with_an_old_approval_token_leaves_no_request(site: Portal
     form = direct_form(site, manager(), "creative", " Sunny_Builder")
     assert site.post("/join", manager(), server="creative", **form).headers["Location"] == "/s/creative/join?m=name"
     assert not site.states("creative")
+
+
+def test_long_player_lists_are_folded_with_their_counts(site: Portal) -> None:
+    status(site, ops=["Alex_1"], bans=[f"Griefer_{n}" for n in range(12)])
+    shown = text(site.get("/s/main", maintainer()))
+    # Short lists open, a long one folded; each with its count.
+    assert '<details class="fold" open><summary>Online now <span class="fold-count">1</span></summary>' in shown
+    assert '<details class="fold" open><summary>Operators <span class="fold-count">1</span></summary>' in shown
+    assert '<details class="fold"><summary>Banned <span class="fold-count">12</span></summary>' in shown
+    assert '<details class="fold"><summary>Someone not online</summary>' in shown
