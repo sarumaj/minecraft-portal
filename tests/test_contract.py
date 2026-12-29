@@ -105,3 +105,14 @@ def test_the_files_are_written_whole_and_not_world_readable(site: Portal) -> Non
     assert os.stat(path).st_mode & 0o777 == 0o640
     # Nothing left beside it but its lock.
     assert sorted(p.name for p in path.parent.iterdir()) == [".requests.json.lock", "requests.json"]
+
+
+def test_a_request_whose_verified_mark_is_no_boolean_is_refused(tmp_path: pathlib.Path) -> None:
+    """requested_by_email_verified, when there (a request of before has none), is true or false."""
+    entry = json.loads((GOLDEN / "requests.json").read_text(encoding="utf-8"))[0]
+    path = tmp_path / "requests.json"
+    path.write_text(json.dumps([{key: value for key, value in entry.items() if key != "requested_by_email_verified"}]))
+    assert signup.read_requests(path)
+    path.write_text(json.dumps([entry | {"requested_by_email_verified": "yes"}]))
+    with pytest.raises(signup.Unreadable):
+        signup.read_requests(path)

@@ -772,6 +772,38 @@ def test_a_local_owner_grants_and_revokes_on_their_server(site: Portal, issuer: 
     assert reply.status == 403 or reply.headers["location"].endswith("m=role_refused")
 
 
+def test_a_friends_request_carries_their_address_once_verified(site: Portal, issuer: Issuer) -> None:
+    """The host mails a friend once approved at the address in the request (requests.json), so it
+    never reads the portal's database: an address not verified yet is left out."""
+    account_id, friend, _ = friend_session(site, issuer)
+    database = database_of(site)
+
+    def ask(name: str, kind: str = "friend") -> dict[str, Any]:
+        form = CREATIVE | {"token": make_token(SECRET, "request", account_id, NOW), "name": name, "kind": kind}
+        reply = post(site.view, "/join", form, {oidc.SESSION_COOKIE: friend})
+        assert reply.headers["location"] == "/s/creative/join?m=requested", text(reply)
+        written = json.loads(
+            portal.paths_of(routes_of(site.view).config, "creative").requests.read_text(encoding="utf-8")
+        )
+        return cast(dict[str, Any], written[-1])
+
+    first = ask("Nobody_1")
+    assert (first["requested_by"], first["requested_by_email"], first["requested_by_email_verified"]) == (
+        account_id,
+        "",
+        False,
+    )
+    database.set_email(account_id, "sam@example.org")
+    assert ask("Nobody_2")["requested_by_email"] == ""
+    database.change(lambda db: db.execute("UPDATE accounts SET email_verified = 1 WHERE id = ?", (account_id,)))
+    last = ask("Nobody_3")
+    assert (last["requested_by_email"], last["requested_by_email_verified"]) == ("sam@example.org", True)
+    # Any address the account keeps (the crash mails' stricter form aside), for oneself too.
+    database.set_email(account_id, "sam@example.xn--p1ai")
+    database.change(lambda db: db.execute("UPDATE accounts SET email_verified = 1 WHERE id = ?", (account_id,)))
+    assert ask("Nobody_4", "self")["requested_by_email"] == "sam@example.xn--p1ai"
+
+
 def test_a_local_account_never_stops_the_host_managed_server(site: Portal, issuer: Issuer) -> None:
     account_id, friend, _ = friend_session(site, issuer)
     cookie = admin(site, issuer)

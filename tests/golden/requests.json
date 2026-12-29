@@ -6,6 +6,7 @@
   "note": "",
   "requested_by": "alice",
   "requested_by_email": "alice@example.org",
+  "requested_by_email_verified": false,
   "created": "2026-12-14T10:00:00Z",
   "instance": "0123456789abcdef0123456789abcdef"
  },
@@ -16,6 +17,7 @@
   "note": "my cousin",
   "requested_by": "alice",
   "requested_by_email": "alice@example.org",
+  "requested_by_email_verified": false,
   "created": "2026-12-14T10:01:00Z",
   "instance": "0123456789abcdef0123456789abcdef"
  },
@@ -26,6 +28,7 @@
   "note": "",
   "requested_by": "milo",
   "requested_by_email": "milo@example.org",
+  "requested_by_email_verified": false,
   "created": "2026-12-14T10:02:00Z",
   "instance": "0123456789abcdef0123456789abcdef"
  }
