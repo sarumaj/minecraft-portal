@@ -7,7 +7,7 @@
     player's joining in Minecraft too); while it is online and empty, when it goes to sleep
     (sleep) with "Keep awake" for who may start it (awake_token); while it sleeps, that joining
     starts it (the host's wake_on_join).
-    For its managers and the maintainers (manages), below "For the maintainers": while requests
+    For its managers and the maintainers (manages), below "Managing the server": while requests
     may be made (controls) the stop and the restart (server_token, each behind a confirmation),
     the players (players_token: op, deop, kick; ban behind a confirmation; pardon; where the player's
     person may be made manager by the person, "Make operator and manager": op_managers, op_people,
@@ -59,7 +59,7 @@
 {% if woken %}<p class="hint">{{ t("woken_by_join", player=woken.player, date=when(woken.created)) if woken.by_join else t("woken_by", user=woken.by or "?", date=when(woken.created)) }}</p>{% endif %}
 {% endif %}
 {% if sleep %}
-<p class="callout">{{ icon("bed") }}<span>{{ t("sleeps_at", at=sleep.at, minutes=sleep.minutes) }}{% if sleep.awake_until %} {{ t("sleeps_awake", at=sleep.awake_until) }}{% endif %}</span></p>
+<p class="callout">{{ icon("bed") }}<span>{{ t("sleeps_at", at=sleep.at, minutes=sleep.minutes) }}{% if sleep.awake_until and sleep.awake_until != sleep.at %} {{ t("sleeps_awake", at=sleep.awake_until) }}{% endif %}</span></p>
 {% if awake_token %}<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ awake_token }}">{% include "ids.html" %}
 <input type="hidden" name="awake" value="1"><button class="quiet small">{{ icon("clock") }} {{ t("keep_awake", minutes=awake_minutes) }}</button></form>{% endif %}
 {% endif %}

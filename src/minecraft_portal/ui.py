@@ -94,21 +94,33 @@ def lifecycle_message(action: str, message: str) -> str:
     return "not_allowed_tier" if action == "tier" and message == "not_allowed" else message
 
 
+# Where the texts send a person who cannot fix something, and what a maintainer reads instead.
+TELL = "tell a maintainer"
+MAINTAINER_SAYS = "the portal's and the host's logs say why"
+
+
 class Words:  # pylint: disable=too-few-public-methods  # the texts, as the templates call them
     """The texts, as Markup with their fields escaped; {group} is the configured word for the
     people of FAMILY_GROUP (GROUP_NOUN)."""
 
-    def __init__(self, group: str = "friends") -> None:
+    def __init__(self, group: str = "friends", maintainer: bool = False) -> None:
         self.group = group
+        # For the maintainers, "tell a maintainer" says where to look instead (MAINTAINER_SAYS).
+        self.maintainer = maintainer
+
+    def text(self, key: str) -> str:
+        """The text of key, as the reader is told it."""
+        found = TEXTS[key]
+        return found.replace(TELL, MAINTAINER_SAYS) if self.maintainer else found
 
     def __call__(self, key: str, **fields: object) -> Markup:
         """The text, escaped, with its fields escaped too."""
-        return escape(TEXTS[key]).format(**{"group": self.group, **fields})
+        return escape(self.text(key)).format(**{"group": self.group, **fields})
 
     def plain(self, key: str, **fields: object) -> str:
         """The text as plain text, for what is escaped where it is shown (an operation's texts: by
         the template, and by portal.js setting them as text)."""
-        return TEXTS[key].format(**{"group": self.group, **fields})
+        return self.text(key).format(**{"group": self.group, **fields})
 
 
 def role_key(role: str) -> str:
