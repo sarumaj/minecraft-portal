@@ -3602,12 +3602,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """The person's mail address for their crash mails ("" without one): the sign-in's, a local
         account's once verified."""
         person = who()
-        if person.local:
-            account = None if self.database is None else self.database.account(person.user or "")
-            address = account.email if account is not None and account.email_verified else ""
-        else:
-            address = person.email
+        address = self.verified_address() if person.local else person.email
         return address if profiles.EMAIL.fullmatch(address) else ""
+
+    def verified_address(self) -> str:
+        """A local account's mail address once verified by its link ("" without one, or for anybody
+        else): as the database keeps it (store.clean_email's form)."""
+        person = who()
+        account = None if self.database is None or not person.local else self.database.account(person.user or "")
+        return account.email if account is not None and account.email_verified else ""
 
     def notify_shown(self) -> dict[str, Any]:
         """The profile's crash mails ({} unless the host mails crashes and PROFILES_DIR is set):
@@ -3799,13 +3802,17 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         files = self.paths(here)
         if form.get("direct") == "1":
             return self.direct_request(form, here)
+        person = who()
+        # A local account's address once verified alone (the host mails it); the proxy's as it comes.
+        address = self.verified_address() if person.local else person.email
         try:
             with signup.Store(files.requests, signup.read_requests).changing() as own:
                 signup.add_request(
                     own,
                     signup.request_states(own, signup.read_decisions(files.decisions)),
                     user=here.user,
-                    email=who().email,
+                    email=address,
+                    email_verified=person.local and bool(address),
                     kind=form.get("kind", "self"),
                     name=form.get("name", "").strip(),
                     note=form.get("note", ""),

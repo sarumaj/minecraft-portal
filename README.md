@@ -1699,9 +1699,20 @@ JSON list, one object per request, appended:
 
 ```json
 {"id": "<16 hex>", "name": "<Minecraft name>", "kind": "self|friend", "note": "<≤200 chars>",
- "requested_by": "<Remote-User>", "requested_by_email": "<Remote-Email>", "created": "2026-12-14T10:00:00Z",
+ "requested_by": "<Remote-User>", "requested_by_email": "<Remote-Email>",
+ "requested_by_email_verified": false, "created": "2026-12-14T10:00:00Z",
  "instance": "<the server's, 32 hex>"}
 ```
+
+`requested_by_email` is the proxy's `Remote-Email` (or the OIDC sign-in's address) as it came, and
+`requested_by_email_verified` `false`. For a local account (`requested_by` `local.<name>-<32 hex>`)
+it is the account's mail address once verified by its link, with `requested_by_email_verified`
+`true`, and `""` (`false`) while it has none or it is not verified yet, so the host mails a friend
+whose request was approved without reading the portal's database. A request a manager lets in at
+once has `""` (`false`). Requests written before this key have no `requested_by_email_verified` (and
+`""` for a local account): the host reads it as `false`. The host checks the address again (one
+`@`, no spaces or control characters, at most 254 characters) and uses it only for a local
+account's request marked `true`.
 
 The note is a friend's alone: the form shows it only while "For a friend" is chosen (CSS), and a
 request for oneself is written with `"note": ""` whatever was sent.

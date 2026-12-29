@@ -109,6 +109,7 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
     *,
     user: str,
     email: str,
+    email_verified: bool = False,
     kind: str,
     name: str,
     note: str,
@@ -121,7 +122,9 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
     """A new request appended to requests (states: every request with its state); Refused when
     a limit says no: one pending request of one's own, max_friends pending for friends,
     max_per_day a day, and no name another request holds or RESERVED lets in. It names the
-    server's instance (the requests are its folder's)."""
+    server's instance (the requests are its folder's). email is the requester's address ("" for
+    none), email_verified whether the portal verified it (a local account's, by its link): the
+    host mails a local account's requester at it only then."""
     user = valid_user(user)
     name = valid_name(name)
     if kind not in ("self", "friend"):
@@ -139,13 +142,15 @@ def add_request(  # pylint: disable=too-many-arguments,too-many-locals  # what a
     day_ago = stamp(now - 86400)
     if sum(str(s.get("created", "")) > day_ago for s in mine) >= max_per_day:
         raise Refused("day")
+    address = email if len(email) <= 254 and email.isprintable() else ""
     request = {
         "id": secrets.token_hex(8),
         "name": name,
         "kind": kind,
         "note": note,
         "requested_by": user,
-        "requested_by_email": email if len(email) <= 254 and email.isprintable() else "",
+        "requested_by_email": address,
+        "requested_by_email_verified": email_verified and bool(address),
         "created": stamp(now),
         "instance": instance,
     }
@@ -184,6 +189,7 @@ def add_direct(  # pylint: disable=too-many-arguments  # what a request is made 
         "note": "",
         "requested_by": user,
         "requested_by_email": "",
+        "requested_by_email_verified": False,
         "created": stamp(now),
         "instance": instance,
     }
@@ -270,6 +276,7 @@ def read_requests(path: Path) -> list[Json]:
             and matches(USER, entry.get("requested_by"))
             and matches(STAMP, entry.get("created"))
             and isinstance(entry.get("note", ""), str)
+            and isinstance(entry.get("requested_by_email_verified", False), bool)
             and matches(INSTANCE, entry.get("instance", "0" * 32))
         ):
             raise Unreadable(f"{path} has an entry that is no request")

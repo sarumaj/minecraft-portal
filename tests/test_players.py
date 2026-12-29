@@ -69,6 +69,8 @@ def test_a_manager_lets_a_name_in_at_once(site: Portal) -> None:
     [state] = site.states("creative")
     assert state["name"] == "Sunny_Builder" and state["status"] == "approved"
     assert state["requested_by"] == "milo" and state["kind"] == "friend"
+    # No address: nobody is to be mailed for a name a manager let in themselves.
+    assert (state["requested_by_email"], state["requested_by_email_verified"]) == ("", False)
 
 
 def test_a_name_let_in_twice_or_taken_is_refused(site: Portal) -> None:
