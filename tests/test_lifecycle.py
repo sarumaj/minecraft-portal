@@ -752,3 +752,42 @@ def test_only_the_hosts_word_that_nobody_plays_lets_anyone_replace(site: Portal,
     running(site, None, None)
     status_with(site, running=entry)
     assert "Stop Minecraft" not in page(site, "/s/creative/", family("milo"))
+
+
+@pytest.mark.parametrize(
+    ("main", "creative", "offered"),
+    [
+        # The host says where it takes a tier request: main (kind role) after its hand-over.
+        ({"tier_change": True}, {"tier_change": True}, {"main": True, "creative": True}),
+        ({"tier_change": False}, {"tier_change": False}, {"main": False, "creative": False}),
+        # An older host without the field: the tier for the self-service servers alone.
+        ({}, {}, {"main": False, "creative": True}),
+        # Anything but a boolean reads as missing.
+        ({"tier_change": "yes"}, {"tier_change": 1}, {"main": False, "creative": True}),
+    ],
+)
+def test_the_tier_is_offered_where_the_host_says_it_takes_one(
+    site: Portal, main: dict[str, Any], creative: dict[str, Any], offered: dict[str, bool]
+) -> None:
+    servers_status(site.root, main=main, creative=creative)
+    for server, shown in offered.items():
+        assert ('action="/servers/tier"' in page(site, f"/s/{server}/access", maintainer())) is shown, server
+        response = site.post("/servers/tier", maintainer(), server=server, tier="small")
+        assert location(response).endswith("host_managed") is not shown, server
+    # main says what it allows: no deletion, the tier where it is taken.
+    note = page(site, "/s/main/access", maintainer())
+    assert ("its memory can be changed below" in note) is offered["main"]
+    assert 'action="/servers/delete"' not in note
+
+
+def test_a_tier_the_host_refused_says_why(site: Portal) -> None:
+    asked = "20261214T095000Z-0123abcd"
+    entry = {"action": "tier", "server": "main", "by": "oscar", "state": "failed", "message": "not_allowed"}
+    content = servers_status(site.root, main={"tier_change": True}) | {"requests": {asked: entry}}
+    (site.root / "servers-status" / "status.json").write_text(json.dumps(content))
+    shown = page(site, f"/s/main/access?m=tier_asked&r={asked}", maintainer())
+    assert "the host does not change this server&#39;s memory from here" in shown
+    # Another action's refusal keeps the general text.
+    entry["action"] = "title"
+    (site.root / "servers-status" / "status.json").write_text(json.dumps(content))
+    assert "the host does not do this for this server" in page(site, f"/s/main/access?r={asked}", maintainer())

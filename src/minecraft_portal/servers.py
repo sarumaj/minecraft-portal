@@ -92,6 +92,9 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
     mods: ModTarget | None = None
     # Whether the host starts it when a player on its whitelist joins it in Minecraft.
     wake_on_join: bool = False
+    # Whether the host takes a tier request for it (servers-status tier_change); None: the host
+    # does not say (an older one), so the tier goes with "kind" (self-service servers alone).
+    tier_change: bool | None = None
 
     @property
     def active(self) -> bool:
@@ -99,8 +102,11 @@ class Server:  # pylint: disable=too-many-instance-attributes  # the host's entr
         return self.state == "active"
 
     def allows(self, action: str) -> bool:
-        """Whether the host takes this lifecycle action for the server (not one of HOST_REFUSES
-        on a server it manages itself)."""
+        """Whether the host takes this lifecycle action for the server: the tier where the host
+        says tier_change, else (and every other action) not one of HOST_REFUSES on a server it
+        manages itself."""
+        if action == "tier" and self.tier_change is not None:
+            return self.tier_change
         return not (self.host_managed and action in HOST_REFUSES)
 
     def href(self, page: str = "") -> str:
@@ -426,6 +432,7 @@ def entry(server_id: str, value: dict[str, Any]) -> Server | None:
         host_managed=kind == "role" or (kind is None and server_id == MAIN),
         mods=mod_target(value.get("mods")),
         wake_on_join=value.get("wake_on_join") is True,
+        tier_change=tier_change if isinstance(tier_change := value.get("tier_change"), bool) else None,
     )
 
 

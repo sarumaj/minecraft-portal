@@ -4,7 +4,8 @@
     ownership's transfer (transferable: people.json's maintainers) and the tier (tiers); the title
     for its managers too; for the maintainers the deletion (the server's name typed, behind a
     confirmation; delete_token also for a failed server); for a server the host manages itself
-    (host_managed) neither tier nor deletion, a note instead; then the server's lifecycle requests
+    (host_managed) no deletion and, unless the host says it takes one (tier_change), no tier, a
+    note instead; then the server's lifecycle requests
     with the host's states (changes); with the portal's database (roles_on) the roles given here
     (role_grants: each with who gave it and whether the person may take it back) and the form to
     give one (role_offered: the roles the person may give, role_people: to whom; roles_token), the
@@ -117,7 +118,7 @@
 <div class="form-actions"><button class="go">{{ icon("plus") }} {{ t("duplicate_button") }}</button></div></form>
 </section>
 {% endif %}
-{% if maintainer and here.server.host_managed %}<p class="callout">{{ icon("lock") }}<span>{{ t("host_managed_note") }}</span></p>{% endif %}
+{% if maintainer and here.server.host_managed %}<p class="callout">{{ icon("lock") }}<span>{{ t("host_managed_note_tier" if here.server.allows("tier") else "host_managed_note") }}</span></p>{% endif %}
 {% if maintainer and (tier_token or transfer_token or delete_token) %}
 <p class="zone">{{ t("zone") }}</p>
 {% if tier_token %}

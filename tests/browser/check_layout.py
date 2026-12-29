@@ -5,7 +5,8 @@ bar keeps a server's pages behind a menu and scrolls away, and nothing is wider 
 those who decide find the join page's decisions first; a busy server's long lists are folded;
 every setting is on the options page, saved by one button in a card; a long list shows a page at a
 time with its pager under it and a filter above, turned without the portal asked again, the page
-kept through a reload and a form sent from the list, and another page asked for without script.
+kept through a reload and a form sent from the list, and another page asked for without script;
+the tier is offered where the host says it takes one.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -25,7 +26,7 @@ from typing import Any
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
-from browser.files import busy, control_status, lay_out, many
+from browser.files import busy, control_status, lay_out, many, servers_status
 
 PORTAL = os.environ.get("PORTAL", "http://portal:8080")
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -150,6 +151,14 @@ class PhoneChrome(Browsing):
         top = page.locator("header.topbar").bounding_box()
         assert top
         self.assertLess(top["y"] + top["height"], 0)
+        # Its grass edge (::after, absolute) keeps to the bar's bottom, not the window's.
+        edge = page.evaluate(
+            "(() => { const bar = document.querySelector('header.topbar');"
+            " return [getComputedStyle(bar).position, getComputedStyle(bar, '::after').top,"
+            " bar.getBoundingClientRect().height]; })()"
+        )
+        self.assertNotEqual(edge[0], "static")
+        self.assertAlmostEqual(float(edge[1].removesuffix("px")), edge[2], delta=4)
 
     def test_a_desktop_shows_the_pages_without_a_menu(self) -> None:
         page = self.open("oscar", "/s/main", SIZES["desktop"])
@@ -332,6 +341,24 @@ class Confirmations(Browsing):
                 assert box
                 self.assertLessEqual(box["x"] + box["width"], size[0])
                 self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
+
+
+class Tier(Browsing):
+    """The tier control where the host says it takes a tier request (servers-status tier_change)."""
+
+    def test_the_tier_is_offered_as_the_host_says(self) -> None:
+        cases = (
+            ({"kind": "role", "tier_change": True}, True),
+            ({"kind": "role", "tier_change": False}, False),
+            ({"kind": "role"}, False),
+            ({"kind": "panel"}, True),
+        )
+        for fields, offered in cases:
+            with self.subTest(str(fields)):
+                servers_status(ROOT, main=fields)
+                page = self.open("oscar", "/s/main/access", SIZES["phone"])
+                self.assertEqual(page.locator("#set-tier").is_visible(), offered)
+                self.assertEqual(page.get_by_role("button", name="Change the memory").count(), int(offered))
 
 
 if __name__ == "__main__":

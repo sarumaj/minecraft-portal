@@ -88,6 +88,12 @@ class Outcome:
     message: str = ""
 
 
+def lifecycle_message(action: str, message: str) -> str:
+    """The text key (srv_<key>) of the host's message for a lifecycle request: a tier the host
+    refused (not_allowed) says why it does not change this server's memory."""
+    return "not_allowed_tier" if action == "tier" and message == "not_allowed" else message
+
+
 class Words:  # pylint: disable=too-few-public-methods  # the texts, as the templates call them
     """The texts, as Markup with their fields escaped; {group} is the configured word for the
     people of FAMILY_GROUP (GROUP_NOUN)."""

@@ -147,10 +147,11 @@ main{flex:1 0 auto;width:100%;max-width:52rem;margin:0 auto;padding:1.75rem 1rem
 @media (max-width:40rem){.nav{order:3;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.nav a{justify-content:center;gap:.3rem;min-width:0;padding:.3rem .15rem;font-size:.9rem}.chip .name{max-width:8rem}}
 /* The phone's menu (base.html: a server's many pages): the links behind one button, a checkbox's
    label so it needs no script; the bar scrolls away with the page instead of covering a third of
-   the screen. The checkbox stays focusable, its ring shown on the button. */
+   the screen (relative, not static: the grass edge below it keeps to it). The checkbox stays
+   focusable, its ring shown on the button. */
 .menu-toggle,.menu-button{display:none}
 @media (max-width:40rem){
-  .topbar{position:static;gap:.5rem .75rem}
+  .topbar{position:relative;gap:.5rem .75rem}
   .user{order:1}
   .running{order:2;margin-left:auto}
   .running summary{padding:0 .5rem;font-size:.95rem}

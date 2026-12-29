@@ -45,8 +45,15 @@ two talk only through files ([File contracts](#file-contracts)). The host report
 
 - **`/s/<id>/access` a server's access page** (its managers and the maintainers): its owner and
   managers; the maintainers grant and revoke its management, hand its ownership to another
-  maintainer, change its memory tier and delete it (its name typed; neither for a server the
-  host manages itself, `"kind": "role"`: a note says so); its managers change its title too.
+  maintainer, change its memory tier and delete it (its name typed; no deletion for a server the
+  host manages itself, `"kind": "role"`, and the tier there only while the host says it takes one,
+  `tier_change`: a note says which); its managers change its title too.
+
+  ![The access page of main, a server the host manages, with the tier offered (tier_change): the
+  answer to a tier request the host refused, saying why, the note "it cannot be deleted from here;
+  its memory can be changed below", and the Memory card](docs/screenshots/tier-change.png)
+
+  ![The same page on a phone](docs/screenshots/tier-change-phone.png)
 - **`/s/<id>/` the server page**: the server's state (online, starting, sleeping, stopped,
   failed, being changed), who is online, its Minecraft version and modpack, its owner and
   managers, for everyone signed in; the players on its whitelist, its managers and the
@@ -1375,7 +1382,7 @@ read on every request. The portal reads these fields and ignores the others (`al
                       "tier": "medium", "owner": "<person>", "managers": ["<person>"],
                       "stale_grants": ["<person>"],
                       "mods": {"loader": "fabric", "minecraft": "1.21.4", "kinds": ["mod", "datapack"]},
-                      "wake_on_join": true}},
+                      "wake_on_join": true, "tier_change": true}},
  "deleted": {"<32 hex instance>": {"server": "old", "deleted": "<time>", "purge_after": "<time>"}},
  "requests": {"<request id>": {"action": "create", "server": "creative", "by": "<person>",
                                "state": "queued|running|done|failed", "message": "<key>",
@@ -1443,6 +1450,11 @@ the host itself, by its own configuration (it never deletes such a server and do
 tier on request: `not_allowed`), so the portal offers neither and refuses both before writing
 (`host_managed`); `panel` (or any other value) a self-service server. Without `kind` (a host
 before it reported it) `main` counts as the host's own and every other server as self-service.
+`tier_change` (optional) says where the host takes a tier request: `true` the portal offers the
+tier there (to whoever may change it, also on a `role` server, as the host's own one after its
+hand-over), `false` it does not and refuses one before writing (`host_managed`); without it (or
+another value) the tier goes with `kind`, as above. The host checks every tier request itself; a
+tier it refuses (`not_allowed`) is shown with why the memory of that server is not changed here.
 `mods` (optional) is the server's mod target: `loader` one of `fabric`, `forge`, `neoforge`,
 `quilt`, `minecraft` its Minecraft version (`[0-9A-Za-z._+-]{1,32}`); with it (and `MODS_DIR`) the
 server has a mods page ([Mods](#mods)), without it or for one not as it should be none.
