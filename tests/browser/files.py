@@ -78,7 +78,8 @@ def servers_status(root: Path) -> None:
     entries = {
         server: {
             "instance": instance,
-            "title": server.title(),
+            # creative's title long enough for the server switcher's widest choice on a phone.
+            "title": "Main" if server == "main" else "The Long Named Family Creative Server",
             "address": f"{server}.minecraft.example.org",
             "kind": "panel",
             "state": "active",
@@ -135,11 +136,16 @@ def server_files(root: Path) -> None:
 
 
 def control_status(
-    root: Path, states: dict[str, str] | None = None, requests: dict[str, dict[str, Any]] | None = None
+    root: Path,
+    states: dict[str, str] | None = None,
+    requests: dict[str, dict[str, Any]] | None = None,
+    pending: bool = False,
 ) -> None:
     """The control job's status: each server's state (online unless states says otherwise) and
-    its control requests (requests: creative's, by id)."""
-    servers = {
+    its control requests (requests: creative's, by id); pending: main's settings changed, applied
+    at its next start."""
+    settings: dict[str, Any] = {"values": {}, "restart_pending": True}
+    servers: dict[str, Any] = {
         server: {
             "instance": instance,
             "server": {
@@ -149,6 +155,7 @@ def control_status(
                 "updated": stamp(),
             },
             "requests": (requests or {}) if server == "creative" else {},
+            **({"settings": settings} if pending and server == "main" else {}),
         }
         for server, instance in INSTANCES.items()
     }

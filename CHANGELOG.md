@@ -16,6 +16,7 @@ Unreleased section.
 
 ### Fixed
 
+- **look:** on a phone the top bar no longer covers a third of the screen: a server's pages sit behind one "Menu" button that names the page shown (a checkbox's label, no script; opened by a tap or the keyboard), and the bar scrolls away with the page. The server switcher is never wider than the screen (its list shrinks, "Go" stays in view; on a phone on a row of its own), the server strip is more compact there, and a long badge ("Changed settings apply at the next restart") or a long title or address wraps instead of running off the screen.
 - **lists:** a list's buttons keep to one place at each row's right edge in every list (mods and their search, Modrinth's modpacks, a mod's versions, players online, operators, bans, banned addresses, backups, uploaded modpacks, access, roles, join requests, accounts), whatever the row's text; on a narrow screen they go below the text, still at the right. A confirmation opened in a row ("Remove…", "Ban…") keeps the row's buttons together on one line and opens below them, instead of stacking them. Why a player can only be made operator is said in the player's row, and once above the list for those nobody is known to play as, instead of between the buttons of every row.
 
 ## 0.12.0 - 2026-12-29

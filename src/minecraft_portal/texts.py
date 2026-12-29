@@ -17,6 +17,8 @@ TEXTS: dict[str, str] = {
     "nav_mods": "Mods",
     "nav_log": "Log",
     "nav_files": "Files",
+    # The phone's button that opens the pages' links.
+    "nav_menu": "Menu",
     "files_title": "Files",
     "files_intro": (
         "The server's configuration files and data packs, as the server keeps them (copied a few times a"
