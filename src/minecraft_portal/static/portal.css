@@ -309,6 +309,15 @@ ul.items > li > .actions:has(> details.confirm[open]){flex-basis:100%}
 ul.items > li > .actions > details.confirm[open]{display:contents}
 ul.items > li > .actions > details.confirm[open] > .confirm-body{flex-basis:100%}
 
+/* ---------- a folded part (details.fold): its name and count, a pixel arrow that turns ---------- */
+details.fold{margin:.75rem 0}
+details.fold > summary{display:flex;align-items:center;gap:.5rem;min-height:2.75rem;cursor:pointer;list-style:none;font-weight:700}
+details.fold > summary::-webkit-details-marker{display:none}
+details.fold > summary::before{content:"";flex:none;width:0;height:0;border-left:.5rem solid var(--accent);border-top:.4rem solid transparent;border-bottom:.4rem solid transparent}
+details.fold[open] > summary::before{transform:rotate(90deg)}
+details.fold > summary:hover{color:var(--accent)}
+.fold-count{display:inline-grid;place-items:center;min-width:1.75rem;padding:0 .35rem;font-size:.85rem;color:var(--muted);background:var(--surface-2);border:2px solid var(--line)}
+
 /* ---------- the files page's tree: a folder per <details>, its count beside its name ---------- */
 .tree-folder > summary{cursor:pointer;padding:.55rem 0;font-weight:700;overflow-wrap:anywhere}
 .tree-folder > summary code{font-weight:700}

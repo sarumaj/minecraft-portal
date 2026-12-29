@@ -416,6 +416,9 @@ TEXTS: dict[str, str] = {
     "note_hint": 'For the maintainers, e.g. "Kai\'s classmate Ben". At most {most} characters.',
     "name_hint": "Exactly as in Minecraft: 3 to 16 letters, digits or _",
     "who_for": "Who is it for?",
+    # The request form, folded for those who decide and once one has asked.
+    "join_form_fold": "Ask for a name to be let in",
+    "join_form_again": "Ask for another name",
     "send": "Send the request",
     "your_requests": "Your requests",
     "mine_self": "for you, asked {date}",
@@ -469,8 +472,11 @@ TEXTS: dict[str, str] = {
     ),
     "direct_button": "Let this name in",
     "whitelist_heading": "On the server's whitelist now",
-    "whitelist_hint": "As the server's own whitelist says.",
-    "whitelist_elsewhere": "Added on the server (the console or by hand), not through this page",
+    "whitelist_hint": (
+        'As the server\'s own whitelist says. Names marked "added on the server" came from its console or by'
+        " hand, not through this page."
+    ),
+    "whitelist_elsewhere": "added on the server",
     "m_own": "You have a request of your own waiting already.",
     "m_friends": "You have as many requests for friends waiting as you may.",
     "m_day": "That is enough requests for today; try again tomorrow.",
@@ -778,6 +784,7 @@ TEXTS: dict[str, str] = {
     "mod_add_version": "Add this version",
     "mod_no_versions": "No version of it fits this server.",
     "player_mods_heading": "Mods you need too",
+    "player_mods_fold": "The mods",
     "player_mods_intro": "Besides the {pack}, the server runs these mods; add them to your game as well.",
     "zone": "For the maintainers",
     "controls_heading": "Server controls",
