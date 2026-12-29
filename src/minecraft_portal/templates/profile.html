@@ -3,7 +3,7 @@
     (host: people.json names them, shown, not changed here), else their own, changed by the form
     (token; "" while the portal is read-only, or kept is false: no PROFILES_DIR). The crash mails
     (notify_token defined: the host mails crashes; notice: the person's choice, notify_email: their
-    address now, "" none). -#}
+    address now, "" none; without one the form only while a choice made before can be undone). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, provider_mark %}
 {% set title = t("profile_title") %}
@@ -42,7 +42,8 @@
 {% if notify_email and notify_email != notice.email %}<p class="callout">{{ icon("mail") }}<span>{{ t("notify_email_changed", email=notify_email) }}</span></p>{% endif %}
 {% else %}<p class="muted">{{ t("notify_now_off") }}</p>{% endif %}
 {% if not notify_email %}<p class="hint">{{ t("notify_no_email") }}</p>{% endif %}
-{% if notify_token %}
+{#- Without a mail address only a choice made before can be undone ("never"). #}
+{% if notify_token and (notify_email or (notice and notice.crash_mails)) %}
 <form method="post" action="/profile/notify"><input type="hidden" name="token" value="{{ notify_token }}">
 <fieldset><legend>{{ t("notify_legend") }}</legend>
 {% for value in ("", "owned", "managed") %}<label class="check"><input type="radio" name="crash_mails" value="{{ value }}"

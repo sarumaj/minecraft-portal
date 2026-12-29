@@ -3499,6 +3499,12 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         host_grants = self.policy.may_grant(self.person(), policy.MANAGER, server)
         changes = [item for item in here.all.requests if item.server == server.id][: control.SHOWN_MAX]
         outcome = self.outcome(here.all, server.id)
+        duplicate_closed = ""
+        if "server.duplicate" in can and here.all.duplicate:
+            if here.all.existing >= here.all.limits.max_existing:
+                duplicate_closed = "limit_existing"
+            elif here.all.limits.low_space:
+                duplicate_closed = "no_space"
         return self.page(
             "access.html",
             here=here,
@@ -3513,7 +3519,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             transfer_token=self.token(here, "servers-transfer", "server.transfer" in can),
             tier_token=self.token(here, "servers-tier", "server.tier" in can and server.allows("tier")),
             title_token=self.token(here, "servers-title", "server.title" in can),
-            duplicate_token=self.token(here, "servers-duplicate", "server.duplicate" in can and here.all.duplicate),
+            # Not offered at the servers' limit or with the disk too full: the copy could only fail.
+            duplicate_closed=duplicate_closed,
+            duplicate_token=self.token(
+                here, "servers-duplicate", "server.duplicate" in can and here.all.duplicate and not duplicate_closed
+            ),
             delete_token=self.lifecycle_token("delete", deletable),
             **self.roles_context(here),
             grace_days=here.all.limits.grace_days,
