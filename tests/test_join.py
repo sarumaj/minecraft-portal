@@ -364,3 +364,18 @@ def test_a_request_of_an_unknown_kind_is_refused(site: Portal) -> None:
 def test_entries_of_the_wrong_type_or_too_deep_make_the_page_unreadable(site: Portal, content: str) -> None:
     (site.folder("decisions") / "decisions.json").write_text(content)
     assert site.get("/s/main/join", family()).status == 503
+
+
+def test_those_who_decide_find_the_decisions_before_their_own_form_and_the_whitelist(site: Portal) -> None:
+    assert ask(site, "Steve_22").status == 303
+    shown = text(site.get("/s/main/join", maintainer()))
+    # Their own form folded, the decisions before "Let a name in".
+    assert '<details class="fold"><summary>Ask for a name to be let in</summary>' in shown
+    assert shown.index("Waiting for a decision") < shown.index('id="h-direct"')
+    # The request said once, with its date, in the "asked by" line.
+    assert "asked by alice for themselves, 2026-" in shown and "asked by alice, " not in shown
+    # A family member who has not asked sees the form open; once asked, "Ask for another name".
+    assert '<details class="fold" open><summary>Ask for a name to be let in</summary>' in text(
+        site.get("/s/main/join", family("bob"))
+    )
+    assert '<details class="fold"><summary>Ask for another name</summary>' in text(site.get("/s/main/join", family()))

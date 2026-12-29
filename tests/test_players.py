@@ -96,7 +96,7 @@ def test_the_join_page_shows_the_servers_own_whitelist(site: Portal) -> None:
     shown = text(site.get("/s/main/join", maintainer()))
     assert "On the server&#39;s whitelist now" in shown
     entry = shown.split("<strong>Console_Guy</strong>")[1][:120]
-    assert "Added on the server" in entry
+    assert "added on the server" in entry
     assert "bad name" not in shown
     assert "Added on the server" not in shown.split("<strong>Alex</strong>")[1][:60]
 

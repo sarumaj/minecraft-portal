@@ -5222,6 +5222,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         "size": ui.size,
         "memory": ui.memory,
         "when": ui.when,
+        "fold_above": ui.FOLD_ABOVE,
     }
     cast(dict[str, Any], app.jinja_env.globals).update(helpers)
     static = pathlib.Path(__file__).parent / "static"

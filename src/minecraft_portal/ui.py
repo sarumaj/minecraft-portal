@@ -378,6 +378,10 @@ def state_text(status: str) -> str:
     return "state_" + status if status in STATES else "none"
 
 
+# A list longer than this is shown folded (a <details> with its count) where a page folds lists.
+FOLD_ABOVE = 10
+
+
 @dataclasses.dataclass(frozen=True)
 class DecisionRow:
     """A request as the maintainers see it, with the decisions its state allows."""
@@ -408,7 +412,12 @@ def decision_cards(words: Words, states: list[Json], accounts: Json, now: float)
             s,
             [action for action, (allowed, _) in DECISIONS.items() if s["status"] in allowed],
             str(accounts.get(str(s["name"]).casefold(), "")),
-            words("last", action=action, user=last["by"], date=when(str(last["at"]))),
+            # The request itself is said once, with its date, in the row's "asked by" line.
+            (
+                Markup("")
+                if last["action"] == "requested"
+                else words("last", action=action, user=last["by"], date=when(str(last["at"])))
+            ),
         )
 
     ordered = newest_first(states, "decided")

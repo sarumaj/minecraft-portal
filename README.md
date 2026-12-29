@@ -56,10 +56,16 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   managers and the maintainers also see the requests waiting and the recent decisions, and
   approve, deny or remove. They also let a name in at once (a request in their name and its
   approval, so the whitelist job needs nothing new), and see the server's own whitelist as the
-  host reads it back, names added on the server (the console, by hand) marked.
+  host reads it back, names added on the server (the console, by hand) marked. Those who decide
+  find the requests waiting right below their own card (whose request form is folded away for
+  them), "Let a name in" after the decisions, and a long whitelist or list of mods folded with its
+  count.
 
-  ![The join page as a manager: "Let a name in" with a Minecraft name field, and the server's own
-  whitelist with the names added on the server marked](docs/screenshots/join-direct.png)
+  ![The join page as a manager: the own request form folded, the mods players need folded with
+  27, then the request waiting with Approve and Deny, Let in, the recent denials, and "Let a name
+  in" with the whitelist folded with 40](docs/screenshots/join-direct.png)
+
+  ![The same join page on a phone](docs/screenshots/join-phone.png)
 
   ![The server page's players card as the server's owner: who is online, operators, the bans with
   when, by whom and why, the banned addresses, and "Delete a player's
@@ -2558,8 +2564,9 @@ page's folders stay as the person opened or closed them (also by the keyboard, a
 when the page loads again. Then `check_layout.py` checks, at a desktop's width and a phone's, that
 the mods list's buttons keep to one right edge whatever each row's text; and on a phone that the
 top bar keeps a server's pages behind its menu (opened by a tap and by the keyboard) and scrolls
-away, and that no page, switcher or long badge is wider than the screen. CI runs it as the job
-`browser`, before the image.
+away, and that no page, switcher or long badge is wider than the screen; and that those who
+decide find the join page's request waiting before their own form (folded) and "Let a name
+in". CI runs it as the job `browser`, before the image.
 
 ### Dependencies
 

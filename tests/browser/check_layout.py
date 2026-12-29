@@ -1,7 +1,8 @@
 """The lists' layout in a real browser (README.md, Browser test): Chromium, headless, driven by
 Playwright against the portal of serve.py, on the host's files of files.py. A list's buttons keep
 to one right edge whatever each row's text, on a desktop's width and a phone's; on a phone the top
-bar keeps a server's pages behind a menu and scrolls away, and nothing is wider than the screen.
+bar keeps a server's pages behind a menu and scrolls away, and nothing is wider than the screen;
+those who decide find the join page's decisions first.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -168,6 +169,32 @@ class PhoneChrome(Browsing):
         box, edge = badge.bounding_box(), card.bounding_box()
         assert box and edge
         self.assertLessEqual(box["x"] + box["width"], edge["x"] + edge["width"])
+
+
+class JoinPage(Browsing):
+    """The join page of those who decide: what waits for them first."""
+
+    def test_the_decisions_come_before_one_s_own_form_and_the_whitelist(self) -> None:
+        asking = self.open("alice", "/s/main/join", SIZES["phone"])
+        # The portal's pages send no referrer, so over the harness's http (no Sec-Fetch-Site there)
+        # a form's Origin is "null"; the header Chromium sends over https stands in.
+        asking.context.set_extra_http_headers({"Sec-Fetch-Site": "same-origin"})
+        asking.locator("#join-name").fill("Steve_22")
+        asking.locator("form[action='/join'] button.go").click()
+        asking.wait_for_load_state()
+        self.assertIn("m=requested", asking.url, asking.content()[:3000])
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/join", size)
+                waiting = page.get_by_role("heading", name="Waiting for a decision").bounding_box()
+                direct = page.locator("#h-direct").bounding_box()
+                assert waiting and direct
+                self.assertLess(waiting["y"], direct["y"])
+                self.assertTrue(page.get_by_role("button", name="Approve").is_visible())
+                # Their own request form folded away, opened on asking.
+                self.assertFalse(page.locator("#join-name").is_visible())
+                page.get_by_text("Ask for a name to be let in").click()
+                self.assertTrue(page.locator("#join-name").is_visible())
 
 
 if __name__ == "__main__":
