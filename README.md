@@ -618,11 +618,17 @@ applies the list, so the portal offers it only where the host says it does.
 ![The mods page: the list with a data pack and "Newer" marks on pinned entries, then the search
 switched to data packs, each found one with "Add…"](docs/screenshots/mods-datapacks.png)
 
+![The mods list on a phone: each row's "Versions" and "Remove…" below its text, at the right
+edge](docs/screenshots/mods-phone.png)
+
 ![A mod's page: what its newest version needs (Fabric API comes with it, Mod Menu optional,
 Lithium on the list and incompatible), then its versions](docs/screenshots/mod-needs.png)
 
 ![A modpack from Modrinth: its Fabric versions with their Minecraft versions and size, each with
 "Fetch this version"](docs/screenshots/modpack-fetch.png)
+
+![Modrinth's modpacks on a phone: each found one's "Versions" below its text, at the right
+edge](docs/screenshots/modpacks-phone.png)
 
 `view` asks Modrinth (`MODRINTH_API`, with a User-Agent naming the portal and its version, and
 `MODRINTH_CONTACT` when set; through `HTTPS_PROXY` when the environment names one): at most four
@@ -2510,8 +2516,9 @@ the polling still updates the page while `live` answers 503; that a stream that 
 again with `Last-Event-ID` and a tab shown again with `?last=`, without a line lost or twice; that
 a stream lost for good leaves the polling at its own pace; that more lines than the page keeps
 load the log anew, also once a reader scrolled up in it is back at its end; and that one person's
-stream gets nothing of another's server nor a stream they may not follow. CI runs it as the job
-`browser`, before the image.
+stream gets nothing of another's server nor a stream they may not follow. Then `check_layout.py`
+checks, at a desktop's width and a phone's, that the mods list's buttons keep to one right edge
+whatever each row's text. CI runs it as the job `browser`, before the image.
 
 ### Dependencies
 

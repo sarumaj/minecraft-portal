@@ -25,6 +25,7 @@ PER_SERVER = (
     "backups",
     "server-logs",
     "server-stats",
+    "mods",
 )
 SHARED = ("branding", "control", "control-status", "servers-status", "people", "server-requests")
 # oscar: an admin; alice: a player (on main alone: creative is milo's to manage).
@@ -66,6 +67,7 @@ def lay_out(root: Path) -> None:
         partial = log.with_name(f".{log.name}.new")
         partial.write_text(f"[10:00:00] [Server thread/INFO]: {server} started\n")
         os.replace(partial, log)
+    mods(root)
 
 
 def servers_status(root: Path) -> None:
@@ -81,11 +83,38 @@ def servers_status(root: Path) -> None:
             "owner": "oscar",
             "managers": ["milo"] if server == "creative" else [],
             "stale_grants": [],
+            **({"mods": {"loader": "fabric", "minecraft": "1.21.11"}} if server == "main" else {}),
         }
         for server, instance in INSTANCES.items()
     }
     content = {"v": 1, "updated": stamp(), "running": None, "servers": entries, "deleted": {}, "requests": {}}
     write(root / "servers-status" / "status.json", content)
+
+
+def mods(root: Path) -> None:
+    """main's extra mods: texts of different lengths (none pinned: no Modrinth asked)."""
+    entries = [
+        {
+            "project": project,
+            "slug": title.lower().replace(" ", "-"),
+            "title": title,
+            "version": "",
+            "version_number": "",
+            "loader": "fabric",
+            "minecraft": "1.21.11",
+            "client": client,
+            "added_by": "oscar",
+            "added": "2026-12-27T18:00:00Z",
+            "kind": "mod",
+        }
+        for project, title, client in (
+            ("AANobbMI", "Sodium", "optional"),
+            ("gvQqBUqZ", "Lithium", "unsupported"),
+            ("P7dR8mSH", "A mod whose title is long enough to wrap on a phone", "required"),
+        )
+    ]
+    content = {"v": 1, "instance": INSTANCES["main"], "updated": stamp(), "by": "oscar", "mods": entries}
+    write(root / "mods" / "main" / "mods.json", content)
 
 
 def control_status(
