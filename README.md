@@ -93,7 +93,7 @@ The servers as a maintainer sees them (each with its state, address, what it run
 owner, a new server, and "Stop Survival and start this one" while another runs):
 
 ![The servers page as a maintainer: New server, then Survival online on Minecraft 1.21.11 with
-Fabric and 3 of 20 players, and Creative sleeping on vanilla Minecraft 26.1, each owned by the
+Fabric and 3 of 20 players, and Creative sleeping on Minecraft 26.1 · Vanilla (Fabric), each owned by the
 maintainer, Creative with Stop Survival and start this one](docs/screenshots/servers.png)
 
 A server's page, here as one of its managers (its state scene, who is online as blocky faces,
@@ -1790,8 +1790,12 @@ read only and optional) is refused (`version_downgrade`).
 
 ![The pack page as a maintainer: the running modpack, then "Run without a modpack" with the
 world's version explained, a picker of software and Minecraft version (the host's versions of
-vanilla, Paper and Purpur, newest first, those older than the world greyed out) and the server's
-name to type](docs/screenshots/pack-vanilla.png)
+Vanilla (Fabric), Paper and Purpur, newest first, those older than the world greyed out) with what
+Vanilla (Fabric) is, and the server's name to type](docs/screenshots/pack-vanilla.png)
+
+The pages name the software `vanilla` "Vanilla (Fabric)": Fabric with only the essentials, which
+vanilla clients join and to which Fabric mods can be added (the Mods page). Only the label: the
+contract's value stays `vanilla`.
 
 **`ICON.png`** (optional, with `icon`; the packs mode writes it, the host reads it and keeps it):
 the server's icon, from its options page (`POST /packs/icon`, **`server.settings`**: its managers,

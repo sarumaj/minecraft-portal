@@ -31,7 +31,7 @@
 <option value="" selected>{{ t("pack_from_none") }}</option>
 {% for server in sources %}<option value="{{ server.id }}">{{ server.title }}</option>{% endfor %}
 </select>
-{% if software_groups | length > 1 or software_groups[0].choices[0].version %}<label for="new-version">{{ t("new_version_label") }}<small>{{ t("new_version_hint") }}</small></label>
+{% if software_groups | length > 1 or software_groups[0].choices[0].version %}<label for="new-version">{{ t("new_version_label") }}<small>{{ t("new_version_hint") }}</small>{% if software_groups | selectattr("software", "equalto", "vanilla") | list %}<small>{{ t("vanilla_help") }}</small>{% endif %}</label>
 {{ software_picker("new-version", software_groups) }}{% endif %}
 <div class="form-actions"><button class="go">{{ icon("plus") }} {{ t("new_button") }}</button></div></form>
 {% endif %}

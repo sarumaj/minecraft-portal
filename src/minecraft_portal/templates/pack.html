@@ -54,7 +54,7 @@
 {% if not any_allowed %}<p class="callout">{{ t("vanilla_none_for_world") }}</p>
 {% else %}<form method="post" action="/packs/software">
 <input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="choose">
-<label for="vanilla-version">{{ t("vanilla_version_label") }}</label>
+<label for="vanilla-version">{{ t("vanilla_version_label") }}{% if software_groups | selectattr("software", "equalto", "vanilla") | list %}<small>{{ t("vanilla_help") }}</small>{% endif %}</label>
 {{ software_picker("vanilla-version", software_groups) }}
 <label for="switch-confirm">{{ t("switch_confirm_label", name=here.server.id) }}</label>
 <input type="text" id="switch-confirm" name="confirm" required autocomplete="off" autocapitalize="off" spellcheck="false">

@@ -12,6 +12,7 @@ Unreleased section.
 
 - **files:** the files page shows the files as a tree instead of one long list: a folder each (`world/datapacks/` as one), with how many files it holds, its folders before its files, each file's size at the right; the top folders open, the others closed. With the script the tab keeps the folders as they were opened or closed, also when the page loads again, and offers "Open all folders" and "Close all folders". The host's `index.json` is unchanged.
 - **logs:** the log page shows the log (headed "The server's output", no longer the server's title again), then the console, then "Share the log". The log and the console's recent commands keep one height (with the screen's height, capped) and scroll inside, so new lines and answers never push the page below them down; the answers stay where their reader scrolled when they refresh. After "Send" the page comes back at the console, with the answer (sent, or why it was refused) in the console card rather than at the top of the page.
+- **versions:** the software `vanilla` is called "Vanilla (Fabric)" wherever the pages offer or show it (the pickers on the pack page and `/new`, the servers list, the server page, the pack page), with what it is beside the pickers: "Fabric with only the essentials. Vanilla clients can join, and you can add Fabric mods." The texts that said vanilla runs without mods say so too. The value in the requests and files stays `vanilla`.
 
 ### Fixed
 
