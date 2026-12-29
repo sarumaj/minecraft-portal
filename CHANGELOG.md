@@ -10,7 +10,7 @@ Unreleased section.
 
 ### Fixed
 
-- **lists:** a list's buttons keep to one place at each row's right edge (the mods list's "Versions" and "Remove…", the search's "Add…", Modrinth's modpacks' "Versions", and every other list), whatever the row's text; on a narrow screen they go below the text, still at the right.
+- **lists:** a list's buttons keep to one place at each row's right edge in every list (mods and their search, Modrinth's modpacks, a mod's versions, players online, operators, bans, banned addresses, backups, uploaded modpacks, access, roles, join requests, accounts), whatever the row's text; on a narrow screen they go below the text, still at the right. A confirmation opened in a row ("Remove…", "Ban…") keeps the row's buttons together on one line and opens below them, instead of stacking them. Why a player can only be made operator is said in the player's row, and once above the list for those nobody is known to play as, instead of between the buttons of every row.
 
 ## 0.12.0 - 2026-12-29
 

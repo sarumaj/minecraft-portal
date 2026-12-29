@@ -54,7 +54,8 @@ def test_make_operator_and_manager_where_the_person_may_manage(roles: Portal) ->
     (roles.root / "control-status" / "status.json").write_text(json.dumps(status))
     shown = text(roles.get("/s/creative/", maintainer()))
     assert "Make operator and manager" in shown and 'name="person" value="alice"' in shown
-    assert "Nobody here is known to play as Bob_2: operator only." in shown
+    # Bob_2: nobody here is known to play as him, said once above the list, not in his row.
+    assert shown.count("Players nobody here is known to play as can be made operators only") == 1
     # main: the maintainers alone run it.
     assert "The maintainers alone run this server: operator only." in text(roles.get("/s/main/", maintainer()))
     # A manager makes operators, not managers.

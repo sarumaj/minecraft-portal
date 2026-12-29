@@ -858,7 +858,9 @@ TEXTS: dict[str, str] = {
         " here (starting, stopping, its settings) is given on its Access page."
     ),
     "player_op_manager": "Make operator and manager",
-    "op_why_unknown": "Nobody here is known to play as {name}: operator only.",
+    "op_why_unknown_once": (
+        "Players nobody here is known to play as can be made operators only, not managers of the server."
+    ),
     "op_why_host_managed": "The maintainers alone run this server: operator only.",
     "op_why_no_roles": "Managers are given by the host on this portal: operator only.",
     "op_why_not_allowed": "Only the server's owners and the maintainers make managers.",
