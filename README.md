@@ -1593,13 +1593,19 @@ never.
   redacted like the log), `message` `done`, `not_running`, `not_allowed`, `rate_limited`,
   `bad_request`, `timeout` or `error`. The page lists the last ten commands with their state and
   answer (masked once more), refreshed every 5 s (`/s/<id>/console`).
+- **Layout:** the log page shows the log ("The server's output"), then the console, then "Share
+  the log". The log and the console's answers keep one height and scroll inside (the log stays at
+  its end unless its reader scrolled up; the answers where their reader left them), so what comes
+  in never pushes the page down. A command's answer (sent, or why it was refused) shows in the
+  console card, and the form's answer leads back there (`#h-console`).
 - **State read back:** the panel shows what the server's files say (operators, bans, settings,
   running), so a change made in the console shows within a minute; the whitelist follows the
   approved sign-ups, so the console's hint says a name added there is dropped at the next whitelist
   run.
 
-![The log page as a server's manager: the log's last lines, then the console with the commands a
-manager may send, the hint that the panel reads the state back and the whitelist follows the
+![The log page as a server's manager just after sending a command: the log's last lines in a box of
+one height, then the console with "Sent to the server's console" in it, the commands a manager may
+send, the hint that the panel reads the state back and the whitelist follows the
 sign-ups, the command field, and the commands sent lately (time set day, list, say) with the
 server's answers](docs/screenshots/console.png)
 

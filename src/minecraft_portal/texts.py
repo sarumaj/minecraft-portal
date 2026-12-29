@@ -642,6 +642,7 @@ TEXTS: dict[str, str] = {
     "log_download": "Download as text",
     # The live console (console.py), on the log page.
     "console_heading": "Console",
+    "log_heading": "The server's output",
     "console_intro_full": (
         "Send any command to the server's console, as an operator would in the game, without the slash. Every"
         " command is recorded with your name."

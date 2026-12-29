@@ -222,6 +222,39 @@ class Live(unittest.TestCase):  # pylint: disable=too-many-public-methods  # a t
         self.assertTrue(self.events(page, "console"))
         self.assert_kept(page)
 
+    def test_the_log_and_the_console_keep_their_height_as_lines_and_answers_come(self) -> None:
+        page = self.open("oscar", "/s/creative/log")
+
+        def answers(count: int) -> dict[str, dict[str, Any]]:
+            """count answered commands, the newest first (ids by the second they were made)."""
+            start = time.time() - 600
+            return {
+                time.strftime(f"%Y%m%dT%H%M%SZ-{n:08x}", time.gmtime(start + n)): {
+                    "action": "command",
+                    "by": "oscar",
+                    "created": stamp(start + n),
+                    "state": "done",
+                    "message": "done",
+                    "command": "list",
+                    "output": [f"answer {n}", "There are 0 of a max of 20 players online"],
+                }
+                for n in range(count)
+            }
+
+        control_status(ROOT, requests=answers(1))
+        self.shows(page, '[data-topic="console"]', "answer 0")
+        height = page.evaluate("() => document.documentElement.scrollHeight")
+        control_status(ROOT, requests=answers(12))
+        append_log(ROOT, "creative", *(f"[10:00:{n:02}] [Server thread/INFO]: line {n}" for n in range(80)))
+        self.shows(page, '[data-topic="console"]', "answer 11")
+        self.shows(page, LOG, "line 79")
+        # Nothing below them moved: the page is as high as before; the log still at its end.
+        self.assertAlmostEqual(page.evaluate("() => document.documentElement.scrollHeight"), height, delta=2)
+        self.assertTrue(
+            page.locator(LOG).evaluate("(list) => list.scrollHeight - list.scrollTop - list.clientHeight < 2")
+        )
+        self.assert_kept(page)
+
     def test_a_reset_while_scrolled_up_is_put_in_place_back_at_the_end(self) -> None:
         page = self.open("oscar", "/s/creative/log")
         append_log(ROOT, "creative", *(f"early {number}" for number in range(1, 101)))

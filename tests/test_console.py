@@ -46,7 +46,10 @@ def manager() -> dict[str, str]:
 def send(site: Portal, command: str, headers: dict[str, str] | None = None, server: str = "main") -> str:
     answer = site.post("/server/console", headers or maintainer(), server=server, command=command)
     assert answer.status == 303
-    return answer.headers["Location"]
+    # Back at the console card, its answer and the form in view.
+    location = answer.headers["Location"]
+    assert location.endswith("#h-console"), location
+    return location.removesuffix("#h-console")
 
 
 def written(site: Portal) -> list[dict[str, Any]]:
@@ -185,6 +188,14 @@ def test_a_command_just_sent_shows_as_sent(logged: Portal) -> None:
     page = text(logged.get(location, maintainer()))
     assert "Sent to the server&#39;s console" in page and "Sent: waiting for the server to take it." in page
     assert f'data-live="/s/main/console?c={request_id}"' in page
+
+
+def test_the_console_s_answer_shows_in_its_card_below_the_log(logged: Portal) -> None:
+    page = text(logged.get(send(logged, "list"), maintainer()))
+    assert page.index('id="h-log"') < page.index('id="h-console"') < page.index("Sent to the server&#39;s console")
+    assert 'class="card msg"' not in page and "The server&#39;s output" in page
+    refused = text(logged.get(send(logged, "op\xa0Eve"), maintainer()))
+    assert 'class="card msg"' not in refused and refused.index('id="h-console"') < refused.index('role="status"')
 
 
 def test_no_console_for_a_player_or_without_the_permission(logged: Portal) -> None:
