@@ -1,0 +1,9 @@
+{#- The one confirmation pattern: a red dashed "<label>…" that opens, in place, what happens and the
+    red button that does it (the caller: its form); open, the summary says how to keep things as
+    they are (keep). plain: the same disclosure for what needs no warning (a rename): neutral,
+    its button the form's own. -#}
+{% from "icons.html" import icon %}
+{% macro confirm(label, keep, what="", icon_name="", plain=false) %}
+<details class="confirm{{ ' plain' if plain }}"><summary>{% if icon_name %}{{ icon(icon_name) }}{% endif %}<span class="when-closed">{{ label }}…</span><span class="when-open">{{ keep }}</span></summary>
+<div class="confirm-body">{% if what %}<p>{{ what }}</p>{% endif %}{{ caller() }}</div></details>
+{%- endmacro %}

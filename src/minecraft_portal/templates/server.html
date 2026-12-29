@@ -17,6 +17,7 @@
     left while the host has not listed it (sent), each with its bar. Every form names its server
     and instance and a fixed action; the host does the work. -#}
 {% extends "base.html" %}
+{% from "confirm.html" import confirm with context %}
 {% from "icons.html" import icon, lamp %}
 {% from "pager.html" import attrs, filter, nav with context %}
 {% from "start.html" import start_form with context %}
@@ -134,8 +135,8 @@
 <button class="quiet small">{{ t("player_op_manager") }}</button></form>
 {%- endif %}
 {%- endif %}
-<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
-<input type="hidden" name="player" value="{{ name }}"><button name="action" value="kick" class="quiet small">{{ t("player_kick") }}</button></form>
+{% call confirm(t("player_kick"), t("player_kick_keep"), t("player_kick_what", name=name)) %}<form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
+<input type="hidden" name="player" value="{{ name }}"><button name="action" value="kick" class="danger">{{ t("player_kick_name", name=name) }}</button></form>{% endcall %}
 <details class="confirm"><summary><span class="when-closed">{{ t("player_ban") }}…</span><span class="when-open">{{ t("player_ban_keep") }}</span></summary>
 <div class="confirm-body"><p>{{ t("player_ban_what", name=name) }}</p><form method="post" action="/server/players">
 <input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}<input type="hidden" name="player" value="{{ name }}">

@@ -8,6 +8,7 @@
     share_token: "" while the portal may not write; shared: the person's shares kept, each with its
     take-down; share_site: where they show). -#}
 {% extends "base.html" %}
+{% from "confirm.html" import confirm with context %}
 {% from "icons.html" import icon %}
 {% from "log_lines.html" import lines with context %}
 {% from "console.html" import card as console_card with context %}
@@ -31,10 +32,10 @@
 {% if remove_token is defined and not only %}
 <section class="card" aria-labelledby="h-share">
 <div class="card-head">{{ icon("log") }}<h2 id="h-share">{{ t("share_heading") }}</h2></div>
-{% for item in shared %}<form method="post" action="{{ here.server.href('log/share') }}"><input type="hidden" name="token" value="{{ remove_token }}">
+{% for item in shared %}<p>{{ t("share_link", date=when(item.at)) }} <a href="{{ item.url }}" rel="noopener noreferrer" target="_blank"><code>{{ item.url }}</code></a></p>
+{% call confirm(t("share_remove"), t("share_keep"), t("share_remove_what"), "cross") %}<form method="post" action="{{ here.server.href('log/share') }}"><input type="hidden" name="token" value="{{ remove_token }}">
 <input type="hidden" name="action" value="remove"><input type="hidden" name="share" value="{{ item.id }}">
-<p>{{ t("share_link", date=when(item.at)) }} <a href="{{ item.url }}" rel="noopener noreferrer" target="_blank"><code>{{ item.url }}</code></a>
-<button class="quiet small">{{ icon("cross") }} {{ t("share_remove") }}</button></p></form>
+<button class="danger">{{ icon("cross") }} {{ t("share_remove") }}</button></form>{% endcall %}
 {% endfor %}
 <p class="muted">{{ t("share_intro", site=share_site) }}</p>
 {% if share_token %}<form method="post" action="{{ here.server.href('log/share') }}"><input type="hidden" name="token" value="{{ share_token }}">

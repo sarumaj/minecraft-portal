@@ -14,6 +14,7 @@
     the work and checks it again. -#}
 {% extends "base.html" %}
 {% from "pager.html" import attrs, filter, nav with context %}
+{% from "confirm.html" import confirm with context %}
 {% from "icons.html" import icon %}
 {% set title = t("access_title") %}
 {% set current = "nav_access" %}
@@ -32,8 +33,8 @@
 <ul class="items"{{ attrs(pg) }}>
 {% for name in revocable %}
 <li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ name }}</strong>{% if name in here.server.stale_grants %}<small>{{ icon("lock") }} {{ t("grant_stale") }}</small>{% endif %}</span>
-{% if revoke_token %}<span class="actions"><form method="post" action="/servers/revoke"><input type="hidden" name="token" value="{{ revoke_token }}">{% include "ids.html" %}
-<input type="hidden" name="person" value="{{ name }}"><button class="quiet small">{{ t("revoke_button") }}</button></form></span>{% endif %}</li>
+{% if revoke_token %}<span class="actions">{% call confirm(t("revoke_button"), t("revoke_keep"), t("revoke_what", name=name)) %}<form method="post" action="/servers/revoke"><input type="hidden" name="token" value="{{ revoke_token }}">{% include "ids.html" %}
+<input type="hidden" name="person" value="{{ name }}"><button class="danger">{{ t("revoke_name", name=name) }}</button></form>{% endcall %}</span>{% endif %}</li>
 {% endfor %}
 </ul>
 {{ nav(pg, t("fact_managers")) }}
@@ -59,8 +60,8 @@
 <ul class="items"{{ attrs(pg) }}>
 {% for grant, by, at, may in role_grants %}
 <li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ labels.get(grant.person, grant.person) }}</strong><small>{% if grant.person in labels %}<code>{{ grant.person }}</code> · {% endif %}{{ t("role_name_" + grant.role) }} · {{ t("roles_by", by=by, at=at) }}</small></span>
-{% if may and roles_token %}<span class="actions"><form method="post" action="/roles/revoke"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
-<input type="hidden" name="person" value="{{ grant.person }}"><input type="hidden" name="role" value="{{ grant.role }}"><button class="quiet small">{{ t("roles_revoke") }}</button></form></span>{% endif %}</li>
+{% if may and roles_token %}<span class="actions">{% call confirm(t("roles_revoke"), t("revoke_keep"), t("roles_revoke_what", name=labels.get(grant.person, grant.person), role=t("role_name_" + grant.role))) %}<form method="post" action="/roles/revoke"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
+<input type="hidden" name="person" value="{{ grant.person }}"><input type="hidden" name="role" value="{{ grant.role }}"><button class="danger">{{ t("roles_revoke_name", name=labels.get(grant.person, grant.person)) }}</button></form>{% endcall %}</span>{% endif %}</li>
 {% endfor %}
 </ul>
 {{ nav(pg, t("roles_heading")) }}

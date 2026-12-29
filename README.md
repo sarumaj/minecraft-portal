@@ -148,6 +148,11 @@ list](docs/screenshots/backups-pages.png)
 
 ![The same list on a phone](docs/screenshots/backups-pages-phone.png)
 
+![Kick opened in a player's row: "Player_03 is disconnected at once (whatever they are doing) and
+may join again" with the red "Kick Player_03"](docs/screenshots/confirm-kick.png)
+
+![The same on a phone](docs/screenshots/confirm-kick-phone.png)
+
 On a phone the server's pages sit behind one "Menu" button (naming the page shown), the top bar
 scrolls away with the page, and the server switcher keeps to the screen's width:
 
@@ -197,17 +202,20 @@ the approved names in and sends the mails, the import job checks an uploaded wor
 in place, the control job starts, stops and backs up a server, puts it to sleep when nobody
 plays, and reports its state, the servers job reports the servers).
 
-Flask with Jinja templates under gunicorn (Python 3.14), no external asset, and one small script
-of its own as an enhancement (a long operation's progress refreshing itself, an upload's percent:
-[Progress](#progress); every page works without it);
-English only (`<html lang="en">`); light and dark (`prefers-color-scheme`), phone first, WCAG AA
-contrast in both, no motion under `prefers-reduced-motion`. The look is Minecraft's own interface:
-square pixel borders, bevelled buttons, grass and dirt bands, 8×8 pixel icons (inline SVG), a
-status scene per server state, players as blocky faces; every destructive action (stop, restart,
-ban, remove, delete, restore, an import's cancel) opens a confirmation first (`details`, no
-script). Every page has the same frame: a skip link, the top bar (the icon and the site's name,
-the pages, who is signed in and the sign-out link when `SIGN_OUT_URL` is set; Sign in on the
-front page) and the footer (`minecraft-portal <version>`, who is signed in).
+Flask with Jinja templates under gunicorn (Python 3.14), no external asset, and one small script of
+its own as an enhancement (a long operation's progress refreshing itself, an upload's percent:
+[Progress](#progress); every page works without it); English only (`<html lang="en">`); light and
+dark (`prefers-color-scheme`), phone first, WCAG AA contrast in both, no motion under
+`prefers-reduced-motion`. The look is Minecraft's own interface: square pixel borders, bevelled
+buttons, grass and dirt bands, 8×8 pixel icons (inline SVG), a status scene per server state,
+players as blocky faces; every action that stops, disconnects, locks out, takes a right back,
+deletes or switches (stop, restart, kick, ban, remove, delete, restore, an import's cancel, taking
+back a manager or a role, disabling an account, taking a shared log down, fetching a modpack,
+switching the software) opens the same red confirmation first (`details`, no script): what happens,
+and a red button naming whom or what it hits; a rename is the same disclosure, plain. Every page has
+the same frame: a skip link, the top bar (the icon and the site's name, the pages, who is signed in
+and the sign-out link when `SIGN_OUT_URL` is set; Sign in on the front page) and the footer
+(`minecraft-portal <version>`, who is signed in).
 
 ## Modes
 

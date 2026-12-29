@@ -62,7 +62,7 @@
 {{ software_picker("vanilla-version", software_groups) }}
 <label for="switch-confirm">{{ t("switch_confirm_label", name=here.server.id) }}</label>
 <input type="text" id="switch-confirm" name="confirm" required autocomplete="off" autocapitalize="off" spellcheck="false">
-<div class="form-actions"><button class="go">{{ t("vanilla_button") }}</button></div></form>{% endif %}
+<div class="form-actions"><button class="danger">{{ t("vanilla_button") }}</button></div></form>{% endif %}
 {% if vanilla_set and page.rows %}<form method="post" action="/packs/software">
 <input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}<input type="hidden" name="action" value="clear">
 <p class="hint">{{ t("vanilla_clear_hint") }}</p>

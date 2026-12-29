@@ -312,5 +312,27 @@ class Pages(Browsing):
         self.assertEqual(len(self.visible(page)), 10)
 
 
+class Confirmations(Browsing):
+    """One confirmation pattern: Kick asks first, in the player's row, with a red button."""
+
+    def test_kick_opens_a_confirmation_in_the_row(self) -> None:
+        busy(ROOT)
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main", size)
+                page.locator("details.fold > summary").filter(has_text=re.compile(r"^Online now")).click()
+                row = page.locator("li").filter(has=page.get_by_text("Player_03", exact=True)).last
+                kick = row.locator("details.confirm > summary").filter(has_text="Kick")
+                self.assertEqual(kick.inner_text().strip(), "Kick…")
+                kick.click()
+                button = row.get_by_role("button", name="Kick Player_03")
+                self.assertTrue(button.is_visible())
+                self.assertIn("danger", button.get_attribute("class") or "")
+                box = button.bounding_box()
+                assert box
+                self.assertLessEqual(box["x"] + box["width"], size[0])
+                self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
+
+
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0], "-v"])
