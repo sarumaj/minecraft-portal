@@ -76,7 +76,7 @@ def test_a_family_member_not_let_in_sees_why_instead_of_a_button(site: Portal) -
 def test_the_maintainers_area_is_set_apart_below_the_status(site: Portal) -> None:
     status(site, "online", ("Alex_1", "Sunny_Builder"))
     shown = page(site, "/s/main/", maintainer())
-    assert shown.index('class="card status') < shown.index('<p class="zone">For the maintainers</p>')
+    assert shown.index('class="card status') < shown.index('<p class="zone">Managing the server</p>')
     assert shown.index('<p class="zone">') < shown.index("Server controls") < shown.index("Settings")
     assert shown.index("Settings</h2>") < shown.index("Recent actions")
     assert "Play on it" not in shown

@@ -393,7 +393,7 @@ RESUME_STEPS = frozenset({"start", "status", "chunk", "finish", "abort"})
 RESUME_KEEP = frozenset({"resume_busy", "resume_chunk", "read_only", "space", "import_waiting", "server_unavailable"})
 # The permission an upload's page needs (its form's checks before the body is read).
 UPLOAD_PERMISSIONS = {"packs": "server.packs.upload", "import": "server.import", "options": "server.settings"}
-# The permissions that make the server page's "For the maintainers" part.
+# The permissions that make the server page's "Managing the server" part.
 MANAGING = frozenset({"server.stop", "server.restart", "server.settings", "server.players", "server.ops"})
 
 
@@ -650,6 +650,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self.clock = clock
         # The texts, as the templates and ui's rows take them.
         self.words = ui.Words(config.group_noun)
+        self.maintainer_words = ui.Words(config.group_noun, maintainer=True)
         self.uploading = threading.Lock()
         # The front page as made last (until when it holds, its body), and its limit.
         self.front: tuple[float, bytes] = (0.0, b"")
@@ -899,7 +900,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         name = who().name
         html = render_template(
             template,
-            t=self.words,
+            t=self.page_words(),
             site=self.config.title,
             here=here,
             owner=servers.owner_shown(here.server, here.people, self.config.admin_groups) if here else "",
@@ -922,6 +923,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             **context,
         )
         return Response(html, status, content_type="text/html; charset=utf-8")
+
+    def page_words(self) -> ui.Words:
+        """The texts as the page's reader is told them: a maintainer's say where to look."""
+        try:
+            return self.maintainer_words if who().user and self.maintainer() else self.words
+        except Unreadable, servers.UpdatePending:
+            return self.words
 
     def stream_href(self, template: str, status: int, here: Here | None, person: bool) -> str:
         """The address of the live stream a page opens (LIVE=1, view's pages of the signed-in): its

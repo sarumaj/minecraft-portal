@@ -219,10 +219,11 @@ players as blocky faces; every action that stops, disconnects, locks out, takes 
 deletes or switches (stop, restart, kick, ban, remove, delete, restore, an import's cancel, taking
 back a manager or a role, disabling an account, taking a shared log down, fetching a modpack,
 switching the software) opens the same red confirmation first (`details`, no script): what happens,
-and a red button naming whom or what it hits; a rename is the same disclosure, plain. Every page has
-the same frame: a skip link, the top bar (the icon and the site's name, the pages, who is signed in
-and the sign-out link when `SIGN_OUT_URL` is set; Sign in on the front page) and the footer
-(`minecraft-portal <version>`, who is signed in).
+and a red button naming whom or what it hits; a rename is the same disclosure, plain. Where a player
+or manager is told to tell a maintainer, a maintainer reads that the portal's and the host's logs
+say why. Every page has the same frame: a skip link, the top bar (the icon and the site's name, the
+pages, who is signed in and the sign-out link when `SIGN_OUT_URL` is set; Sign in on the front page)
+and the footer (`minecraft-portal <version>`, who is signed in).
 
 ## Modes
 
@@ -703,6 +704,11 @@ Lithium on the list and incompatible), then its versions](docs/screenshots/mod-n
 
 ![A modpack from Modrinth: its Fabric versions with their Minecraft versions and size, each with
 "Fetch this version"](docs/screenshots/modpack-fetch.png)
+
+![Modrinth's modpacks: the intro says the fetched one becomes the newest upload and the server
+switches to it a few minutes later, after a backup of the world](docs/screenshots/modpacks-intro.png)
+
+![The same on a phone](docs/screenshots/modpacks-intro-phone.png)
 
 ![Modrinth's modpacks on a phone: each found one's "Versions" below its text, at the right
 edge](docs/screenshots/modpacks-phone.png)

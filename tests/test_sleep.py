@@ -51,7 +51,10 @@ def test_the_page_says_when_an_empty_server_goes_to_sleep(site: Portal) -> None:
     status(site, {"sleeps_at": stamp(NOW + 12 * 60), "awake_until": stamp(NOW + 12 * 60)})
     shown = page(site)
     assert "it goes to sleep at" in shown and "(in 12 min)" in shown
-    assert "Kept awake until" in shown
+    # Kept awake until the time it goes to sleep: the time is said once.
+    assert "Kept awake until" not in shown
+    status(site, {"sleeps_at": stamp(NOW + 12 * 60), "awake_until": stamp(NOW + 5 * 60)})
+    assert "Kept awake until" in page(site)
 
 
 def test_without_sleeps_at_the_time_comes_from_empty_since(site: Portal) -> None:

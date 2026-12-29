@@ -148,7 +148,7 @@ def test_an_unreadable_status_is_a_503_without_a_person(site: Portal) -> None:
     response = anonymous(site, headers=maintainer())
     page = text(response)
     assert response.status == 503 and "tell a maintainer" in page
-    assert 'class="avatar"' not in page and "oscar" not in page and '<a href="/">Back</a>' in page
+    assert 'class="avatar"' not in page and "oscar" not in page and '<a href="/">Back to the front page</a>' in page
 
 
 def test_sign_in_needs_a_person_and_leads_to_the_servers(site: Portal) -> None:

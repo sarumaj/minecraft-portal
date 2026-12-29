@@ -6,7 +6,9 @@ from __future__ import annotations
 
 # Each text by its key; {name}-style fields are filled in escaped (ui.Words). {group} is the word for
 # FAMILY_GROUP's people (GROUP_NOUN, plural or collective): it stands where no article or verb
-# form depends on it, and never at a sentence's start.
+# form depends on it, and never at a sentence's start. Buttons and headings are in sentence case
+# ("Lift the ban"), badges in lower case ("online", "pending"). "Next start" is when a change a
+# server takes at its start applies (never "next restart": a stop and a start apply it too).
 TEXTS: dict[str, str] = {
     # The header, the footer and the pages' titles.
     "signed_in_as": "Signed in as {name}",
@@ -55,11 +57,11 @@ TEXTS: dict[str, str] = {
     "purpur_next_hint": "The server switches to Purpur, without a modpack, after a backup of the world.",
     "paper_current": (
         "The server runs Paper {version}, without a modpack: a normal Minecraft Java client joins it. Paper takes"
-        " plugins, not mods; the panel does not manage plugins yet."
+        " plugins, not mods: find and add them on the Mods page."
     ),
     "purpur_current": (
         "The server runs Purpur {version}, without a modpack: a normal Minecraft Java client joins it. Purpur"
-        " takes plugins, not mods; the panel does not manage plugins yet."
+        " takes plugins, not mods: find and add them on the Mods page."
     ),
     "plain_upload_hint": "An upload switches the server to that modpack (Fabric) after a backup of the world.",
     "unknown_current": "Which modpack the server runs is not known yet.",
@@ -105,8 +107,9 @@ TEXTS: dict[str, str] = {
     "failed_hint": "The server did not start with the newest modpack; delete it to go back to the one before.",
     "upload_heading": "Upload a modpack",
     "upload_hint": (
-        "A .mrpack file exported from the Modrinth App, at most {size}. The newest upload becomes the server's"
-        " modpack a few minutes later; the world is backed up first."
+        "A Fabric modpack (.mrpack) exported from the Modrinth App, at most {size}; other loaders do not run"
+        " here. The newest upload becomes the server's modpack a few minutes later; the world is backed up"
+        " first."
     ),
     "file_label": "Modpack file (.mrpack)",
     "upload_button": "Upload",
@@ -458,7 +461,8 @@ TEXTS: dict[str, str] = {
     "not_found": "There is no such page.",
     "unreadable": "Something this page needs cannot be read; tell a maintainer.",
     "maintainers_only": "This page is for the maintainers only.",
-    "back": "Back",
+    "back": "Back to the servers",
+    "back_front": "Back to the front page",
     # The messages after a form (?m=).
     "m_requested": "Thank you: the maintainers have been told and will decide soon.",
     "m_decided": "Saved.",
@@ -576,7 +580,7 @@ TEXTS: dict[str, str] = {
     "server_pack": "Modpack: {pack}",
     "server_sleeps": "It goes to sleep after {minutes} minutes without players.",
     "server_updated": "As of {date}.",
-    "server_updated_old": "As of {date}: the state has not been updated since; tell a maintainer if that stays so.",
+    "server_updated_old": "As of {date}: the state has not been updated since. If that stays so, tell a maintainer.",
     "server_start": "Start the server",
     "server_start_sleeping": "Wake the server up",
     "server_start_failed": "Try to start it",
@@ -717,8 +721,9 @@ TEXTS: dict[str, str] = {
     "mods_no_hits": "Nothing fits this search.",
     "modpacks_title": "Modpacks on Modrinth",
     "modpacks_intro": (
-        "Fabric modpacks from Modrinth's catalogue. Pick one and a version: the server fetches it"
-        " and it becomes an upload here, checked as any other, and used at the next start."
+        "Fabric modpacks from Modrinth's catalogue. Pick one and a version: the server fetches it and it"
+        " becomes the newest upload here, checked as any other; the server switches to it a few minutes"
+        " later, after a backup of the world."
     ),
     "modpacks_find": "Find a modpack on Modrinth",
     "modpacks_open": "Browse Modrinth's modpacks",
@@ -799,7 +804,7 @@ TEXTS: dict[str, str] = {
     "player_mods_heading": "Mods you need too",
     "player_mods_fold": "The mods",
     "player_mods_intro": "Besides the {pack}, the server runs these mods; add them to your game as well.",
-    "zone": "For the maintainers",
+    "zone": "Managing the server",
     "controls_heading": "Server controls",
     "server_restart_what": (
         "The players are warned first and have a little while to finish; then the world is saved, the server"
@@ -1022,7 +1027,7 @@ TEXTS: dict[str, str] = {
     "settings_heading": "Settings",
     "settings_change": "Change them on Options",
     "setting_not_known": "not known yet",
-    "settings_pending": "Changed settings apply at the next restart",
+    "settings_pending": "Changed settings apply at the next start",
     # The options page (server.properties beyond the server page's settings).
     "nav_options": "Options",
     "options_title": "Options",

@@ -124,7 +124,7 @@ def test_the_maintainers_see_the_controls_the_players_and_the_settings(site: Por
     assert 'name="player" value="Griefer"><button name="action" value="pardon"' in shown
     # The settings as they apply, the deployment's not to be changed.
     assert "<dt>Difficulty</dt><dd>hard</dd>" in shown and "Set by the administrator." in shown
-    assert "Changed settings apply at the next restart" in shown
+    assert "Changed settings apply at the next start" in shown
     options = text(site.get("/s/main/options", maintainer()))
     assert '<option value="hard" selected>hard</option>' in options
     assert '<option value="12" selected>12</option>' in options

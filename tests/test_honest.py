@@ -167,7 +167,7 @@ def test_every_detail_has_its_texts() -> None:
 def test_changed_settings_offer_the_restart_while_the_server_runs(site: Portal) -> None:
     status(site, settings={"values": {"difficulty": "hard"}, "restart_pending": True})
     page = text(site.get("/s/main/", maintainer()))
-    pending = page.split("Changed settings apply at the next restart")[1].split("</section>")[0]
+    pending = page.split("Changed settings apply at the next start")[1].split("</section>")[0]
     assert "Restart now to apply" in pending and 'action="/server/restart"' in pending
     status(site, {"state": "sleeping", "players": []}, settings={"restart_pending": True})
     sleeping = text(site.get("/s/main/", maintainer()))
