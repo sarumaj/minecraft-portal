@@ -8,6 +8,10 @@ Unreleased section.
 
 ## Unreleased
 
+### Changed
+
+- **files:** the files page shows the files as a tree instead of one long list: a folder each (`world/datapacks/` as one), with how many files it holds, its folders before its files, each file's size at the right; the top folders open, the others closed. With the script the tab keeps the folders as they were opened or closed, also when the page loads again, and offers "Open all folders" and "Close all folders". The host's `index.json` is unchanged.
+
 ### Fixed
 
 - **lists:** a list's buttons keep to one place at each row's right edge (the mods list's "Versions" and "Remove…", the search's "Add…", Modrinth's modpacks' "Versions", and every other list), whatever the row's text; on a narrow screen they go below the text, still at the right.

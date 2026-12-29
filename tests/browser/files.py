@@ -5,6 +5,7 @@ the host would. The standard library alone: it runs in the portal's image and in
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -26,6 +27,7 @@ PER_SERVER = (
     "server-logs",
     "server-stats",
     "mods",
+    "server-files",
 )
 SHARED = ("branding", "control", "control-status", "servers-status", "people", "server-requests")
 # oscar: an admin; alice: a player (on main alone: creative is milo's to manage).
@@ -68,6 +70,7 @@ def lay_out(root: Path) -> None:
         partial.write_text(f"[10:00:00] [Server thread/INFO]: {server} started\n")
         os.replace(partial, log)
     mods(root)
+    server_files(root)
 
 
 def servers_status(root: Path) -> None:
@@ -115,6 +118,18 @@ def mods(root: Path) -> None:
     ]
     content = {"v": 1, "instance": INSTANCES["main"], "updated": stamp(), "by": "oscar", "mods": entries}
     write(root / "mods" / "main" / "mods.json", content)
+def server_files(root: Path) -> None:
+    """main's files as the host copies them: config/ with two folders, and a data pack."""
+    base = root / "server-files" / "main"
+    entries: list[dict[str, Any]] = []
+    for path in ("config/lithium.properties", "config/voicechat/voicechat-server.properties", "config/a/b/deep.toml"):
+        data = f"# {path}\n".encode()
+        target = base / "tree" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        entries.append({"path": path, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "text": True})
+    entries.append({"path": "world/datapacks/terralith.zip", "size": 9_000_000, "sha256": "a" * 64, "text": False})
+    write(base / "index.json", {"v": 1, "instance": INSTANCES["main"], "updated": stamp(), "files": entries})
 
 
 def control_status(

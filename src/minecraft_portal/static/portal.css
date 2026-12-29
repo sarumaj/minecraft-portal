@@ -272,6 +272,16 @@ ul.items > li:first-child{border-top:0;padding-top:.3rem}
 ul.items > li > .lead{flex:1 1 14rem;min-width:0}
 ul.items > li > .actions{margin-left:auto;justify-content:flex-end}
 
+/* ---------- the files page's tree: a folder per <details>, its count beside its name ---------- */
+.tree-folder > summary{cursor:pointer;padding:.55rem 0;font-weight:700;overflow-wrap:anywhere}
+.tree-folder > summary code{font-weight:700}
+.tree-count{font-weight:400;color:var(--muted)}
+/* a file's path as the file page's heading wraps on a phone */
+#h-file code{overflow-wrap:anywhere}
+.tree-body{margin-left:.45rem;padding-left:1rem;border-left:3px dotted var(--line)}
+.tree-body > ul.items > li{padding:.45rem 0;border-top-width:2px}
+.tree-body > ul.items > li:first-child{padding-top:.3rem}
+
 /* ---------- faces: a blocky head from the name's initials ---------- */
 .face{--hair:#3b2416;--skin:#e0ac7e;flex:none;display:inline-grid;place-items:end center;width:2.75rem;height:2.75rem;padding-bottom:.2rem;
   font:700 .7rem/1 var(--pixel-font);color:#1d140c;background:linear-gradient(#1d140c,#1d140c) 24% 44%/18% 12% no-repeat,linear-gradient(#1d140c,#1d140c) 76% 44%/18% 12% no-repeat,linear-gradient(var(--hair) 0 30%,var(--skin) 30%);border:3px solid var(--edge);
