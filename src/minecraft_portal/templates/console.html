@@ -18,9 +18,10 @@
 </ul>
 {% elif not sent %}<p class="muted">{{ t("console_none") }}</p>{% endif %}
 {% endmacro %}
-{% macro card() %}
+{% macro card(note="") %}
 <section class="card" aria-labelledby="h-console">
 <div class="card-head">{{ icon("gear") }}<h2 id="h-console">{{ t("console_heading") }}</h2></div>
+{% if note %}<p class="callout" role="status">{{ icon("check" if note in done else "cross") }}<span>{{ t("m_" + note) }}</span></p>{% endif %}
 <p class="muted">{{ t("console_intro_full" if console_full else "console_intro_manager") }}</p>
 {% if not console_full %}<p class="hint">{{ t("console_allowed", commands=manager_commands | join(", ")) }}</p>{% endif %}
 <p class="hint">{{ t("console_state_hint") }}</p>
@@ -34,7 +35,7 @@
 </form>
 {% endif %}
 <h3>{{ t("console_recent") }}</h3>
-<div data-live="{{ console_href }}" data-every="5" data-topic="console">{{ history(commands, sent) }}</div>
+<div class="console-recent" data-live="{{ console_href }}" data-every="5" data-topic="console">{{ history(commands, sent) }}</div>
 </section>
 {% endmacro %}
 {% if part %}{{ history(commands, sent) }}{% endif %}

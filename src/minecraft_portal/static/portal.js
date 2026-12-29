@@ -511,7 +511,10 @@
             return;
           }
           const focused = before !== null && before.contains(document.activeElement);
+          // A part that scrolls itself (the console's answers) stays where its reader left it.
+          const scrolled = box.scrollTop;
           box.replaceChildren(...parsed.body.childNodes);
+          box.scrollTop = scrolled;
           delete box.dataset.behind;
           if (from) {
             // The log as the portal has it now: the stream goes on from where it ends.

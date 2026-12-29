@@ -4203,7 +4203,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             command = console.checked(typed, role)
         except control.ControlRefused as refusal_key:
             audit(f"refused {refusal_key}", typed)
-            return back(here, "log", str(refusal_key))
+            return at_console(back(here, "log", str(refusal_key)))
 
         def check(status: control.Status) -> None:
             if not status.running:
@@ -4216,7 +4216,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         )
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(answer.headers.get("Location", "")).query)
         audit("sent" if "c" in query else f"refused {query.get('m', ['?'])[0]}", command)
-        return answer
+        return at_console(answer)
 
     def post_backup(self) -> Response:
         """A backup of the server's world now, by its manager or a maintainer (control)."""
@@ -4965,6 +4965,14 @@ def client() -> str:
         return str(ipaddress.ip_address(request.headers.get("X-Real-Ip", "").strip()))
     except ValueError:
         return request.remote_addr or ""
+
+
+def at_console(answer: Response) -> Response:
+    """A console form's answer: to the log page's console card (#h-console), so its answer and the
+    form are in view."""
+    if answer.headers.get("Location", "").startswith("/s/"):
+        answer.headers["Location"] += "#h-console"
+    return answer
 
 
 def back(here: Here, page: str, key: str, request_id: str = "") -> Response:

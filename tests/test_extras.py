@@ -269,7 +269,12 @@ def share(site: Portal, headers: dict[str, str], **form: str) -> str:
 def test_a_manager_shares_the_redacted_log_and_takes_it_down(sharing: list[tuple[str, str, Any]], site: Portal) -> None:
     page = text(site.get("/s/creative/log", family("milo")))
     assert "Share the log" in page and 'name="confirm" value="1" required' in page
+    # The log, then the console (used often), then the share (rare).
+    assert page.index('id="h-log"') < page.index('id="h-console"') < page.index('id="h-share"')
     assert share(site, family("milo")) == "/s/creative/log?m=share_confirm" and not sharing
+    # A share's answer stays at the top of the page, not in the console.
+    refused = text(site.get("/s/creative/log?m=share_confirm", family("milo")))
+    assert refused.index("Tick that you know") < refused.index('id="h-log"')
     assert share(site, family("milo"), confirm="1") == "/s/creative/log?m=share_done"
     method, url, body = sharing[0]
     assert (method, url) == ("POST", "https://api.mclo.gs/1/log") and body["source"] == "minecraft-portal"
