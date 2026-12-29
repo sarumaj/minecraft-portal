@@ -73,8 +73,9 @@ def lay_out(root: Path) -> None:
     server_files(root)
 
 
-def servers_status(root: Path) -> None:
-    """The host's servers-status: main (oscar's) and creative (oscar's, managed by milo), active."""
+def servers_status(root: Path, **changes: dict[str, Any]) -> None:
+    """The host's servers-status: main (oscar's) and creative (oscar's, managed by milo), active;
+    changes: a server's id to fields of its entry changed (check_layout.py: kind, tier_change)."""
     entries = {
         server: {
             "instance": instance,
@@ -88,6 +89,7 @@ def servers_status(root: Path) -> None:
             "managers": ["milo"] if server == "creative" else [],
             "stale_grants": [],
             **({"mods": {"loader": "fabric", "minecraft": "1.21.11"}} if server == "main" else {}),
+            **changes.get(server, {}),
         }
         for server, instance in INSTANCES.items()
     }

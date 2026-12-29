@@ -962,7 +962,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         found = next((item for item in every.requests if item.id == asked), None)
         if found is None or (server_id and found.server != server_id):
             return ui.Outcome("unseen")
-        return ui.Outcome(found.state, found.message)
+        return ui.Outcome(found.state, ui.lifecycle_message(found.action, found.message))
 
     def token(self, here: Here, purpose: str, allowed: bool = True) -> str:
         """A form's token for the person, "" when the form is not to be shown (not allowed, or
@@ -5245,6 +5245,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         "fold_above": ui.FOLD_ABOVE,
         "paged": paged,
         "folder_key": pages.folder_key,
+        "lifecycle_message": ui.lifecycle_message,
     }
     cast(dict[str, Any], app.jinja_env.globals).update(helpers)
     static = pathlib.Path(__file__).parent / "static"

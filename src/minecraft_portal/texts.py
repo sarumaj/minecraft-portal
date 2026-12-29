@@ -1310,6 +1310,10 @@ TEXTS: dict[str, str] = {
     "srv_not_found": "There is no such server.",
     "srv_grace_over": "Its grace period is over.",
     "srv_not_allowed": "Not allowed: the host does not do this for this server, or not for the person who asked.",
+    "srv_not_allowed_tier": (
+        "Not allowed: the host does not change this server's memory from here (its configuration is"
+        " the host's own, or the tier is not offered); ask the administrator."
+    ),
     "srv_busy": "The server was busy; try again in a few minutes.",
     "srv_error": "Something went wrong; a maintainer has been told.",
     "new_title": "A new server",
@@ -1403,6 +1407,10 @@ TEXTS: dict[str, str] = {
     "host_managed_note": (
         "The host manages this server itself (its own configuration): it cannot be deleted, nor its memory"
         " changed, from here."
+    ),
+    "host_managed_note_tier": (
+        "The host manages this server itself (its own configuration): it cannot be deleted from here; its"
+        " memory can be changed below."
     ),
     "outcome_unseen": "The host has not taken the request yet; this page shows its answer when it comes.",
     "outcome_queued": "The request waits for the host; this page shows its answer when it comes.",

@@ -11,6 +11,7 @@ Unreleased section.
 ### Added
 
 - **lists:** every list that can get long shows 25 rows at a time with one pager under it (Previous, the page numbers, Next; in the same place on every page, disabled at either end; the current page marked with `aria-current`): Modrinth's search results (paged by Modrinth's offset), the mods, a mod's or modpack's versions, a folder's files, the backups, the players online, operators, bans, banned addresses, the whitelist, the mods players need, the join requests waiting, managers, roles, accounts, recent actions, uploaded modpacks, imports, deleted servers and the servers list. The page is in the address (`?<list>-page=N`), so the pager works without script; with it the pages turn without loading again, and the page and filter come back after a reload or a form sent from the list. A list of more than ten gets a filter box (script only) that shows the matching rows from the first page and says how many match. The backups are grouped by day, the mods by kind when a server has more than one.
+- **servers:** the memory tier is offered where the host says it takes one (servers-status `servers.<id>.tier_change`, optional): `true` also on a server the host manages itself (main after its hand-over), `false` nowhere; without the field, as before, on the self-service servers (`kind` `panel`) alone. A tier request the host refused (`not_allowed`) says why: the host does not change that server's memory from here.
 
 ### Changed
 
@@ -23,7 +24,7 @@ Unreleased section.
 ### Fixed
 
 - **confirmations:** one pattern for every action that hurts: Kick, taking back a manager or a role (access and roles pages), disabling an account, taking a shared log down and fetching a modpack from Modrinth now open the red confirmation first, which says what happens (a fetched modpack becomes the newest upload and the server switches to it a few minutes later, after a backup of the world) and whose red button names whom or what it hits ("Kick Player_03", "Disable Sam", "Fetch 2.4.0 and switch"). Switching to Vanilla (Fabric) after typing the server's name is a red button; an account's rename is the same disclosure, plain instead of red.
-
+- **look:** on a phone the top bar's grass edge stays under the bar instead of being drawn across the page one screen down (the bar is no longer sticky there, so the edge kept to the window).
 - **join:** those who decide find the requests waiting right below their own card: their own request form is folded away for them ("Ask for a name to be let in"), as it is for anyone who has asked already ("Ask for another name", so a second click does not send a second request), and "Let a name in" with the server's whitelist comes after the decisions. A whitelist or a list of mods players need of more than 10 is folded with its count; "added on the server" is a short mark, explained once. A request's row says who asked and when once ("asked by alice for themselves, (its date)") instead of twice.
 - **servers:** "Duplicate the server" is no longer offered at the servers' limit or while the host says the disk is too full: the card says why (as `/new` does) instead of a form whose request could only fail.
 - **profile:** a sign-in without a mail address no longer gets crash-mail choices and a Save that could only fail: the hint alone, the form only while a choice made before can be stopped.
