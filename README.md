@@ -1725,6 +1725,12 @@ mails nobody else.
 ![The profile's Crash mails card: crash mails of the servers milo owns go to milo@example.org, and
 the choice never, a server I own crashes, a server I own or manage crashes](docs/screenshots/crash-mails.png)
 
+A sign-in without a mail address gets the hint alone, no choices to save (unless it chose crash
+mails before, which it can still stop):
+
+![The profile's crash mails card without a mail address: the hint that the sign-in has
+none, no form](docs/screenshots/crash-mails-no-address.png)
+
 Every other file is one of a server's, in its folder of each per-function folder (`<id>/`); the
 files are those of 0.4, and everything the portal
 writes for a server names its instance (an added field the host's readers of 0.4 pass over).
@@ -2082,6 +2088,14 @@ bans start empty, and its access is the new owner's alone. The docker backend's 
 
 ![The access page's Duplicate the server card: what is copied and what starts empty, the new
 server's name and title, and Duplicate](docs/screenshots/duplicate.png)
+
+At the servers' limit (or with the disk too full) the card says why instead of offering a copy
+that could only fail:
+
+![The access page's Duplicate the server card at the limit: There are as many servers as there
+may be: delete one first](docs/screenshots/duplicate-limit.png)
+
+![The same card on a phone](docs/screenshots/duplicate-limit-phone.png)
 
 At most five requests may be unfinished (no state, `queued` or `running`, by `servers-status`'s
 `requests`), and the same one (action, server, person) only once. The checks and the write hold

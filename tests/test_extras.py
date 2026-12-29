@@ -455,3 +455,21 @@ def test_an_owner_who_is_no_admin_duplicates(site: Portal) -> None:
     status_with(site, duplicate=True)
     assert duplicate(site, family("alice")).startswith("/s/creative/access?m=duplicate_asked")
     assert requests_written(site)[0]["by"] == "alice"
+
+
+def test_duplicate_is_not_offered_at_the_servers_limit(site: Portal) -> None:
+    status_with(site, duplicate=True, limits={"max_existing": 2})
+    shown = text(site.get("/s/creative/access", maintainer()))
+    assert "There are as many servers as there may be: delete one first." in shown
+    assert 'action="/servers/duplicate"' not in shown
+
+
+def test_crash_mails_offer_nothing_to_save_without_an_address(site: Portal) -> None:
+    (site.root / "profiles").mkdir()
+    site.view = portal.create_app(make_config(site.root, "view", profiles_dir=site.root / "profiles"))
+    status_with(site, crash_mails=True)
+    # oscar's sign-in names no address and he chose nothing: the hint, no form.
+    shown = text(site.get("/profile", maintainer()))
+    assert "Crash mails" in shown and 'action="/profile/notify"' not in shown
+    # With an address the choices and Save are there.
+    assert 'action="/profile/notify"' in text(site.get("/profile", family("milo")))
