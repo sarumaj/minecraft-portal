@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from conftest import INSTANCES, NOW, Portal, family, maintainer, servers_status, stranger, text
+from conftest import INSTANCES, NOW, Portal, family, maintainer, servers_status, stranger, text, untimed
 
 from minecraft_portal import control
 from minecraft_portal.imports import stamp
@@ -174,7 +174,7 @@ def test_a_start_that_replaces_waits_for_the_hosts_sleep_time(site: Portal) -> N
     # Kept awake: the host's sleeps_at is later than empty_since plus 15 minutes.
     status(site, {"sleeps_at": stamp(NOW + 40 * 60)})
     shown = text(site.get("/s/creative/", family("milo")))
-    assert f"at about {stamp(NOW + 40 * 60)[:10]} {stamp(NOW + 40 * 60)[11:16]} UTC" in shown
+    assert f"at about {stamp(NOW + 40 * 60)[:10]} {stamp(NOW + 40 * 60)[11:16]} UTC" in untimed(shown)
 
 
 def test_a_start_by_a_player_joining_names_the_player(site: Portal) -> None:

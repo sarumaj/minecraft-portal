@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from conftest import (
+    untimed,
     INSTANCES,
     CONTROL_PATHS,
     NOW,
@@ -77,7 +78,7 @@ def test_everyone_signed_in_sees_the_state_who_is_online_the_version_and_the_pac
     assert 'lg" aria-hidden="true">A1</span>Alex_1' in shown and ">B2</span>Bob_2" in shown
     assert "<dt>Minecraft</dt><dd>1.21.11</dd>" in shown
     assert '<dt>Modpack</dt><dd><a href="/s/main/packs">ourpack-1.3.mrpack</a></dd>' in shown
-    assert "<dd>15 minutes without players</dd>" in shown and "As of 2026-12-14 10:00 UTC." in shown
+    assert "<dd>15 minutes without players</dd>" in shown and "As of 2026-12-14 10:00 UTC." in untimed(shown)
     # Running: nothing to start; the family has no stop, restart, players or settings.
     assert 'action="/server/start"' not in shown
     for action in ("/server/stop", "/server/restart", "/server/players", "/server/settings"):

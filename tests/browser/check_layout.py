@@ -7,7 +7,8 @@ every setting is on the options page, saved by one button in a card; a long list
 time with its pager under it and a filter above, turned without the portal asked again, the page
 kept through a reload and a form sent from the list, and another page asked for without script;
 the tier is offered where the host says it takes one; the review's small fixes (a computer's nav
-on its own row, wider pages for long rows, the console's prompt, a phone's big button) hold.
+on its own row, wider pages for long rows, the console's prompt, a phone's big button) hold; the
+times are shown in the browser's zone.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -393,6 +394,27 @@ class Polish(Browsing):
         assert label
         # One line of text: the button no higher than its minimum (3.75rem).
         self.assertLessEqual(label["height"], 3.75 * 16 + 1)
+
+
+class LocalTimes(Browsing):
+    """The times in the browser's zone; UTC without the script."""
+
+    def first_time(self, zone: str, script: bool = True) -> tuple[str, str]:
+        assert BROWSER is not None
+        context = BROWSER.new_context(timezone_id=zone, java_script_enabled=script)
+        self.addCleanup(context.close)
+        context.add_cookies([{"name": "as", "value": "oscar", "url": PORTAL}])
+        page = context.new_page()
+        page.goto(PORTAL + "/s/main/backups")
+        shown = page.locator("#list-backups > li:not(.group-head) time").first
+        return shown.inner_text(), shown.get_attribute("title") or ""
+
+    def test_a_time_is_shown_in_the_browser_s_zone(self) -> None:
+        many(ROOT)
+        # The newest backup: 2026-12-14 23:00 UTC, the next day in Berlin (UTC+1 in winter).
+        self.assertEqual(self.first_time("Europe/Berlin"), ("2026-12-15 00:00", "2026-12-14 23:00 UTC"))
+        self.assertEqual(self.first_time("America/New_York"), ("2026-12-14 18:00", "2026-12-14 23:00 UTC"))
+        self.assertEqual(self.first_time("Europe/Berlin", script=False), ("2026-12-14 23:00 UTC", ""))
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from conftest import (
+    untimed,
     INSTANCES,
     NOW,
     PEOPLE,
@@ -380,7 +381,7 @@ def test_a_deleted_server_is_listed_and_brought_back_while_its_name_is_free(site
     }
     status_with(site, deleted=deleted)
     shown = page(site, "/deleted", maintainer())
-    assert "<strong>old</strong>" in shown and "gone for good after 2026-12-28 10:00 UTC" in shown
+    assert "<strong>old</strong>" in shown and "gone for good after 2026-12-28 10:00 UTC" in untimed(shown)
     assert f'name="instance" value="{GONE}"' in shown and f'value="{"1" * 32}"' not in shown
     assert "Another server has its name now." in shown
     assert 'href="/deleted"' in page(site, "/servers", maintainer())
@@ -689,7 +690,7 @@ def test_a_family_member_stops_it_only_once_it_has_been_empty_a_while(site: Port
     )
     running(site, 0, 1)
     shown = page(site, "/s/creative/", family("milo"))
-    assert "Stop Minecraft" not in shown and "at about 2026-12-14 10:14 UTC" in shown
+    assert "Stop Minecraft" not in shown and "at about 2026-12-14 10:14 UTC" in untimed(shown)
     running(site, 0, 3)
     assert "Stop Minecraft and start this one" in page(site, "/s/creative/", family("milo"))
     assert location(site.post("/server/start", family("milo"), server="creative", **replace)).endswith("replace_asked")

@@ -11,6 +11,7 @@ import dataclasses
 import io
 import json
 import pathlib
+import re
 import urllib.parse
 import zipfile
 from typing import Any, cast
@@ -415,3 +416,8 @@ def world_zip(extra: dict[str, bytes] | None = None) -> bytes:
 
 def text(response: Reply) -> str:
     return response.body.decode()
+
+
+def untimed(html: str) -> str:
+    """A page's HTML without its times' <time> tags (ui.time_tag): their UTC text alone."""
+    return re.sub(r"</?time\b[^>]*>", "", html)

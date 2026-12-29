@@ -59,7 +59,7 @@
 {% if woken %}<p class="hint">{{ t("woken_by_join", player=woken.player, date=when(woken.created)) if woken.by_join else t("woken_by", user=woken.by or "?", date=when(woken.created)) }}</p>{% endif %}
 {% endif %}
 {% if sleep %}
-<p class="callout">{{ icon("bed") }}<span>{{ t("sleeps_at", at=sleep.at, minutes=sleep.minutes) }}{% if sleep.awake_until and sleep.awake_until != sleep.at %} {{ t("sleeps_awake", at=sleep.awake_until) }}{% endif %}</span></p>
+<p class="callout">{{ icon("bed") }}<span>{{ t("sleeps_at", at=when(sleep.at_time, true), minutes=sleep.minutes) }}{% if sleep.awake_until and sleep.awake_until != sleep.at %} {{ t("sleeps_awake", at=when(sleep.awake_time, true)) }}{% endif %}</span></p>
 {% if awake_token %}<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ awake_token }}">{% include "ids.html" %}
 <input type="hidden" name="awake" value="1"><button class="quiet small">{{ icon("clock") }} {{ t("keep_awake", minutes=awake_minutes) }}</button></form>{% endif %}
 {% endif %}

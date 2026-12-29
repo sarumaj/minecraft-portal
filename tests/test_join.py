@@ -12,7 +12,7 @@ import json
 from typing import Any, cast
 
 import pytest
-from conftest import NOW, PEOPLE, SECRET, Portal, handle, people, routes_of, family, maintainer, stranger, text
+from conftest import NOW, PEOPLE, SECRET, Portal, handle, people, routes_of, family, maintainer, stranger, text, untimed
 
 from minecraft_portal import app as portal
 from minecraft_portal import signup
@@ -373,7 +373,7 @@ def test_those_who_decide_find_the_decisions_before_their_own_form_and_the_white
     assert '<details class="fold"><summary>Ask for a name to be let in</summary>' in shown
     assert shown.index("Waiting for a decision") < shown.index('id="h-direct"')
     # The request said once, with its date, in the "asked by" line.
-    assert "asked by alice for themselves, 2026-" in shown and "asked by alice, " not in shown
+    assert "asked by alice for themselves, 2026-" in untimed(shown) and "asked by alice, " not in shown
     # A family member who has not asked sees the form open; once asked, "Ask for another name".
     assert '<details class="fold" open><summary>Ask for a name to be let in</summary>' in text(
         site.get("/s/main/join", family("bob"))
