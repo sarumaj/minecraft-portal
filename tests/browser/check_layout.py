@@ -86,6 +86,33 @@ class Layout(unittest.TestCase):
                 button.focus()
                 self.assertTrue(button.evaluate("(element) => element === document.activeElement"))
 
+    def test_a_confirmation_opened_in_a_row_keeps_the_row_s_buttons_together(self) -> None:
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/mods", size)
+                row = page.locator(ROWS).first
+                versions = row.locator("> .actions > a.button")
+                summary = row.locator("details.confirm > summary")
+                summary.click()
+                body = row.locator(".confirm-body")
+                self.assertTrue(body.is_visible())
+                edge, box, button, opened = (
+                    row.bounding_box(),
+                    summary.bounding_box(),
+                    versions.bounding_box(),
+                    body.bounding_box(),
+                )
+                assert edge and box and button and opened
+                # "Versions" and "Keep it" on one line at the row's right edge, the question below.
+                self.assertAlmostEqual(box["y"], button["y"], delta=1)
+                self.assertLess(button["x"], box["x"])
+                self.assertAlmostEqual(box["x"] + box["width"], edge["x"] + edge["width"], delta=1)
+                self.assertGreaterEqual(opened["y"], box["y"] + box["height"])
+                # Closed again by the keyboard.
+                summary.focus()
+                page.keyboard.press("Enter")
+                self.assertFalse(body.is_visible())
+
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0], "-v"])
