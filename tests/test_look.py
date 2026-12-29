@@ -84,8 +84,10 @@ def test_the_maintainers_area_is_set_apart_below_the_status(site: Portal) -> Non
     initials, colour = ui.face("Sunny_Builder")
     assert f'<span class="face {colour} lg" aria-hidden="true">{initials}</span>Sunny_Builder' in shown
     assert '<span class="xp x2" aria-hidden="true">' in shown
-    # When each setting applies.
-    assert '<span class="when now">' in shown and '<span class="when later">' in shown
+    # The settings as they are, changed on the options page; there, when each applies.
+    assert '<a class="button quiet" href="/s/main/options">' in shown
+    options = page(site, "/s/main/options", maintainer())
+    assert '<span class="when now">' in options and "These apply at the server&#39;s next start." in options
 
 
 class Confirmations(HTMLParser):

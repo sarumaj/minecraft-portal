@@ -209,8 +209,9 @@ def test_the_server_that_runs_is_named_on_the_others_page(site: Portal) -> None:
 def test_a_manager_runs_their_server_and_no_other(site: Portal) -> None:
     control_status(site, creative={"server": {"state": "online", "players": ["Alex_1"], "updated": STAMP}})
     shown = page(site, "/s/creative/", family("milo"))
-    for action in ("/server/stop", "/server/restart", "/server/players", "/server/settings"):
+    for action in ("/server/stop", "/server/restart", "/server/players"):
         assert f'action="{action}"' in shown
+    assert 'action="/server/settings?page=options"' in page(site, "/s/creative/options", family("milo"))
     assert 'action="/server/stop"' not in page(site, "/s/main/", family("milo"))
     response = site.post("/server/stop", family("milo"), server="creative")
     assert response.headers["location"].split("&c=")[0] == "/s/creative/?m=stop_asked"

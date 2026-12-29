@@ -435,7 +435,7 @@ details.fold > summary:hover{color:var(--accent)}
 .start + .hint{margin-bottom:.5rem}
 
 /* facts: version, modpack, owner */
-.facts{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem;margin:.75rem 0 0}
+.facts{display:grid;grid-template-columns:fit-content(55%) minmax(0,1fr);gap:.35rem 1rem;margin:.75rem 0 0}
 .facts dt{color:var(--muted)}
 .facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 

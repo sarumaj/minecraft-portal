@@ -1004,21 +1004,21 @@ TEXTS: dict[str, str] = {
     "ctl_unknown_player": "The server has no data for that player.",
     "nobody_banned": "Nobody is banned.",
     "settings_heading": "Settings",
-    "settings_hint": (
-        "The difficulty and the default game mode apply at once; the others at the server's next restart."
-        " What the administrator sets cannot be changed here."
-    ),
+    "settings_change": "Change them on Options",
+    "setting_not_known": "not known yet",
     "settings_pending": "Changed settings apply at the next restart",
     # The options page (server.properties beyond the server page's settings).
     "nav_options": "Options",
     "options_title": "Options",
-    "options_intro": (
-        "More of the server's settings. Each applies at the server's next start; the server page has the"
-        " difficulty, the game mode, PvP, the distances and the most players."
+    "options_intro": "Every setting of the server, saved together by the button at the end.",
+    "options_basics": "The basics",
+    "options_basics_when": (
+        "The difficulty and the default game mode apply at once; the others at the server's next start."
+        " What the administrator sets cannot be changed here."
     ),
+    "options_group_when": "These apply at the server's next start.",
     "options_read": "As the server's own server.properties says ({time}).",
     "options_not_read": "The server's own server.properties is not known yet: the values asked for are shown.",
-    "options_none": "This server's version has none of these options.",
     "options_game": "Game",
     "options_world": "World",
     "options_look": "Server list",
@@ -1081,10 +1081,10 @@ TEXTS: dict[str, str] = {
     "setting_view_distance": "View distance (chunks)",
     "setting_simulation_distance": "Simulation distance (chunks)",
     "setting_max_players": "Most players at once",
-    "setting_unknown": "(not known)",
+    # A setting whose value the host has not reported: left as it is unless another is chosen.
+    "setting_unknown": "(as the server has it)",
     "setting_locked": "Set by the administrator.",
     "setting_now": "Applies at once.",
-    "setting_next_start": "Applies at the next restart.",
     "value_peaceful": "peaceful",
     "value_easy": "easy",
     "value_normal": "normal",

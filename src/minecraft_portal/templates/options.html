@@ -1,5 +1,10 @@
-{#- A server's options page (server.settings: its managers and the maintainers): the settings of
-    server.properties beyond the server page's, in groups (groups: control.options_of), each with
+{#- A server's options page (server.settings: its managers and the maintainers): every setting of
+    the server, in one form saved by the button in its last card: first the basics (settings:
+    control.SETTINGS, the server's values server.settings; difficulty and game mode apply at once,
+    live_settings), then the settings of server.properties in groups (groups: control.options_of),
+    each group saying once when its changes apply and a field only what differs (set by the
+    administrator, a value asked for that applies at the next start); a field's hint below it, so
+    the fields of a row line up. Each with
     the value the server has now (its own server.properties when the host reports it) and the one
     asked for that applies at the next start; the message of the day with a preview of its
     formatting codes; command blocks switched on by owners and admins alone (command_blocks). The
@@ -46,17 +51,35 @@
 {% endif %}
 </section>
 {% endif %}
-{% if groups %}
 <form method="post" action="/server/settings?page=options"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
+<section class="card" aria-labelledby="h-options-basics">
+<div class="card-head"><h2 id="h-options-basics">{{ t("options_basics") }}</h2></div>
+<p class="hint">{{ t("options_basics_when") }}</p>
+<div class="settings">
+{% for key, values in settings.items() %}
+{% set chosen = server.settings.get(key, "") %}
+{% set locked = key in server.locked %}
+<label for="set-{{ key }}">{{ t("setting_" + key) }}
+<input type="hidden" name="shown_{{ key }}" value="{{ chosen }}">
+<select id="set-{{ key }}" name="{{ key }}"{% if locked or not settings_token %} disabled{% endif %}{% if locked %} aria-describedby="set-{{ key }}-why"{% endif %}>
+{% if not chosen %}<option value="" selected>{{ t("setting_unknown") }}</option>{% endif %}
+{% for value in values %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ t("value_" + value) if not value.isdigit() else value }}</option>{% endfor %}
+</select>
+{% if locked %}<span class="when locked" id="set-{{ key }}-why">{{ icon("lock") }} {{ t("setting_locked") }}</span>
+{%- elif key in live_settings %}<span class="when now">{{ icon("check") }} {{ t("setting_now") }}</span>{% endif %}</label>
+{% endfor %}
+</div>
+{% if settings_token and not groups %}<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div>{% endif %}
+</section>
 {% for group, options in groups %}
 <section class="card" aria-labelledby="h-options-{{ group }}">
 <div class="card-head"><h2 id="h-options-{{ group }}">{{ t("options_" + group) }}</h2></div>
+<p class="hint">{{ t("options_group_when") }}</p>
 <div class="settings">
 {% for option in options %}
 {% set id = "opt-" + option.key %}
 {% set disabled = option.locked or not settings_token %}
 <label for="{{ id }}"{% if option.key in ("motd", "resource_pack") %} class="wide"{% endif %}>{{ t("option_" + option.key) }}
-{%- if option.key in hinted %}<small>{{ t("option_" + option.key + "_hint") }}</small>{% endif %}
 <input type="hidden" name="shown_{{ option.key }}" value="{{ option.value }}">
 {% if option.key == "motd" %}
 <textarea id="{{ id }}" name="motd" rows="2" maxlength="{{ motd_max }}" spellcheck="false"{% if disabled %} disabled{% endif %}>
@@ -71,8 +94,8 @@
 </select>
 {% endif %}
 {% if option.locked %}<span class="when locked">{{ icon("lock") }} {{ t("setting_locked") }}</span>
-{%- elif option.asked is not none %}<span class="when later">{{ icon("clock") }} {{ t("option_asked", value=t("value_" + option.current) if option.current in ("true", "false") else (option.current or t("option_none"))) }}</span>
-{%- else %}<span class="when later">{{ icon("clock") }} {{ t("setting_next_start") }}</span>{% endif %}
+{%- elif option.asked is not none %}<span class="when later">{{ icon("clock") }} {{ t("option_asked", value=t("value_" + option.current) if option.current in ("true", "false") else (option.current or t("option_none"))) }}</span>{% endif %}
+{%- if option.key in hinted %}<small class="hint">{{ t("option_" + option.key + "_hint") }}</small>{% endif %}
 {% if option.key == "enable_command_block" and not command_blocks %}<small class="hint">{{ t("option_command_blocks_owners") }}</small>{% endif %}
 {% if option.key == "motd" and option.current %}<span class="hint">{{ t("motd_preview") }} {{ preview(option.current) }}</span>
 {% if option.asked %}<span class="hint">{{ t("motd_asked") }} {{ preview(option.asked) }}</span>{% endif %}{% endif %}
@@ -83,12 +106,10 @@
 <p class="muted">{{ t("motd_codes_hint", line=motd_line) }}</p>
 <ul class="motd-legend">{% for code in "0123456789abcdeflmnor" %}<li><code>§{{ code }}</code> <span class="mc-{{ code }}">{{ t("motd_code_" + code) }}</span></li>{% endfor %}</ul>
 </details>{% endif %}
+{% if loop.last and settings_token %}<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div>{% endif %}
 </section>
 {% endfor %}
-{% if settings_token %}<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div>{% endif %}
 </form>
-{% else %}<section class="card"><p class="muted">{{ t("options_none") }}</p></section>
-{% endif %}
 {% if server.gamerules is not none %}
 <section class="card" aria-labelledby="h-rules">
 <div class="card-head">{{ icon("sliders") }}<h2 id="h-rules">{{ t("rules_heading") }}</h2></div>
@@ -99,12 +120,13 @@
 <div class="settings">
 {% for rule in rules %}
 {% set id = "rule-" + rule.name %}
-<label for="{{ id }}">{{ t("rule_" + rule.known) }}<small><code>{{ rule.name }}</code>{% if rule.span is not none %} · {{ t("rule_range", least=rule.span[0], most=rule.span[1]) }}{% endif %}</small>
+<label for="{{ id }}">{{ t("rule_" + rule.known) }}
 <input type="hidden" name="shown_rule_{{ rule.name }}" value="{{ rule.value }}">
 {% if rule.span is none %}<select id="{{ id }}" name="rule_{{ rule.name }}"{% if not settings_token %} disabled{% endif %}>
 {% for value in ("true", "false") %}<option value="{{ value }}"{% if value == rule.value %} selected{% endif %}>{{ t("value_" + value) }}</option>{% endfor %}</select>
 {% else %}<input type="number" id="{{ id }}" name="rule_{{ rule.name }}" value="{{ rule.value }}" min="0" step="1"{% if not settings_token %} disabled{% endif %}>
 {% endif %}
+<small class="hint"><code>{{ rule.name }}</code>{% if rule.span is not none %} · {{ t("rule_range", least=rule.span[0], most=rule.span[1]) }}{% endif %}</small>
 </label>
 {% endfor %}
 </div>
