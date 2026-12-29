@@ -132,7 +132,7 @@ def test_the_servers_list_shows_the_version_and_loader(site: Portal) -> None:
 def test_the_servers_list_shows_vanilla_from_current_txt(site: Portal) -> None:
     control_status(site, version="1.21.11")
     current(site, "The server runs vanilla 1.21.11")
-    assert "Minecraft 1.21.11 · Vanilla" in page(site, "/servers")
+    assert "Minecraft 1.21.11 · Vanilla (Fabric)" in page(site, "/servers")
 
 
 def test_the_servers_list_shows_nothing_when_nothing_is_known(site: Portal) -> None:
@@ -154,7 +154,7 @@ def test_the_server_page_says_vanilla_needs_no_mods(site: Portal) -> None:
     control_status(site, software="vanilla", version="26.1", pack="")
     body = page(site, "/s/main/")
     assert "<dt>Minecraft</dt><dd>26.1</dd>" in body
-    assert "Vanilla (no mods: a normal Java client joins)" in body
+    assert "Vanilla (Fabric) (only the essentials: vanilla clients can join, Fabric mods can be added)" in body
 
 
 def test_the_pack_page_names_vanilla_and_lets_every_upload_go(site: Portal) -> None:
@@ -164,7 +164,7 @@ def test_the_pack_page_names_vanilla_and_lets_every_upload_go(site: Portal) -> N
     (site.packs_dir / "VANILLA.json").write_text('{"v": 1, "version": ""}')
     os.utime(site.packs_dir / "VANILLA.json", (2_000_000, 2_000_000))
     body = page(site, "/s/main/packs", maintainer())
-    assert "The server runs vanilla Minecraft 1.21.11, without a modpack" in body
+    assert "The server runs Vanilla (Fabric) 1.21.11, without a modpack" in body
     assert "badge_next" not in body and ">next<" not in body
     assert 'name="name" value="Family 1.0.mrpack"' in body
 
@@ -184,7 +184,7 @@ def test_the_pack_page_says_the_server_goes_to_vanilla(site: Portal) -> None:
     (site.packs_dir / "VANILLA.json").write_text('{"v": 1, "version": ""}')
     os.utime(site.packs_dir / "VANILLA.json", (2_000_000, 2_000_000))
     body = page(site, "/s/main/packs")
-    assert "The server switches to vanilla Minecraft" in body
+    assert "The server switches to Vanilla (Fabric)" in body
     assert "Minecraft 1.21.11 · Fabric" in body
 
 

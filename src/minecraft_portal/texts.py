@@ -45,10 +45,10 @@ TEXTS: dict[str, str] = {
     "current_heading": "The server runs",
     "no_current": "The server has no modpack yet.",
     "vanilla_current": (
-        "The server runs vanilla Minecraft {version}, without a modpack: a normal Minecraft Java client joins it,"
-        " no mods needed."
+        "The server runs Vanilla (Fabric) {version}, without a modpack: Fabric with only the essentials. Vanilla"
+        " clients can join, and you can add Fabric mods."
     ),
-    "vanilla_next_hint": "The server switches to vanilla Minecraft, without a modpack, after a backup of the world.",
+    "vanilla_next_hint": "The server switches to Vanilla (Fabric), without a modpack, after a backup of the world.",
     "paper_next_hint": "The server switches to Paper, without a modpack, after a backup of the world.",
     "purpur_next_hint": "The server switches to Purpur, without a modpack, after a backup of the world.",
     "paper_current": (
@@ -63,11 +63,15 @@ TEXTS: dict[str, str] = {
     "unknown_current": "Which modpack the server runs is not known yet.",
     "vanilla_heading": "Run without a modpack",
     "vanilla_intro": (
-        "Vanilla is Minecraft without mods; Paper and Purpur are faster servers for plugins (where the server"
-        " offers them). A normal Minecraft Java client joins each. The server switches after a backup of the"
+        "Vanilla (Fabric) is Fabric with only the essentials: vanilla clients can join, and you can add Fabric"
+        " mods. Paper and Purpur are faster servers for plugins (where the server offers them). A normal"
+        " Minecraft Java client joins each. The server switches after a backup of the"
         " world; an upload after this choice runs the modpack again. Choosing a newer version here updates it."
     ),
     "vanilla_version_label": "Software and Minecraft version",
+    "vanilla_help": (
+        "Vanilla (Fabric): Fabric with only the essentials. Vanilla clients can join, and you can add Fabric mods."
+    ),
     "switch_confirm_label": "Type the server's name to confirm: {name}",
     "vanilla_newest": "the newest the server supports",
     "vanilla_button": "Switch",
@@ -619,11 +623,11 @@ TEXTS: dict[str, str] = {
     "loader_forge": "Forge",
     "loader_neoforge": "NeoForge",
     "loader_quilt": "Quilt",
-    "loader_vanilla": "Vanilla",
+    "loader_vanilla": "Vanilla (Fabric)",
     "loader_paper": "Paper",
     "loader_purpur": "Purpur",
     "loader_version": "(loader {version})",
-    "vanilla_no_mods": "(no mods: a normal Java client joins)",
+    "vanilla_no_mods": "(only the essentials: vanilla clients can join, Fabric mods can be added)",
     "software_line": "Minecraft {version} · {loader}",
     "fact_software": "Software",
     # The log page (logs.py).
@@ -1299,8 +1303,8 @@ TEXTS: dict[str, str] = {
     "pack_from_none": "none: the software below (upload a modpack later)",
     "new_version_label": "Software and Minecraft version",
     "new_version_hint": (
-        "Without a modpack to copy: vanilla, or Paper or Purpur for plugins where offered; a normal Java client of"
-        " this version joins. A copied modpack brings its own version. Minecraft cannot go back to an older"
+        "Without a modpack to copy: Vanilla (Fabric), or Paper or Purpur for plugins where offered; a normal Java"
+        " client of this version joins. A copied modpack brings its own version. Minecraft cannot go back to an older"
         " version once the world is made."
     ),
     "new_button": "Make the server",

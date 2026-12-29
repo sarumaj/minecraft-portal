@@ -81,14 +81,16 @@ def test_the_pack_page_offers_vanilla_with_the_hosts_versions_and_greys_out_olde
     body = page(site, "/s/main/packs")
     assert "Run without a modpack" in body
     assert 'action="/packs/software"' in body
-    assert '<option value="vanilla:26.1" selected>Vanilla 26.1</option>' in body
-    assert '<option value="vanilla:1.20.1" disabled>Vanilla 1.20.1 (older than the world)</option>' in body
+    assert '<option value="vanilla:26.1" selected>Vanilla (Fabric) 26.1</option>' in body
+    # What "Vanilla (Fabric)" is, beside the picker.
+    assert "Fabric with only the essentials. Vanilla clients can join, and you can add Fabric mods." in body
+    assert '<option value="vanilla:1.20.1" disabled>Vanilla (Fabric) 1.20.1 (older than the world)</option>' in body
     assert "The world was last saved by Minecraft 1.21.11" in body
 
 
 def test_without_an_offer_the_pack_page_offers_the_newest(site: Portal) -> None:
     body = page(site, "/s/main/packs")
-    assert '<option value="vanilla:" selected>Vanilla, the newest the server supports</option>' in body
+    assert '<option value="vanilla:" selected>Vanilla (Fabric), the newest the server supports</option>' in body
 
 
 def test_the_family_gets_no_vanilla_form(site: Portal) -> None:
@@ -194,8 +196,10 @@ def test_the_new_server_form_offers_vanilla_versions(site: Portal) -> None:
     body = page(site, "/new")
     assert '<select id="new-version" name="choice">' in body
     assert re.search(
-        r'<option value="vanilla:26.1" selected>Vanilla 26.1</option>\s*<option value="vanilla:1.21.11">', body
+        r'<option value="vanilla:26.1" selected>Vanilla \(Fabric\) 26.1</option>\s*<option value="vanilla:1.21.11">',
+        body,
     )
+    assert "Fabric with only the essentials. Vanilla clients can join, and you can add Fabric mods." in body
 
 
 def test_without_an_offer_the_new_server_form_has_no_version(site: Portal) -> None:
