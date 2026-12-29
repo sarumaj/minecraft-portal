@@ -10,10 +10,10 @@
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
 {% block cards %}
-<h1>{{ t("pack_title") }}</h1>
-<p class="muted">{{ t("pack_intro") }}</p>
 {{ failure_cards(failures) }}
 <section class="card{% if page.top is not none %} current{% endif %}" aria-labelledby="h-current">
+<div class="card-head">{{ icon("book") }}<h1 id="h-pack">{{ t("pack_title") }}</h1></div>
+<p class="muted">{{ t("pack_intro") }}</p>
 <h2 id="h-current">{{ t("current_heading") }}</h2>
 {% if page.top is none %}<p class="muted">{{ t(page.top_key, version=page.vanilla) }}</p>
 {% else %}<p class="pack-name">{{ icon("book") }}<span>{{ page.top.name }}</span></p>

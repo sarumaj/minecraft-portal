@@ -381,6 +381,14 @@ def test_an_authenticator_is_bound_to_its_setup_and_never_replaced(site: Portal,
     del other_id
 
 
+def test_the_authenticator_page_of_a_sign_in_that_cannot_add_one_goes_to_the_profile(
+    site: Portal, issuer: Issuer
+) -> None:
+    # The provider's admin is no local account: a link or a bookmark leads to the profile.
+    answer = handle(site.view, "GET", "/profile/totp", session(admin(site, issuer)))
+    assert answer.status == 303 and answer.headers["location"] == "/profile"
+
+
 def test_a_password_alone_never_signs_in_once_a_code_is_set(site: Portal, issuer: Issuer) -> None:
     account_id, _, cookie = friend_with_password(site, issuer)
     account = database_of(site).account(account_id)

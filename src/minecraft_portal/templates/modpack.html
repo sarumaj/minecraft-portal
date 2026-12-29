@@ -16,7 +16,7 @@
 {% if hit.summary %}<p>{{ hit.summary }}</p>{% endif %}
 <p class="hint"><a href="https://modrinth.com/modpack/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
 {% endif %}
-<p><a href="{{ here.server.href('modpacks') }}">{{ t("modpacks_back") }}</a></p>
+<p><a class="back-link" href="{{ here.server.href('modpacks') }}">{{ t("modpacks_back") }}</a></p>
 </section>
 {% if hit and not failed %}
 <section class="card" aria-labelledby="h-versions">

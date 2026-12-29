@@ -1326,7 +1326,7 @@ TEXTS: dict[str, str] = {
         "A server of its own: its own world, whitelist, modpack, backups and settings. Players reach it at"
         " <name>.minecraft…; one server runs at a time, and each sleeps when nobody plays."
     ),
-    "new_count": "{existing} of at most {most} servers exist.",
+    "new_count": "Servers now: {existing}; at most {most} may exist.",
     "new_closed_limit_existing": "There are as many servers as there may be: delete one first.",
     "new_closed_no_space": "The disk has not enough room for another server now; tell the administrator.",
     "new_name_label": "Name",
@@ -1336,7 +1336,7 @@ TEXTS: dict[str, str] = {
     ),
     "new_title_label": "Title",
     "title_hint": "What the pages and Minecraft's server list show: 1 to 40 letters, digits, spaces and .,!?'()+&:-",
-    "tier_label": "Memory",
+    "tier_label": "Memory tier",
     "tier_hint": "Small suits a few players and light modpacks; medium more.",
     "pack_from_label": "Start with the modpack of",
     "pack_from_hint": "Optional: the new server gets a copy of that server's modpack; else upload one later.",
@@ -1374,6 +1374,7 @@ TEXTS: dict[str, str] = {
     "grant_button": "Give",
     "grant_nobody": "Everybody in the {group} group manages it already, or the group is not known yet.",
     "title_heading": "Title",
+    "title_label": "New title",
     "title_button": "Change the title",
     "tier_heading": "Memory",
     "tier_change_hint": "It applies at the server's next start.",

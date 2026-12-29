@@ -78,6 +78,7 @@ h1,h2,h3,.brand span,.state-word{font-family:var(--pixel-font);font-weight:600;l
 h1{font-size:1.75rem;margin:0 0 .5rem}
 h2{font-size:1.3rem;margin:0 0 .5rem}
 h3{font-size:1.1rem;margin:0 0 .35rem}
+dl + h2,form + h2,ul + h2,p + h2,dl + h3,form + h3,ul + h3,.form-actions + h3{margin-top:1.25rem}
 a{color:var(--accent);text-underline-offset:.18em}
 code,.addr{font-family:var(--mono);font-size:.95em}
 textarea.code,pre.code{font-family:var(--mono);font-size:.9rem;white-space:pre;overflow:auto;tab-size:4}
@@ -137,6 +138,10 @@ button.sign-out{background:transparent;font:inherit;font-weight:600;cursor:point
 .op.stale .op-detail{color:var(--warn);font-weight:600}
 @media (max-width:40rem){.running-body{position:fixed;left:1rem;right:1rem;top:auto;width:auto}}
 main{flex:1 0 auto;width:100%;max-width:52rem;margin:0 auto;padding:1.75rem 1rem 1.5rem}
+main.wide{max-width:72rem}
+/* A server's many pages on a computer: their links on a row of their own, so what is under way
+   keeps one place beside the person on every page instead of moving between the rows. */
+@media (min-width:40.0625rem){.menu-toggle ~ .nav{order:3;flex-basis:100%}.running{margin-left:auto}.running:not([hidden]) ~ .user{margin-left:0}.running-body{left:auto;right:0}}
 .footer{position:relative;margin-top:2.5rem;padding:1.4rem 1rem 1.6rem;background:var(--dirt-lo);color:var(--dirt-ink);font-size:.9rem;
   background-image:linear-gradient(90deg,rgba(0,0,0,.14) 50%,transparent 50%),linear-gradient(rgba(255,255,255,.06) 50%,transparent 50%);
   background-size:22px 14px,34px 26px}
@@ -216,6 +221,8 @@ button .px,.button .px{font-size:1.05em}
 .big{width:100%;min-height:3.75rem;font-size:1.25rem;padding:.6rem 1.25rem}
 .big .px{font-size:1.25em}
 @media (min-width:40rem){.big{width:auto;min-width:18rem}}
+/* A phone's big button keeps its label on one line ("Back up and download" beside its icon). */
+@media (max-width:40rem){.big{font-size:1.1rem;padding-left:.75rem;padding-right:.75rem}}
 .small{min-height:2.75rem;padding:.25rem .8rem;font-size:.95rem}
 button:disabled{opacity:.55;cursor:not-allowed;filter:grayscale(.6)}
 /* An OAuth2 provider's button. Discord's: its Blurple (#5865F2) in light and dark, its white symbol
@@ -314,6 +321,8 @@ ul.items > li.group-head h3{margin:0;font-size:1rem}
 .what{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
 .what > strong{display:block}
 .what small{display:block}
+/* A link in a list's row (a file, a mod's page) or a "back" link: a target of 24 px at least. */
+.what a:not(.button):not(.badge),.back-link{display:inline-block;min-height:1.5rem}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .actions form{margin:0}
 .lead{display:flex;align-items:center;gap:.75rem}
@@ -326,6 +335,8 @@ ul.items > li > .actions{margin-left:auto;justify-content:flex-end}
 ul.items > li > .actions:has(> details.confirm[open]){flex-basis:100%}
 ul.items > li > .actions > details.confirm[open]{display:contents}
 ul.items > li > .actions > details.confirm[open] > .confirm-body{flex-basis:100%}
+/* Chromium puts a details' content in its ::details-content box: that box is the line's item. */
+ul.items > li > .actions > details.confirm[open]::details-content{flex-basis:100%}
 
 /* ---------- a folded part (details.fold): its name and count, a pixel arrow that turns ---------- */
 details.fold{margin:.75rem 0}
@@ -518,6 +529,8 @@ textarea#opt-motd{font-family:var(--mono);resize:vertical}
 .motd-legend{display:flex;flex-wrap:wrap;gap:.3rem;list-style:none;padding:.5rem;margin:0;background:#1e1e1e;color:#aaaaaa}
 .motd-legend li{padding:0 .4rem;font-family:var(--mono)}
 .motd-legend code{color:#aaaaaa}
+/* The dark colour codes on a light chip: on the legend's dark ground they could not be read. */
+.motd-legend :is(.mc-0,.mc-1,.mc-4,.mc-5,.mc-8){padding:0 .25rem;background:#d8d8d8}
 
 /* the maintainers' area: set apart, calm */
 .zone{margin:2.5rem 0 1.25rem;display:flex;align-items:center;gap:.75rem;color:var(--muted);font:600 1rem var(--pixel-font)}
@@ -547,7 +560,7 @@ button.sending{opacity:.7;cursor:progress}
 .log-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}
 .console-form{margin-bottom:1.25rem}
 .console-line{display:flex;gap:.5rem;align-items:stretch}
-.console-line .prompt{display:grid;place-items:center;padding:0 .5rem;font-family:var(--mono);font-weight:700;border:2px solid var(--edge);background:var(--surface)}
+.console-line .prompt{display:grid;place-items:center;margin-top:.3rem;padding:0 .7rem;font-family:var(--mono);font-weight:700;border:3px solid var(--line);background:var(--surface-2)}
 .console-line input{flex:1;min-width:0;font-family:var(--mono)}
 .console-history code.command{font-weight:700}
 .console-output{max-height:12rem}

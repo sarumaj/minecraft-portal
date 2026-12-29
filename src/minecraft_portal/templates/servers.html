@@ -14,13 +14,15 @@
 {% set title = t("servers_title") %}
 {% set current = "nav_servers" %}
 {% block cards %}
-<h1>{{ t("servers_title") }}</h1>
+<section class="card" aria-labelledby="h-servers">
+<div class="card-head">{{ icon("grid") }}<h1 id="h-servers">{{ t("servers_title") }}</h1></div>
 <p class="muted">{{ t("servers_intro") }}</p>
 {% if maintainer %}
 <p class="actions"><a class="button go small" href="/new">{{ icon("plus") }} {{ t("new_link") }}</a>
 {%- if deleted %} <a class="button quiet small" href="/deleted">{{ icon("clock") }} {{ t("deleted_link", count=deleted) }}</a>{% endif %}
 {%- if roles_link %} <a class="button quiet small" href="/roles">{{ icon("key") }} {{ t("nav_roles") }}</a>{% endif %}</p>
 {% endif %}
+</section>
 {% if cards %}
 {% set pg = paged("servers", cards | length) %}
 {{ filter(pg, t("servers_title")) }}

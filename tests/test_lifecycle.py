@@ -516,7 +516,7 @@ def test_the_servers_mode_writes_nothing_while_the_portal_is_read_only(site: Por
 def test_the_new_page_offers_the_hosts_tiers_and_the_active_servers_packs(site: Portal) -> None:
     status_with(site, limits=LIMITS)
     shown = page(site, "/new", maintainer())
-    assert 'action="/servers/create"' in shown and "2 of at most 4 servers exist." in shown
+    assert 'action="/servers/create"' in shown and "Servers now: 2; at most 4 may exist." in shown
     assert '<option value="small" selected>small</option><option value="medium">medium</option>' in shown
     assert 'value="large"' not in shown
     assert '<option value="main">Minecraft</option><option value="creative">Creative</option>' in shown
@@ -544,7 +544,7 @@ def test_the_pages_work_with_a_servers_status_of_a_host_before_self_service(site
         entry.pop("stale_grants")
     (site.root / "servers-status" / "status.json").write_text(json.dumps(content))
     shown = page(site, "/new", maintainer())
-    assert "2 of at most 4 servers exist." in shown and '<option value="small" selected>small</option>' in shown
+    assert "Servers now: 2; at most 4 may exist." in shown and '<option value="small" selected>small</option>' in shown
     assert "No deleted server is waiting." in page(site, "/deleted", maintainer())
     access = page(site, "/s/creative/access", maintainer())
     assert 'action="/servers/tier"' in access and "Nothing asked for yet." in access

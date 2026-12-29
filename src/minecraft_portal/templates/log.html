@@ -14,14 +14,15 @@
 {% from "console.html" import card as console_card with context %}
 {% set title = t("log_title") %}
 {% set current = "nav_log" %}
+{% set wide = true %}
 {#- The console's answers (every message but the share's) shown in the console card, beside the
     form, rather than at the top of the page. -#}
 {% set message_here = message if message and console_href and not message.startswith("share_") else "" %}
 {% block cards %}
-<h1>{{ t("log_title") }}</h1>
-<p class="muted">{{ t("log_intro") }}</p>
 <section class="card" aria-labelledby="h-log">
-<div class="card-head">{{ icon("log") }}<h2 id="h-log">{{ t("log_heading") }}</h2></div>
+<div class="card-head">{{ icon("log") }}<h1 id="h-log-page">{{ t("log_title") }}</h1></div>
+<p class="muted">{{ t("log_intro") }}</p>
+<h2 id="h-log">{{ t("log_heading") }}</h2>
 <p class="log-tools">
 {%- if only %}<a class="button quiet small" href="{{ here.server.href('log') }}">{{ t("log_all") }}</a>
 {%- else %}<a class="button quiet small" href="{{ here.server.href('log') }}?only=problems">{{ t("log_problems") }}</a>{% endif %}

@@ -30,6 +30,6 @@
 {% else %}<p class="muted">{{ t("mods_no_hits") }}</p>
 {% endif %}
 <p class="hint">{{ t("mods_source") }}</p>
-<p><a href="{{ here.server.href('packs') }}">{{ t("modpacks_back") }}</a></p>
+<p><a class="back-link" href="{{ here.server.href('packs') }}">{{ t("modpacks_back") }}</a></p>
 </section>
 {% endblock %}
