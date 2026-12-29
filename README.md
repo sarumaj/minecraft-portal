@@ -24,16 +24,24 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   servers) or when the host says the disk is too full.
 - **`/deleted` the deleted servers** (maintainers): those in their grace period (14 days), with
   their purge date and their undeletion.
-- **`/s/<id>/options` a server's options** (its managers and the maintainers): the settings of
-  `server.properties` beyond the server page's (hardcore, forced game mode, command blocks,
+- **`/s/<id>/options` a server's options** (its managers and the maintainers): every setting of
+  the server in one form, saved by the button in its last card (the server page shows the basics
+  as they are, with a link here): the basics (difficulty and default game mode, which apply at
+  once, PvP, the distances, the most players), then the settings of `server.properties` (hardcore,
+  forced game mode, command blocks,
   flight, spawn protection, the Nether, monsters, animals, villagers, the message of the day with
   a preview of its formatting codes, a resource pack), as the server's own `server.properties`
   has them, and what was asked for that applies at the next start. Only owners and admins
   switch command blocks on.
 
-  ![The Creative server's options as its manager: Game, World, Server list with the message of
-  the day and its preview in colour, Resource pack; spawn protection asked for 4 at the next
-  start](docs/screenshots/options.png)
+  Each group says once when its changes apply; a field says only what differs (set by the
+  administrator, a value asked for), its hint below it.
+
+  ![The Survival server's options as its owner: the server icon, The basics with difficulty and
+  game mode applying at once, Game, Server list with the message of the day in colour and Save
+  the settings inside its card, then the game rules with their own save](docs/screenshots/options.png)
+
+  ![The same options page on a phone](docs/screenshots/options-phone.png)
 
 - **`/s/<id>/access` a server's access page** (its managers and the maintainers): its owner and
   managers; the maintainers grant and revoke its management, hand its ownership to another
@@ -2577,8 +2585,8 @@ the mods list's buttons keep to one right edge whatever each row's text; and on 
 top bar keeps a server's pages behind its menu (opened by a tap and by the keyboard) and scrolls
 away, and that no page, switcher or long badge is wider than the screen; and that those who
 decide find the join page's request waiting before their own form (folded) and "Let a name
-in", and that a busy server's long lists are folded and open on asking. CI runs it as the job
-`browser`, before the image.
+in", that a busy server's long lists are folded and open on asking, and that every setting is on
+the options page with one save inside a card. CI runs it as the job `browser`, before the image.
 
 ### Dependencies
 

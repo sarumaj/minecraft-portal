@@ -2,7 +2,8 @@
 Playwright against the portal of serve.py, on the host's files of files.py. A list's buttons keep
 to one right edge whatever each row's text, on a desktop's width and a phone's; on a phone the top
 bar keeps a server's pages behind a menu and scrolls away, and nothing is wider than the screen;
-those who decide find the join page's decisions first; a busy server's long lists are folded.
+those who decide find the join page's decisions first; a busy server's long lists are folded;
+every setting is on the options page, saved by one button in a card.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -220,6 +221,24 @@ class ServerPage(Browsing):
                 self.assertEqual(recent.locator("> ul.items > li").count(), 5)
                 self.assertFalse(recent.locator("details.fold li").first.is_visible())
                 self.assertIn("15 earlier", recent.locator("details.fold > summary").inner_text())
+
+
+class Options(Browsing):
+    """Every setting on the options page, saved by one button inside the last card."""
+
+    def test_every_setting_is_on_the_options_page_with_one_save_in_a_card(self) -> None:
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/options", size)
+                self.assertTrue(page.locator("#set-difficulty").is_visible())
+                saves = page.get_by_role("button", name="Save the settings")
+                self.assertEqual(saves.count(), 1)
+                # Inside a card, not between two.
+                self.assertTrue(saves.evaluate("(button) => button.closest('section.card') !== null"))
+                server = self.open("oscar", "/s/main", size)
+                self.assertEqual(server.locator("#set-difficulty").count(), 0)
+                server.get_by_role("link", name="Change them on Options").click()
+                server.wait_for_url("**/s/main/options")
 
 
 if __name__ == "__main__":

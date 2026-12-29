@@ -112,8 +112,9 @@ def test_the_maintainers_see_the_controls_the_players_and_the_settings(site: Por
         },
     )  # fmt: skip
     shown = page(site, maintainer())
-    for action in ("/server/stop", "/server/restart", "/server/players", "/server/settings"):
+    for action in ("/server/stop", "/server/restart", "/server/players"):
         assert f'action="{action}"' in shown
+    assert 'href="/s/main/options"' in shown
     assert 'href="/s/main/backups"' in shown and 'action="/server/start"' not in shown
     # Who is online, with kick, op (not for an operator) and ban.
     assert 'name="player" value="Alex_1"><button name="action" value="op"' in shown
@@ -122,11 +123,12 @@ def test_the_maintainers_see_the_controls_the_players_and_the_settings(site: Por
     assert "<strong>Steve</strong><small>" in shown and "set by the administrator</small>" in shown
     assert 'name="player" value="Griefer"><button name="action" value="pardon"' in shown
     # The settings as they apply, the deployment's not to be changed.
-    assert '<option value="hard" selected>hard</option>' in shown
-    assert '<option value="12" selected>12</option>' in shown
-    assert '<select id="set-max_players" name="max_players" disabled aria-describedby="set-max_players-why">' in shown
-    assert "Set by the administrator." in shown
+    assert "<dt>Difficulty</dt><dd>hard</dd>" in shown and "Set by the administrator." in shown
     assert "Changed settings apply at the next restart" in shown
+    options = text(site.get("/s/main/options", maintainer()))
+    assert '<option value="hard" selected>hard</option>' in options
+    assert '<option value="12" selected>12</option>' in options
+    assert '<select id="set-max_players" name="max_players" disabled aria-describedby="set-max_players-why">' in options
     # The recent actions, the newest first, with the host's messages.
     assert shown.index("by milo") < shown.index("by oscar")
     assert "The server does not run; start it first." in shown and "by milo" in shown
@@ -136,7 +138,9 @@ def test_without_a_status_the_state_is_not_known_and_a_start_is_offered(site: Po
     shown = page(site, family())
     assert "not known" in shown and 'action="/server/start"' in shown
     shown = page(site, maintainer())
-    assert '<option value="" selected>(not known)</option>' in shown and "Nothing yet." in shown
+    assert "not known yet" in shown and "Nothing yet." in shown
+    options = text(site.get("/s/main/options", maintainer()))
+    assert '<option value="" selected>(as the server has it)</option>' in options
 
 
 def test_an_old_status_says_so(site: Portal) -> None:
@@ -333,7 +337,7 @@ def test_only_the_settings_changed_on_the_page_are_sent(site: Portal) -> None:
     )
     assert response.headers["location"].split("&c=")[0] == "/s/main/?m=settings_asked"
     assert requests(site)[0]["settings"] == {"pvp": "false"}
-    shown = page(site, maintainer())
+    shown = text(site.get("/s/main/options", maintainer()))
     assert '<input type="hidden" name="shown_difficulty" value="hard">' in shown
     assert '<input type="hidden" name="shown_max_players" value="">' in shown
 
@@ -623,7 +627,7 @@ def test_a_status_with_no_such_day_or_odd_locks_is_read_as_far_as_it_is_right(si
     status(site, {"updated": "2026-02-31T12:00:00Z"}, settings={"locked": [{}, ["x"], "pvp"]})
     shown = page(site, maintainer())
     assert "has not been updated since" in shown
-    assert '<select id="set-pvp" name="pvp" disabled' in shown
+    assert '<select id="set-pvp" name="pvp" disabled' in text(site.get("/s/main/options", maintainer()))
 
 
 def test_a_request_names_its_server_and_only_a_known_one(site: Portal) -> None:

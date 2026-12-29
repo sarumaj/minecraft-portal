@@ -11,8 +11,8 @@
     may be made (controls) the stop and the restart (server_token, each behind a confirmation),
     the players (players_token: op, deop, kick; ban behind a confirmation; pardon; where the player's
     person may be made manager by the person, "Make operator and manager": op_managers, op_people,
-    roles_token; else why not: op_reasons) and the settings
-    (settings_token; those the deployment sets shown, not changed); then the recent requests with
+    roles_token; else why not: op_reasons) and the settings as they are, changed on the options
+    page (those the deployment sets marked); then the recent requests with
     the host's states. The operation under way (op) and the control request this page's form just
     left while the host has not listed it (sent), each with its bar. Every form names its server
     and instance and a fixed action; the host does the work. -#}
@@ -233,26 +233,15 @@
 {% if "server.settings" in here.can %}
 <section class="card" aria-labelledby="h-settings">
 <div class="card-head">{{ icon("gear") }}<h2 id="h-settings">{{ t("settings_heading") }}</h2></div>
-<p class="muted">{{ t("settings_hint") }}</p>
 {% if server.restart_pending %}<p><span class="badge pending">{{ icon("clock") }}<span>{{ t("settings_pending") }}</span></span></p>
 {{ restart_now(server.state, server_token if "server.restart" in here.can else "") }}{% endif %}
-<form method="post" action="/server/settings"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
-<div class="settings">
-{% for key, values in settings.items() %}
+<dl class="facts">
+{% for key in settings %}
 {% set chosen = server.settings.get(key, "") %}
-{% set locked = key in server.locked %}
-<label for="set-{{ key }}">{{ t("setting_" + key) }}
-<input type="hidden" name="shown_{{ key }}" value="{{ chosen }}">
-<select id="set-{{ key }}" name="{{ key }}"{% if locked %} disabled aria-describedby="set-{{ key }}-why"{% endif %}>
-{% if not chosen %}<option value="" selected>{{ t("setting_unknown") }}</option>{% endif %}
-{% for value in values %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ t("value_" + value) if not value.isdigit() else value }}</option>{% endfor %}
-</select>
-{% if locked %}<span class="when locked" id="set-{{ key }}-why">{{ icon("lock") }} {{ t("setting_locked") }}</span>
-{%- elif key in live_settings %}<span class="when now">{{ icon("check") }} {{ t("setting_now") }}</span>
-{%- else %}<span class="when later">{{ icon("clock") }} {{ t("setting_next_start") }}</span>{% endif %}</label>
+<dt>{{ t("setting_" + key) }}</dt><dd>{% if not chosen %}<span class="muted">{{ t("setting_not_known") }}</span>{% elif chosen.isdigit() %}{{ chosen }}{% else %}{{ t("value_" + chosen) }}{% endif %}{% if key in server.locked %} <span class="muted">{{ icon("lock") }} {{ t("setting_locked") }}</span>{% endif %}</dd>
 {% endfor %}
-</div>
-<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div></form>
+</dl>
+<div class="form-actions"><a class="button quiet" href="{{ here.server.href('options') }}">{{ icon("sliders") }} {{ t("settings_change") }}</a></div>
 </section>
 {% endif %}
 {% endif %}
