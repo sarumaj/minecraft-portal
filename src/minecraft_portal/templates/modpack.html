@@ -4,6 +4,7 @@
     answer (a text key), "" when it did. -#}
 {% extends "base.html" %}
 {% from "pager.html" import attrs, filter, nav with context %}
+{% from "confirm.html" import confirm with context %}
 {% from "icons.html" import icon %}
 {% set title = hit.title if hit else t("modpacks_title") %}
 {% set current = "nav_pack" %}
@@ -26,9 +27,9 @@
 <ul class="items"{{ attrs(pg) }}>
 {% for version in versions %}
 <li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ version.number }}</strong><small>{{ t("modpack_games", versions=version.games | join(", ")) }} · {{ size(version.size) }} · {{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
-<span class="actions">{% if token and version.id in offers %}<form method="post" action="/packs/modrinth"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<span class="actions">{% if token and version.id in offers %}{% call confirm(t("modpack_fetch"), t("modpack_fetch_keep"), t("modpack_fetch_what", title=hit.title, version=version.number), "download") %}<form method="post" action="/packs/modrinth"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
 {% for key, value in offers[version.id].items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-<button class="go small">{{ icon("download") }} {{ t("modpack_fetch") }}</button></form>{% endif %}</span></li>
+<button class="danger">{{ icon("download") }} {{ t("modpack_fetch_name", version=version.number) }}</button></form>{% endcall %}{% endif %}</span></li>
 {% endfor %}
 </ul>
 {{ nav(pg, t("modpack_versions")) }}

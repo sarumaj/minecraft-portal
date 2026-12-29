@@ -247,6 +247,9 @@ details.confirm[open]{display:block;flex-basis:100%}
 .confirm-body{margin:.6rem 0 .25rem;padding:.8rem .9rem;background:var(--danger-soft);border:3px solid var(--danger)}
 .confirm-body p{margin:0 0 .65rem}
 .confirm-body form{margin:0}
+/* The same disclosure for what needs no warning (confirm.html, plain: a rename). */
+details.confirm.plain > summary{color:var(--ink);border:3px solid var(--line)}
+details.confirm.plain > .confirm-body{background:var(--surface-2);border-color:var(--line)}
 
 /* ---------- badges (always a word, an icon only beside it) ---------- */
 .badge{display:inline-flex;align-items:center;gap:.35rem;padding:.1rem .55rem;font-size:.85rem;font-weight:700;line-height:1.5;border:2px solid currentColor;white-space:nowrap}

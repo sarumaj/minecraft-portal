@@ -8,6 +8,7 @@
     sent (when, the error's kind), shown above the rest. -#}
 {% extends "base.html" %}
 {% from "pager.html" import attrs, filter, nav with context %}
+{% from "confirm.html" import confirm with context %}
 {% from "icons.html" import icon %}
 {% set title = t("accounts_title") %}
 {% set current = "nav_accounts" %}
@@ -56,18 +57,19 @@
 <form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
 <button name="action" value="invite" class="quiet small">{{ t("accounts_invite") }}</button>
 {%- if entry.invite_expires %}<button name="action" value="revoke_invite" class="quiet small">{{ t("accounts_revoke_invite") }}</button>{% endif -%}
-<button name="action" value="{{ 'enable' if entry.disabled else 'disable' }}" class="quiet small">{{ t("accounts_enable" if entry.disabled else "accounts_disable") }}</button>
+{%- if entry.disabled %}<button name="action" value="enable" class="quiet small">{{ t("accounts_enable") }}</button>{% endif -%}
 {%- if entry.password %}<button name="action" value="revoke_password" class="quiet small">{{ t("accounts_revoke_password") }}</button>{% endif -%}
 {%- if entry.totp %}<button name="action" value="revoke_totp" class="quiet small">{{ t("accounts_revoke_totp") }}</button>{% endif -%}
 {%- if entry.email %}<button name="action" value="remove_email" class="quiet small">{{ t("accounts_remove_email") }}</button>{% endif -%}
 </form>
 {%- for name in entry.providers %}<form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}"><input type="hidden" name="provider" value="{{ name }}">
 <button name="action" value="unlink_provider" class="quiet small">{{ t("accounts_unlink", provider=providers.get(name, name)) }}</button></form>{% endfor -%}
-<details class="confirm"><summary><span class="when-closed">{{ t("accounts_rename") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
-<div class="confirm-body"><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
+{% if not entry.disabled %}{% call confirm(t("accounts_disable"), t("accounts_keep"), t("accounts_disable_what", name=entry.name)) %}<form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
+<button name="action" value="disable" class="danger">{{ t("accounts_disable_name", name=entry.name) }}</button></form>{% endcall %}{% endif %}
+{% call confirm(t("accounts_rename"), t("accounts_rename_keep"), plain=true) %}<form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
 <label for="rename-{{ loop.index }}">{{ t("accounts_new_name") }}</label>
 <input type="text" id="rename-{{ loop.index }}" name="name" required maxlength="64" value="{{ entry.name }}" autocomplete="off">
-<button name="action" value="rename" class="go">{{ t("accounts_rename") }}</button></form></div></details>
+<button name="action" value="rename" class="go">{{ t("accounts_rename") }}</button></form>{% endcall %}
 {% if entry.passkeys %}<details class="confirm"><summary><span class="when-closed">{{ t("accounts_revoke_passkeys") }}…</span><span class="when-open">{{ t("accounts_keep") }}</span></summary>
 <div class="confirm-body"><p>{{ t("accounts_revoke_passkeys_what", name=entry.name) }}</p><form method="post" action="/accounts"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="account" value="{{ entry.id }}">
 <button name="action" value="revoke_passkeys" class="danger">{{ t("accounts_revoke_passkeys") }}</button></form></div></details>{% endif %}

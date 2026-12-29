@@ -91,8 +91,9 @@ def test_the_maintainers_area_is_set_apart_below_the_status(site: Portal) -> Non
 
 
 class Confirmations(HTMLParser):
-    """Each red (danger) button with the details.confirm around it, if any; each details.confirm
-    with what it holds (the summary's two texts, the explanation, its button)."""
+    """Each red (danger) button with the details.confirm around it, if any (or in a form that asks
+    for the server's name typed: confirm); each details.confirm with what it holds (the summary's
+    two texts, the explanation, its button)."""
 
     VOID = frozenset({"input", "img", "meta", "link", "br", "hr", "path"})
 
@@ -102,6 +103,7 @@ class Confirmations(HTMLParser):
         self.dangers: list[bool] = []
         self.boxes: list[dict[str, bool]] = []
         self.open_boxes: list[int] = []
+        self.typed: set[int] = set()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         classes = dict(attrs).get("class") or ""
@@ -116,8 +118,11 @@ class Confirmations(HTMLParser):
         if tag == "details" and "confirm" in classes:
             self.boxes.append({"closed": False, "open": False, "explained": False, "button": False})
             self.open_boxes.append(len(self.boxes) - 1)
+        forms = [index for index, (name, _) in enumerate(self.stack) if name == "form"]
+        if tag == "input" and dict(attrs).get("name") == "confirm" and forms:
+            self.typed.add(forms[-1])
         if tag == "button" and "danger" in classes.split():
-            self.dangers.append(bool(inside))
+            self.dangers.append(bool(inside) or bool(forms and forms[-1] in self.typed))
         if tag not in self.VOID:
             self.stack.append((tag, classes))
 
@@ -126,6 +131,7 @@ class Confirmations(HTMLParser):
             return
         while self.stack:
             name, kind = self.stack.pop()
+            self.typed.discard(len(self.stack))
             if name == "details" and "confirm" in kind:
                 self.open_boxes.pop()
             if name == tag:
@@ -163,8 +169,8 @@ def test_every_destructive_action_waits_for_its_confirmation(site: Portal) -> No
         for box in found.boxes:
             assert box == {"closed": True, "open": True, "explained": True, "button": True}, (target, box)
         counts[target] = len(found.boxes)
-    # Restart, stop, a player's ban and a typed name's ban; Remove; Delete; Restore; Cancel.
-    assert counts == {"/s/main/": 4, "/s/main/join": 1, "/s/main/packs": 1, "/s/main/backups": 1, "/s/main/import": 1}
+    # Restart, stop, a player's kick and ban, a typed name's ban; Remove; Delete; Restore; Cancel.
+    assert counts == {"/s/main/": 5, "/s/main/join": 1, "/s/main/packs": 1, "/s/main/backups": 1, "/s/main/import": 1}
     join = pages["/s/main/join"]
     assert 'value="remove" class="danger">Remove Alice_1</button>' in join
     assert re.search(r'<button name="action" value="remove"(?![^>]*danger)', join) is None
@@ -176,9 +182,10 @@ def test_every_destructive_action_waits_for_its_confirmation(site: Portal) -> No
 def test_the_safe_actions_need_no_confirmation(site: Portal) -> None:
     pages = every_destructive_page(site)
     server = pages["/s/main/"]
-    for action in ("op", "kick", "pardon"):
+    for action in ("op", "pardon"):
         assert f'<button name="action" value="{action}" class="quiet small">' in server
     assert '<button class="go big"><svg class="px i-chest"' in pages["/s/main/backups"]
+    assert re.search(r"value=\"kick\" class=\"danger\">Kick ", server)
 
 
 def test_the_join_form_has_tiles_and_the_friends_note(site: Portal) -> None:

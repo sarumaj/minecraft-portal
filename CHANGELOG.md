@@ -22,6 +22,8 @@ Unreleased section.
 
 ### Fixed
 
+- **confirmations:** one pattern for every action that hurts: Kick, taking back a manager or a role (access and roles pages), disabling an account, taking a shared log down and fetching a modpack from Modrinth now open the red confirmation first, which says what happens (a fetched modpack becomes the newest upload and the server switches to it a few minutes later, after a backup of the world) and whose red button names whom or what it hits ("Kick Player_03", "Disable Sam", "Fetch 2.4.0 and switch"). Switching to Vanilla (Fabric) after typing the server's name is a red button; an account's rename is the same disclosure, plain instead of red.
+
 - **join:** those who decide find the requests waiting right below their own card: their own request form is folded away for them ("Ask for a name to be let in"), as it is for anyone who has asked already ("Ask for another name", so a second click does not send a second request), and "Let a name in" with the server's whitelist comes after the decisions. A whitelist or a list of mods players need of more than 10 is folded with its count; "added on the server" is a short mark, explained once. A request's row says who asked and when once ("asked by alice for themselves, (its date)") instead of twice.
 - **servers:** "Duplicate the server" is no longer offered at the servers' limit or while the host says the disk is too full: the card says why (as `/new` does) instead of a form whose request could only fail.
 - **profile:** a sign-in without a mail address no longer gets crash-mail choices and a Save that could only fail: the hint alone, the form only while a choice made before can be stopped.
