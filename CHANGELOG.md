@@ -8,6 +8,10 @@ Unreleased section.
 
 ## Unreleased
 
+### Fixed
+
+- **lists:** a list's buttons keep to one place at each row's right edge (the mods list's "Versions" and "Remove…", the search's "Add…", Modrinth's modpacks' "Versions", and every other list), whatever the row's text; on a narrow screen they go below the text, still at the right.
+
 ## 0.12.0 - 2026-12-29
 
 ### Added

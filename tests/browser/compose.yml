@@ -1,7 +1,8 @@
 # The browser test of the live updates (README.md, Browser test; make browser-test): the portal's
 # image with view and the live mode at one address (serve.py), and Chromium driven by Playwright
-# (check_live.py) on Compose's network, both on one volume of the host's folders (files.py), so
-# the test changes them on disk while the page is open, as the host's jobs do.
+# (check_live.py, then check_layout.py for the lists' layout) on Compose's network, both on one
+# volume of the host's folders (files.py), so the test changes them on disk while the page is
+# open, as the host's jobs do.
 name: minecraft-portal-browser
 
 services:
@@ -39,6 +40,7 @@ services:
         version=$$(python3 -I -c 'import json; print(json.load(open("/ms-playwright/.docker-info"))["driverVersion"])')
         python3 -I -m pip install -q "playwright==$$version"
         python3 /suite/browser/check_live.py /work
+        python3 /suite/browser/check_layout.py /work
     volumes:
       - ./:/suite/browser:ro
       - work:/work

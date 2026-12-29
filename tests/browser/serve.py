@@ -50,6 +50,7 @@ def config(mode: str, **changes: Any) -> Config:
         server_requests_dir=ROOT / "server-requests",
         server_logs_dir=ROOT / "server-logs",
         server_stats_dir=ROOT / "server-stats",
+        mods_dir=ROOT / "mods",
         live=True,
     )
     return dataclasses.replace(found, **changes)

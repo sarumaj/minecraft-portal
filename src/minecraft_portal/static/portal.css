@@ -267,6 +267,10 @@ ul.items > li:first-child{border-top:0;padding-top:.3rem}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .actions form{margin:0}
 .lead{display:flex;align-items:center;gap:.75rem}
+/* A row's text takes what is left and its actions keep to the right edge, so every row's buttons
+   line up whatever its text's length; on a narrow screen they go below, still at the right. */
+ul.items > li > .lead{flex:1 1 14rem;min-width:0}
+ul.items > li > .actions{margin-left:auto;justify-content:flex-end}
 
 /* ---------- faces: a blocky head from the name's initials ---------- */
 .face{--hair:#3b2416;--skin:#e0ac7e;flex:none;display:inline-grid;place-items:end center;width:2.75rem;height:2.75rem;padding-bottom:.2rem;
