@@ -104,11 +104,19 @@
 <div class="card-head">{{ icon("friends") }}<h2 id="h-players">{{ t("players_heading") }}</h2></div>
 <p class="muted">{{ t("players_hint") }}</p>
 <h3>{{ t("online_now") }}</h3>
-{% if server.players %}<ul class="items">
+{% if server.players %}
+{#- Why a player can be made operator alone: said in the player's row, and once above the list for
+    the players nobody here is known to play as (the common case). -#}
+{% set why = namespace(unknown=false) %}
+{% for name in server.players if name not in server.ops and name not in server.inventory_ops and "server.ops" in here.can and not (name in op_managers and roles_token) and op_reasons.get(name) == "unknown" %}{% set why.unknown = true %}{% endfor %}
+{% if why.unknown %}<p class="hint">{{ t("op_why_unknown_once") }}</p>{% endif %}
+<ul class="items">
 {% for name in server.players %}
 {% set initials, colour = face(name) %}
 <li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
-{%- if name in server.ops or name in server.inventory_ops %}<span class="badge role">{{ t("operator") }}</span>{% endif %}</span></span>
+{%- if name in server.ops or name in server.inventory_ops %}<span class="badge role">{{ t("operator") }}</span>{% endif %}
+{%- if name not in server.ops and name not in server.inventory_ops and "server.ops" in here.can and not (name in op_managers and roles_token) and op_reasons.get(name) and op_reasons[name] != "unknown" %}
+<small>{{ t("op_why_" + op_reasons[name], name=name, person=op_people.get(name, "")) }}</small>{% endif %}</span></span>
 <span class="actions">
 {%- if name not in server.ops and name not in server.inventory_ops and "server.ops" in here.can %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
@@ -118,7 +126,6 @@
 <input type="hidden" name="person" value="{{ op_people[name] }}"><input type="hidden" name="role" value="manager"><input type="hidden" name="then" value="op">
 <input type="hidden" name="players_token" value="{{ players_token }}"><input type="hidden" name="player" value="{{ name }}"><input type="hidden" name="action" value="op">
 <button class="quiet small">{{ t("player_op_manager") }}</button></form>
-{%- elif op_reasons.get(name) %}<small>{{ t("op_why_" + op_reasons[name], name=name, person=op_people.get(name, "")) }}</small>
 {%- endif %}
 {%- endif %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}

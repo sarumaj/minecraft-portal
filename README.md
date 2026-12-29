@@ -65,6 +65,12 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   when, by whom and why, the banned addresses, and "Delete a player's
   data"](docs/screenshots/players.png)
 
+  ![Every list's buttons in a column at the right edge, whatever each row's text: players online,
+  operators, bans](docs/screenshots/players-rows.png)
+
+  ![The same on a phone: the buttons below each row's text, at the right
+  edge](docs/screenshots/players-rows-phone.png)
+
 - **`/s/<id>/import` the world import page** (maintainers): a world from another Minecraft Java
   server, uploaded as its folder's or its backup's archive (`.zip`, `.tar.gz`), with what to bring
   besides the map (the players' data, the Nether and the End, the mods' data, the settings); the
@@ -620,6 +626,9 @@ switched to data packs, each found one with "Add…"](docs/screenshots/mods-data
 
 ![The mods list on a phone: each row's "Versions" and "Remove…" below its text, at the right
 edge](docs/screenshots/mods-phone.png)
+
+![A removal's confirmation opened in the mods list: "Versions" and "Keep it" stay together, the
+question below](docs/screenshots/mods-confirm.png)
 
 ![A mod's page: what its newest version needs (Fabric API comes with it, Mod Menu optional,
 Lithium on the list and incompatible), then its versions](docs/screenshots/mod-needs.png)
