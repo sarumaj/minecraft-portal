@@ -184,6 +184,19 @@ def busy(root: Path) -> None:
     write(root / "control-status" / "status.json", {"servers": {"main": entry}})
 
 
+def many(root: Path) -> None:
+    """main with long lists (check_layout.py): 60 backups over three days, 30 bans."""
+    for number in range(60):
+        day, hour = 14 - number // 20, 23 - number % 20
+        (root / "backups" / "main" / f"2026-12-{day:02d}T{hour:02d}0000Z-manual.tar.gz").write_bytes(b"x")
+    entry: dict[str, Any] = {
+        "instance": INSTANCES["main"],
+        "server": {"state": "online", "players": [], "max_players": 20, "updated": stamp()},
+        "players": {"ops": [], "inventory_ops": [], "bans": [f"Griefer_{n:02d}" for n in range(30)]},
+    }
+    write(root / "control-status" / "status.json", {"servers": {"main": entry}})
+
+
 def usage(root: Path, server: str, cpu: float) -> None:
     """The host's usage sample of a server: cpu per cent of its one core."""
     now = time.time()

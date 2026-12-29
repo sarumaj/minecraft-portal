@@ -1,0 +1,27 @@
+{#- A long list's parts (pages.Pages as pg): the list element's attributes (its id; for a list the
+    portal has whole, data-pages for portal.js), the filter box above it (shown by portal.js), the
+    pager under it, always in the same place: Previous, the page numbers (the current one
+    aria-current), Next; Previous and Next stay in place, disabled, on the first and last page.
+    portal.js rebuilds the same pager when a filter changes the pages. -#}
+{% macro attrs(pg) %} id="list-{{ pg.key }}"{% if pg.local and (pg.paged or pg.filtered) %} data-pages="{{ pg.size }}" data-page="{{ pg.page }}"{% endif %}{% endmacro %}
+{% macro filter(pg, what) %}
+{% if pg.filtered %}<div class="list-filter" data-filter="list-{{ pg.key }}" data-count="{{ t('filter_count', shown='{shown}', total='{total}') }}" hidden>
+<label for="filter-{{ pg.key }}">{{ t("filter_label") }}<span class="sr-only"> {{ what }}</span></label>
+<input type="search" id="filter-{{ pg.key }}" autocomplete="off" aria-controls="list-{{ pg.key }}" enterkeyhint="search">
+<small class="filter-count" aria-live="polite"></small>
+<p class="muted filter-none" hidden>{{ t("filter_none") }}</p></div>{% endif %}
+{% endmacro %}
+{% macro nav(pg, what) %}
+{% if pg.paged or (pg.local and pg.filtered) %}<nav class="pager" aria-label="{{ t('pager_label', what=what) }}"{% if pg.local %} data-pager="list-{{ pg.key }}" data-page-label="{{ t('pager_page', number='{n}') }}"{% endif %}{% if not pg.paged %} hidden{% endif %}>
+{% if pg.page > 1 %}<a class="button quiet small pager-prev" href="{{ pg.href(pg.page - 1) }}" rel="prev" data-to="{{ pg.page - 1 }}">{{ t("pager_previous") }}</a>
+{% else %}<span class="button quiet small pager-prev" aria-disabled="true">{{ t("pager_previous") }}</span>{% endif %}
+<ol class="pager-pages">
+{% for number in pg.numbers() %}{% if number == 0 %}<li class="gap" aria-hidden="true">…</li>
+{% elif number == pg.page %}<li><a class="button go small" href="{{ pg.href(number) }}" aria-current="page" aria-label="{{ t('pager_page', number=number) }}" data-to="{{ number }}">{{ number }}</a></li>
+{% else %}<li><a class="button quiet small" href="{{ pg.href(number) }}" aria-label="{{ t('pager_page', number=number) }}" data-to="{{ number }}">{{ number }}</a></li>
+{% endif %}{% endfor %}
+</ol>
+{% if pg.page < pg.count %}<a class="button quiet small pager-next" href="{{ pg.href(pg.page + 1) }}" rel="next" data-to="{{ pg.page + 1 }}">{{ t("pager_next") }}</a>
+{% else %}<span class="button quiet small pager-next" aria-disabled="true">{{ t("pager_next") }}</span>{% endif %}
+</nav>{% endif %}
+{% endmacro %}

@@ -3,10 +3,12 @@
     data packs or plugins), each with "Add…" to its page (what it needs, then add), the pages
     before and after. -#}
 {% from "icons.html" import icon %}
+{% from "pager.html" import attrs, nav with context %}
 {% if search_error %}<p class="callout">{{ icon("cross") }}<span>{{ t(search_error) }}</span></p>
 {% elif found.hits %}
 <p class="hint">{{ t("mods_found" if query else "mods_popular", count=found.total, noun=t("kind_noun_" + kind)) }}</p>
-<ul class="items mods">
+{% set pg = paged("search", found.total, size=page_size, offset="offset", most=offset_max) %}
+<ul class="items mods"{{ attrs(pg) }}>
 {% for hit in found.hits %}
 <li><span class="lead">{% if hit.icon %}<img class="mod-icon" src="{{ hit.icon }}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="mod-icon" aria-hidden="true">{{ icon("gear") }}</span>{% endif %}
 <span class="what"><strong><a href="https://modrinth.com/{{ kind }}/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ hit.title }}</a></strong>
@@ -16,8 +18,6 @@
 {% else %}<a class="button go small" href="{{ here.server.href('mods/' + hit.project) }}?kind={{ kind }}">{{ icon("plus") }} {{ t("mod_open") }}</a>{% endif %}</span></li>
 {% endfor %}
 </ul>
-<p class="actions">
-{%- if found.offset > 0 %}<a class="button quiet small" href="{{ here.server.href('mods') }}?kind={{ kind }}&amp;q={{ query | urlencode }}&amp;offset={{ [found.offset - page_size, 0] | max }}">{{ t("mods_previous") }}</a>{% endif %}
-{%- if found.offset + page_size < found.total and found.offset + page_size <= offset_max %} <a class="button quiet small" href="{{ here.server.href('mods') }}?kind={{ kind }}&amp;q={{ query | urlencode }}&amp;offset={{ found.offset + page_size }}">{{ t("mods_next") }}</a>{% endif %}</p>
+{{ nav(pg, t("pager_search")) }}
 {% else %}<p class="muted">{{ t("mods_no_hits") }}</p>
 {% endif %}

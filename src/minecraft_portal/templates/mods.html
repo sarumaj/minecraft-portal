@@ -10,6 +10,7 @@
     (results_href), without script a link asks for them (wait_href). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "modform.html" import mod_form with context %}
 {% from "restart.html" import restart_now with context %}
 {% set title = t("mods_title") %}
@@ -19,9 +20,16 @@
 <div class="card-head">{{ icon("gear") }}<h1 id="h-mods">{{ t("mods_title") }}</h1></div>
 <p>{{ t("mods_intro", loader=t("loader_" + target.loader), version=target.minecraft) }}</p>
 {% if listed.mods %}
-<ul class="items mods">
-{% for mod in listed.mods %}
-<li><span class="lead"><span class="mod-icon" aria-hidden="true">{{ icon("gear") }}</span><span class="what"><strong><a href="{{ mod.page }}" rel="noreferrer noopener" target="_blank">{{ mod.title }}</a></strong>
+{# Grouped by kind (mods first) when the list has more than one. #}
+{% set kinds = listed.mods | map(attribute="kind") | unique | list %}
+{% set ordered = (listed.mods | selectattr("kind", "equalto", "mod") | list) + (listed.mods | rejectattr("kind", "equalto", "mod") | sort(attribute="kind") | list) %}
+{% set pg = paged("mods", ordered | length) %}
+{{ filter(pg, t("mods_title")) }}
+<ul class="items mods"{{ attrs(pg) }}>
+{% for row in pg.rows(ordered, "kind" if kinds | length > 1 else "") %}
+{% set mod = row.item %}
+{% if row.head %}<li class="group-head"{{ row.hide_head }}><h3>{{ t("kind_" + row.head) }}</h3></li>{% endif %}
+<li{{ row.hide }}><span class="lead"><span class="mod-icon" aria-hidden="true">{{ icon("gear") }}</span><span class="what"><strong><a href="{{ mod.page }}" rel="noreferrer noopener" target="_blank">{{ mod.title }}</a></strong>
 <small>{% if mod.kind != "mod" %}{{ t("kind_tag_" + mod.kind) }} · {% endif %}{{ t("mod_client_" + mod.client) }}</small>
 <small>{% if mod.version %}{{ t("mod_pinned", version=mod.version_number) }}{% if mod.outdated(target) %} {{ t("mod_pin_outdated") }}{% endif %}{% else %}{{ t("mod_latest") }}{% endif %}</small>
 {% if mod.added_by %}<small>{{ t("mod_added_meta", user=mod.added_by, date=when(mod.added)) }}</small>{% endif %}
@@ -32,6 +40,7 @@
 {{ mod_form("remove", {"project": mod.project}, token, t("mod_remove_confirm", title=mod.title), "danger", "cross") }}</div></details></span>{% endif %}</li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("mods_title")) }}
 {% if waiting %}<p class="callout">{{ icon("clock") }}<span>{{ t("mods_waiting") }}</span></p>
 {{ restart_now(state, restart_token) }}
 {% elif reported %}<p class="hint">{{ t("mods_applied") }}</p>{% endif %}

@@ -129,6 +129,25 @@ the settings, and five recent actions with "15 earlier"](docs/screenshots/server
 
 ![The same page on a phone](docs/screenshots/server-busy-phone.png)
 
+Every list that can get long (Modrinth's search results, the mods, a mod's or modpack's versions,
+the files of a folder, the backups, the players online, operators, bans and banned addresses, the
+whitelist and the mods players need, the requests waiting, managers and roles, accounts, recent
+actions, uploaded modpacks, imports, deleted servers and the servers list) shows 25 rows at a
+time with one pager under it: Previous, the page numbers (the current one marked for screen
+readers too) and Next, which stay in place, disabled at either end. The page is in the address
+(`?backups-page=2`), so without script the pager's links ask for it, and a reload shows it. With
+the script the pages turn without loading again, and a list of more than ten gets a filter box
+above it: typing shows the rows that contain the text, from the first page, with how many match.
+The page and the filter come back after a reload or a form sent from the list (removing one of its
+mods shows the page it was on). Modrinth's search is paged by Modrinth (its offset), with the same
+pager. The backups are grouped by day and the mods by kind (mods, data packs, plugins) when a
+server has more than one:
+
+![The backups page: a filter box, backups grouped by day, the pager under the
+list](docs/screenshots/backups-pages.png)
+
+![The same list on a phone](docs/screenshots/backups-pages-phone.png)
+
 On a phone the server's pages sit behind one "Menu" button (naming the page shown), the top bar
 scrolls away with the page, and the server switcher keeps to the screen's width:
 

@@ -3,6 +3,7 @@
     version id) and "Fetch this version" (token: the packs form's); failed: why Modrinth gave no
     answer (a text key), "" when it did. -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% set title = hit.title if hit else t("modpacks_title") %}
 {% set current = "nav_pack" %}
@@ -20,14 +21,17 @@
 <section class="card" aria-labelledby="h-versions">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-versions">{{ t("modpack_versions") }}</h2></div>
 {% if versions %}
-<ul class="items">
+{% set pg = paged("versions", versions | length) %}
+{{ filter(pg, t("modpack_versions")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for version in versions %}
-<li><span class="what"><strong>{{ version.number }}</strong><small>{{ t("modpack_games", versions=version.games | join(", ")) }} · {{ size(version.size) }} · {{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ version.number }}</strong><small>{{ t("modpack_games", versions=version.games | join(", ")) }} · {{ size(version.size) }} · {{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
 <span class="actions">{% if token and version.id in offers %}<form method="post" action="/packs/modrinth"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
 {% for key, value in offers[version.id].items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
 <button class="go small">{{ icon("download") }} {{ t("modpack_fetch") }}</button></form>{% endif %}</span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("modpack_versions")) }}
 {% else %}<p class="muted">{{ t("modpack_no_versions") }}</p>
 {% endif %}
 </section>

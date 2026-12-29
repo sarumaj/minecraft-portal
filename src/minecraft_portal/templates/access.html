@@ -13,6 +13,7 @@
     instead (duplicate_closed). Every form names its server and instance; the host does
     the work and checks it again. -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% set title = t("access_title") %}
 {% set current = "nav_access" %}
@@ -25,13 +26,17 @@
 {% if here.server.tier %}<dt>{{ t("tier_label") }}</dt><dd>{{ here.server.tier }}</dd>{% endif %}
 </dl>
 <h2>{{ t("fact_managers") }}</h2>
-{% if revocable %}<ul class="items">
+{% if revocable %}
+{% set pg = paged("managers", revocable | length) %}
+{{ filter(pg, t("fact_managers")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for name in revocable %}
-<li><span class="what"><strong>{{ name }}</strong>{% if name in here.server.stale_grants %}<small>{{ icon("lock") }} {{ t("grant_stale") }}</small>{% endif %}</span>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ name }}</strong>{% if name in here.server.stale_grants %}<small>{{ icon("lock") }} {{ t("grant_stale") }}</small>{% endif %}</span>
 {% if revoke_token %}<span class="actions"><form method="post" action="/servers/revoke"><input type="hidden" name="token" value="{{ revoke_token }}">{% include "ids.html" %}
 <input type="hidden" name="person" value="{{ name }}"><button class="quiet small">{{ t("revoke_button") }}</button></form></span>{% endif %}</li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("fact_managers")) }}
 {% else %}<p class="muted">{{ t("no_managers") }}</p>
 {% endif %}
 {% if grant_token %}
@@ -48,13 +53,17 @@
 <section class="card" aria-labelledby="h-roles">
 <div class="card-head">{{ icon("person") }}<h2 id="h-roles">{{ t("roles_heading") }}</h2></div>
 <p class="muted">{{ t("roles_intro") }}</p>
-{% if role_grants %}<ul class="items">
+{% if role_grants %}
+{% set pg = paged("roles", role_grants | length) %}
+{{ filter(pg, t("roles_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for grant, by, at, may in role_grants %}
-<li><span class="what"><strong>{{ labels.get(grant.person, grant.person) }}</strong><small>{% if grant.person in labels %}<code>{{ grant.person }}</code> · {% endif %}{{ t("role_name_" + grant.role) }} · {{ t("roles_by", by=by, at=at) }}</small></span>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ labels.get(grant.person, grant.person) }}</strong><small>{% if grant.person in labels %}<code>{{ grant.person }}</code> · {% endif %}{{ t("role_name_" + grant.role) }} · {{ t("roles_by", by=by, at=at) }}</small></span>
 {% if may and roles_token %}<span class="actions"><form method="post" action="/roles/revoke"><input type="hidden" name="token" value="{{ roles_token }}">{% include "ids.html" %}
 <input type="hidden" name="person" value="{{ grant.person }}"><input type="hidden" name="role" value="{{ grant.role }}"><button class="quiet small">{{ t("roles_revoke") }}</button></form></span>{% endif %}</li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("roles_heading")) }}
 {% else %}<p class="muted">{{ t("roles_none") }}</p>
 {% endif %}
 {% if roles_token and op_suggestions and "manager" in role_offered %}

@@ -18,6 +18,7 @@
     and instance and a fixed action; the host does the work. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon, lamp %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "start.html" import start_form with context %}
 {% from "progress.html" import bar, failures as failure_cards with context %}
 {% from "usage.html" import card as usage_card with context %}
@@ -113,10 +114,12 @@
 {% set why = namespace(unknown=false) %}
 {% for name in server.players if name not in server.ops and name not in server.inventory_ops and "server.ops" in here.can and not (name in op_managers and roles_token) and op_reasons.get(name) == "unknown" %}{% set why.unknown = true %}{% endfor %}
 {% if why.unknown %}<p class="hint">{{ t("op_why_unknown_once") }}</p>{% endif %}
-<ul class="items">
+{% set pg = paged("online", server.players | length) %}
+{{ filter(pg, t("online_now")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for name in server.players %}
 {% set initials, colour = face(name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
+<li{{ pg.hide(loop.index0) }}><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
 {%- if name in server.ops or name in server.inventory_ops %}<span class="badge role">{{ t("operator") }}</span>{% endif %}
 {%- if name not in server.ops and name not in server.inventory_ops and "server.ops" in here.can and not (name in op_managers and roles_token) and op_reasons.get(name) and op_reasons[name] != "unknown" %}
 <small>{{ t("op_why_" + op_reasons[name], name=name, person=op_people.get(name, "")) }}</small>{% endif %}</span></span>
@@ -143,20 +146,24 @@
 </span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("online_now")) }}
 {% else %}<p class="muted">{{ t("nobody_online") }}</p>
 {% endif %}
 </details>
 {% set op_count = server.ops | length + server.inventory_ops | length %}
 <details class="fold"{% if op_count <= fold_above %} open{% endif %}><summary>{{ t("ops_heading") }} <span class="fold-count">{{ op_count }}</span></summary>
 <p class="hint">{{ t("ops_hint") }}</p>
-{% if server.ops or server.inventory_ops %}<ul class="items">
+{% if server.ops or server.inventory_ops %}
+{% set pg = paged("ops", op_count) %}
+{{ filter(pg, t("ops_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for name in server.inventory_ops %}
 {% set initials, colour = face(name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong><small>{{ icon("lock") }} {{ t("op_inventory") }}</small></span></span></li>
+<li{{ pg.hide(loop.index0) }}><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong><small>{{ icon("lock") }} {{ t("op_inventory") }}</small></span></span></li>
 {% endfor %}
 {% for name in server.ops %}
 {% set initials, colour = face(name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong></span></span><span class="actions">
+<li{{ pg.hide(server.inventory_ops | length + loop.index0) }}><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong></span></span><span class="actions">
 {%- if "server.ops" in here.can %}
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
 <input type="hidden" name="player" value="{{ name }}"><button name="action" value="deop" class="quiet small">{{ t("player_deop") }}</button></form>
@@ -164,6 +171,7 @@
 </span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("ops_heading")) }}
 {% else %}<p class="muted">{{ t("none") }}</p>
 {% endif %}
 </details>
@@ -171,11 +179,14 @@
 {% set details = {} %}{% for ban in ban_list %}{% set _ = details.update({ban.who: ban}) %}{% endfor %}
 {% set banned = ban_list | map(attribute="who") | list if server.ban_list is not none else server.bans %}
 <details class="fold"{% if banned | length <= fold_above %} open{% endif %}><summary>{{ t("bans_heading") }} <span class="fold-count">{{ banned | length }}</span></summary>
-{% if banned %}<ul class="items">
+{% if banned %}
+{% set pg = paged("bans", banned | length) %}
+{{ filter(pg, t("bans_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for name in banned %}
 {% set initials, colour = face(name) %}
 {% set ban = details.get(name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
+<li{{ pg.hide(loop.index0) }}><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
 {%- if ban and (ban.created or ban.source) %}<small>{{ t("ban_when", time=when(ban.created) if ban.created else "–", by=ban.source or "–") }}</small>{% endif %}
 {%- if ban and ban.reason %}<small>{{ t("ban_why", reason=ban.reason) }}</small>{% endif %}
 {%- if ban and ban.expires and ban.expires != "forever" %}<small>{{ t("ban_until", time=when(ban.expires)) }}</small>{% endif %}</span></span><span class="actions">
@@ -184,15 +195,19 @@
 </span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("bans_heading")) }}
 {% else %}<p class="muted">{{ t("nobody_banned") }}</p>
 {% endif %}
 </details>
 {% if owner_powers %}
 <details class="fold"{% if server.ip_bans | length <= fold_above %} open{% endif %}><summary>{{ t("ip_bans_heading") }} <span class="fold-count">{{ server.ip_bans | length }}</span></summary>
 <p class="hint">{{ t("ip_bans_hint") }}</p>
-{% if server.ip_bans %}<ul class="items">
+{% if server.ip_bans %}
+{% set pg = paged("ipbans", server.ip_bans | length) %}
+{{ filter(pg, t("ip_bans_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for ban in server.ip_bans %}
-<li><span class="lead"><span class="what"><strong><code>{{ ban.who }}</code></strong>
+<li{{ pg.hide(loop.index0) }}><span class="lead"><span class="what"><strong><code>{{ ban.who }}</code></strong>
 {%- if ban.created or ban.source %}<small>{{ t("ban_when", time=when(ban.created) if ban.created else "–", by=ban.source or "–") }}</small>{% endif %}
 {%- if ban.reason %}<small>{{ t("ban_why", reason=ban.reason) }}</small>{% endif %}</span></span><span class="actions">
 <form method="post" action="/server/players"><input type="hidden" name="token" value="{{ players_token }}">{% include "ids.html" %}
@@ -200,6 +215,7 @@
 </span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("ip_bans_heading")) }}
 {% else %}<p class="muted">{{ t("nobody_banned") }}</p>
 {% endif %}
 </details>
@@ -247,9 +263,9 @@
 {% endif %}
 <section class="card" aria-labelledby="h-recent">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-recent">{{ t("requests_heading") }}</h2></div>
-{% macro request_rows(items) %}
+{% macro request_rows(items, pg=none) %}
 {% for item in items %}
-<li><span class="what"><strong>{{ t("action_" + item.action) }}</strong>
+<li{{ pg.hide(loop.index0) if pg }}><span class="what"><strong>{{ t("action_" + item.action) }}</strong>
 <small>{{ t("request_meta_join", player=item.player, date=when(item.created)) if item.by_join else t("request_meta", user=item.by or "?", date=when(item.created)) }}</small>
 <small>{{ t("ctl_" + item.message) if item.message else t("is_unknown") }}</small></span>
 <span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
@@ -260,9 +276,12 @@
 </ul>
 {% if shown | length > recent_shown %}
 <details class="fold"><summary>{{ t("requests_more", count=shown | length - recent_shown) }}</summary>
-<ul class="items">
-{{ request_rows(shown[recent_shown:]) }}
-</ul></details>
+{% set pg = paged("requests", shown | length - recent_shown) %}
+{{ filter(pg, t("requests_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
+{{ request_rows(shown[recent_shown:], pg) }}
+</ul>
+{{ nav(pg, t("requests_heading")) }}</details>
 {% endif %}
 {% else %}<p class="muted">{{ t("no_requests") }}</p>
 {% endif %}
