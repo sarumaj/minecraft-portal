@@ -118,6 +118,8 @@ def mods(root: Path) -> None:
     ]
     content = {"v": 1, "instance": INSTANCES["main"], "updated": stamp(), "by": "oscar", "mods": entries}
     write(root / "mods" / "main" / "mods.json", content)
+
+
 def server_files(root: Path) -> None:
     """main's files as the host copies them: config/ with two folders, and a data pack."""
     base = root / "server-files" / "main"
