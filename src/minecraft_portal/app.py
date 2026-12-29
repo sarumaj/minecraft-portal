@@ -4141,7 +4141,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             "files.html",
             here=here,
             index=index,
-            grouped=datafiles.folders(index) if index is not None else [],
+            folders=datafiles.tree(index) if index is not None else [],
             entry=entry,
             content=content,
             size=ui.size,

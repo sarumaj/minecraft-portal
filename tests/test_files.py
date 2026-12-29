@@ -76,6 +76,42 @@ def test_the_owner_sees_the_files_and_a_text_file(site: Portal) -> None:
     assert "mixin.ai = true" in shown and 'action="/server/files"' in shown and digest(CONFIG) in shown
 
 
+def test_the_files_are_a_tree_of_folders_with_their_counts(site: Portal) -> None:
+    entry = {"size": 3, "sha256": "b" * 64, "text": True}
+    with_files(
+        site,
+        [
+            {"path": "config/voicechat/voicechat-server.properties"} | entry,
+            {"path": "config/a/b/deep.toml"} | entry,
+            {"path": "config/a/b/deeper.toml"} | entry,
+        ],
+    )
+    page = text(site.get("/s/creative/files", maintainer()))
+    # The top folders open, the others closed; a folder of one folder alone joined to it.
+    assert '<details class="tree-folder" data-folder="config" open>' in page
+    assert '<details class="tree-folder" data-folder="world/datapacks" open>' in page
+    assert '<details class="tree-folder" data-folder="config/a/b">' in page
+    assert '<details class="tree-folder" data-folder="config/voicechat">' in page
+    assert 'data-folder="config/a"' not in page and "<code>a/b/</code>" in page
+    assert "4 files" in page and "1 file<" in page and "2 files" in page
+    # Its folders before its files, each by name.
+    assert page.index("<code>a/b/</code>") < page.index("<code>voicechat/</code>") < page.index("lithium.properties")
+
+
+def test_the_tree_s_folders_and_files_are_sorted_and_counted() -> None:
+    def entry(path: str) -> datafiles.Entry:
+        return datafiles.Entry(path, 1, "a" * 64, True)
+
+    index = datafiles.Index(
+        tuple(map(entry, ("world/datapacks/t.zip", "config/b.txt", "config/x/y/z.txt", "config/a.txt")))
+    )
+    [config, world] = datafiles.tree(index)
+    assert (config.name, config.path, config.count) == ("config", "config", 3)
+    assert [item.name for item in config.files] == ["a.txt", "b.txt"]
+    assert [(inner.name, inner.path, inner.count) for inner in config.folders] == [("x/y", "config/x/y", 1)]
+    assert (world.name, world.path, world.count, world.folders) == ("world/datapacks", "world/datapacks", 1, [])
+
+
 def test_managers_and_players_see_no_files(site: Portal) -> None:
     with_files(site)
     assert site.get("/s/creative/files", family("milo")).status == 403

@@ -1,11 +1,27 @@
 {#- A server's files (app.Portal.files_page): index (files.Index, None while the host listed none),
-    grouped (its entries by folder); with entry (files.Entry) that file, its content (None: not
+    folders (its entries as a tree: datafiles.Folder), each folder a <details> with its count, the
+    top ones open (portal.js keeps what the person opened or closed while the tab lives and adds
+    "Open all" / "Close all"); with entry (files.Entry) that file, its content (None: not
     text or not the version listed) and, with token (the files form's), a form to edit it
     (base: the version shown, so a change made meanwhile is refused). -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
 {% set title = entry.name if entry else t("files_title") %}
 {% set current = "nav_files" %}
+{% macro folder_tree(folder, top) %}
+<details class="tree-folder" data-folder="{{ folder.path }}"{% if top %} open{% endif %}>
+<summary><code>{{ folder.name }}/</code> <small class="tree-count">{{ t("files_count_one") if folder.count == 1 else t("files_count", count=folder.count) }}</small></summary>
+<div class="tree-body">
+{% for inner in folder.folders %}{{ folder_tree(inner, false) }}{% endfor %}
+{% if folder.files %}<ul class="items">
+{% for item in folder.files %}
+<li><span class="what">{% if item.text %}<a href="{{ here.server.href('files/' + item.path | urlencode) }}"><code>{{ item.name }}</code></a>{% else %}<code>{{ item.name }}</code>{% endif %}
+</span><span class="actions"><small class="muted">{{ size(item.size) }}</small></span></li>
+{% endfor %}
+</ul>{% endif %}
+</div>
+</details>
+{% endmacro %}
 {% block cards %}
 {% if entry %}
 <section class="card" aria-labelledby="h-file">
@@ -30,15 +46,11 @@
 {% if index is none or not index.entries %}<p class="muted">{{ t("files_none") }}</p>
 {% else %}
 {% if index.updated %}<p class="hint">{{ t("files_updated", when=when(index.updated)) }}</p>{% endif %}
-{% for folder, entries in grouped %}
-<h2><code>{{ folder }}/</code></h2>
-<ul class="items">
-{% for item in entries %}
-<li><span class="what">{% if item.text %}<a href="{{ here.server.href('files/' + item.path | urlencode) }}"><code>{{ item.name }}</code></a>{% else %}<code>{{ item.name }}</code>{% endif %}
-<small>{{ size(item.size) }}</small></span></li>
-{% endfor %}
-</ul>
-{% endfor %}
+<p class="actions tree-tools" data-tree-tools hidden><button type="button" class="quiet small" data-tree="open">{{ t("files_open_all") }}</button>
+<button type="button" class="quiet small" data-tree="close">{{ t("files_close_all") }}</button></p>
+<div class="tree" data-tree-of="{{ here.server.id }}">
+{% for folder in folders %}{{ folder_tree(folder, true) }}{% endfor %}
+</div>
 {% endif %}
 </section>
 {% endif %}

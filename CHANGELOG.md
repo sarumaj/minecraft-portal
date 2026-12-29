@@ -8,6 +8,10 @@ Unreleased section.
 
 ## Unreleased
 
+### Changed
+
+- **files:** the files page shows the files as a tree instead of one long list: a folder each (`world/datapacks/` as one), with how many files it holds, its folders before its files, each file's size at the right; the top folders open, the others closed. With the script the tab keeps the folders as they were opened or closed, also when the page loads again, and offers "Open all folders" and "Close all folders". The host's `index.json` is unchanged.
+
 ### Fixed
 
 - **lists:** a list's buttons keep to one place at each row's right edge in every list (mods and their search, Modrinth's modpacks, a mod's versions, players online, operators, bans, banned addresses, backups, uploaded modpacks, access, roles, join requests, accounts), whatever the row's text; on a narrow screen they go below the text, still at the right. A confirmation opened in a row ("Remove…", "Ban…") keeps the row's buttons together on one line and opens below them, instead of stacking them. Why a player can only be made operator is said in the player's row, and once above the list for those nobody is known to play as, instead of between the buttons of every row.

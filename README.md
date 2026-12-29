@@ -1491,6 +1491,13 @@ portal leaves out every other entry. A `text` file of at most 64 KB is copied to
 SHA-256 is the index's (else "changed since it was listed"), reading it part by part without
 following a link.
 
+The page shows the files as a tree: a folder each (a folder holding nothing but one folder shown
+with it, `world/datapacks/`), its folders before its files, each by name, and how many files it
+holds at any depth; the top folders open, the others closed. With the script the tab keeps the
+folders as the person opened or closed them (`sessionStorage`, per server), also when the page
+loads itself again, and offers "Open all folders" and "Close all folders". At most 2000 files: a
+closed folder's rows are in the page but not laid out.
+
 **An edit** (`POST /server/files`: `file`, `base` the SHA-256 shown, `content`): `control` checks
 the file is a text file of the index, `base` still its SHA-256 (`file_changed` otherwise), the text
 at most 64 KB of UTF-8 without NUL (line ends as `\n`) and changed; writes the text as
@@ -1502,8 +1509,10 @@ link, `base` against the file as it is now, the text), keeps the version before,
 in place (a temporary file renamed), removes the text file, and answers as for every request; the
 change counts at the server's next start.
 
-![The files page: config/ and its subfolders with their text files, world/datapacks/ with the data
-packs listed](docs/screenshots/files.png)
+![The files page: config/ open with its subfolders closed, each with its count, then its text files
+with their sizes at the right; world/datapacks/ open below](docs/screenshots/files.png)
+
+![The files page on a phone](docs/screenshots/files-phone.png)
 
 ![A text file in the editor, with "Save the change"](docs/screenshots/file-edit.png)
 
@@ -2525,9 +2534,11 @@ the polling still updates the page while `live` answers 503; that a stream that 
 again with `Last-Event-ID` and a tab shown again with `?last=`, without a line lost or twice; that
 a stream lost for good leaves the polling at its own pace; that more lines than the page keeps
 load the log anew, also once a reader scrolled up in it is back at its end; and that one person's
-stream gets nothing of another's server nor a stream they may not follow. Then `check_layout.py`
-checks, at a desktop's width and a phone's, that the mods list's buttons keep to one right edge
-whatever each row's text. CI runs it as the job `browser`, before the image.
+stream gets nothing of another's server nor a stream they may not follow; and that the files
+page's folders stay as the person opened or closed them (also by the keyboard, and all at once)
+when the page loads again. Then `check_layout.py` checks, at a desktop's width and a phone's, that
+the mods list's buttons keep to one right edge whatever each row's text. CI runs it as the job
+`browser`, before the image.
 
 ### Dependencies
 

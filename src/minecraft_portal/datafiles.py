@@ -191,9 +191,41 @@ def write_content(control_dir: Path, content: str) -> str:
     return name
 
 
-def folders(index: Index) -> list[tuple[str, list[Entry]]]:
-    """The index's entries by folder, in order."""
-    grouped: dict[str, list[Entry]] = {}
+@dataclasses.dataclass
+class Folder:
+    """A folder of the files page's tree: its name as shown (a chain of folders holding nothing but
+    one folder joined: "world/datapacks"), its path, its folders and files, and how many files it
+    holds at any depth."""
+
+    name: str
+    path: str
+    folders: list[Folder] = dataclasses.field(default_factory=list["Folder"])
+    files: list[Entry] = dataclasses.field(default_factory=list[Entry])
+    count: int = 0
+
+
+def tree(index: Index) -> list[Folder]:
+    """The index's entries as a tree of folders (the top ones first, each level's folders and files
+    by name)."""
+    top = Folder("", "")
     for entry in index.entries:
-        grouped.setdefault(entry.folder, []).append(entry)
-    return list(grouped.items())
+        folder = top
+        for part in entry.folder.split("/"):
+            found = next((each for each in folder.folders if each.name == part), None)
+            if found is None:
+                found = Folder(part, f"{folder.path}/{part}" if folder.path else part)
+                folder.folders.append(found)
+            folder = found
+        folder.files.append(entry)
+
+    def settle(folder: Folder) -> Folder:
+        while not folder.files and len(folder.folders) == 1:
+            inner = folder.folders[0]
+            folder = Folder(f"{folder.name}/{inner.name}", inner.path, inner.folders, inner.files)
+        folder.folders = sorted((settle(each) for each in folder.folders), key=lambda each: each.name)
+        folder.files.sort(key=lambda entry: entry.name)
+        folder.count = len(folder.files) + sum(each.count for each in folder.folders)
+        return folder
+
+    # Every listed path lies in a folder (ROOTS): the top holds folders alone.
+    return sorted((settle(each) for each in top.folders), key=lambda each: each.name)

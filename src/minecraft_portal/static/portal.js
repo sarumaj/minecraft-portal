@@ -29,6 +29,9 @@
 // - Live: where the page names the live stream (main[data-stream]), what it shows changes at once
 //   (Server-Sent Events from /live: progress, usage, console, the log's new lines); polling stays
 //   beside it, slower while the stream is open, and alone without it.
+// - Files: the files page's folders (details[data-folder]) stay as the person opened or closed
+//   them while the tab lives (sessionStorage, per server), also when the page loads itself again;
+//   "Open all folders" and "Close all folders" are shown.
 "use strict";
 
 (function () {
@@ -1046,6 +1049,45 @@
     request.send(new FormData(form));
   }
 
+  // The files page's tree: the folders open as this tab left them (else as the page says: the
+  // top ones), kept on every toggle; the buttons open or close them all.
+  function filesTree() {
+    const tree = document.querySelector("[data-tree-of]");
+    if (!tree) {
+      return;
+    }
+    const key = "files-open:" + tree.dataset.treeOf;
+    const folders = Array.from(tree.querySelectorAll("details[data-folder]"));
+    let kept = null;
+    try {
+      kept = JSON.parse(window.sessionStorage.getItem(key) || "null");
+    } catch (error) {
+      kept = null;
+    }
+    if (Array.isArray(kept)) {
+      folders.forEach((folder) => (folder.open = kept.includes(folder.dataset.folder)));
+    }
+    function keep() {
+      const open = folders.filter((folder) => folder.open).map((folder) => folder.dataset.folder);
+      try {
+        window.sessionStorage.setItem(key, JSON.stringify(open));
+      } catch (error) {
+        // Storage refused (a private window's quota): the folders stay as they are for this page.
+      }
+    }
+    folders.forEach((folder) => folder.addEventListener("toggle", keep));
+    const tools = document.querySelector("[data-tree-tools]");
+    if (tools) {
+      tools.hidden = false;
+      tools.querySelectorAll("button[data-tree]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          folders.forEach((folder) => (folder.open = button.dataset.tree === "open"));
+          keep();
+        });
+      });
+    }
+  }
+
   document.querySelectorAll("form[data-upload]").forEach(function (form) {
     form.addEventListener("submit", upload);
     if (resumableSupported()) {
@@ -1060,6 +1102,7 @@
     });
   });
   hideDismissed(header);
+  filesTree();
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pageshow", (event) => event.persisted && (back(), openStream()));
   schedule(nextDelay());

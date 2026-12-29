@@ -323,6 +323,37 @@ class Live(unittest.TestCase):  # pylint: disable=too-many-public-methods  # a t
         self.assertEqual([event["type"] for event in later], ["usage"])
         self.assertNotIn("only for oscar", second.content())
 
+    def test_the_files_tree_keeps_its_open_folders_when_the_page_loads_again(self) -> None:
+        page = self.open("oscar", "/s/main/files", live="down")
+        folder = 'details[data-folder="{}"]'.format
+
+        def is_open(path: str) -> bool:
+            return page.locator(folder(path)).evaluate("(element) => element.open")
+
+        def kept(opened: list[str]) -> None:
+            """Waits until the tab keeps these folders open (portal.js keeps them on each toggle)."""
+            page.wait_for_function(
+                "(opened) => sessionStorage.getItem('files-open:main') === JSON.stringify(opened)", arg=opened
+            )
+
+        self.assertTrue(is_open("config") and is_open("world/datapacks"))
+        self.assertFalse(is_open("config/voicechat") or is_open("config/a/b"))
+        # By the keyboard: the folder's summary focused, Enter opens it; a top folder clicked shut.
+        page.locator(f'{folder("config/voicechat")} > summary').focus()
+        page.keyboard.press("Enter")
+        page.locator(f'{folder("world/datapacks")} > summary').click()
+        self.assertTrue(is_open("config/voicechat"))
+        kept(["config", "config/voicechat"])
+        page.reload()
+        self.assertTrue(is_open("config") and is_open("config/voicechat"))
+        self.assertFalse(is_open("world/datapacks") or is_open("config/a/b"))
+        page.get_by_role("button", name="Open all folders").click()
+        self.assertTrue(all(is_open(path) for path in ("config", "config/a/b", "config/voicechat", "world/datapacks")))
+        page.get_by_role("button", name="Close all folders").click()
+        kept([])
+        page.reload()
+        self.assertFalse(any(is_open(path) for path in ("config", "config/a/b", "config/voicechat", "world/datapacks")))
+
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0], "-v"])
