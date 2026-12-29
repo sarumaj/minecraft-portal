@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-29
+
 ### Added
 
 - **servers:** what each server runs is shown: its Minecraft version and software ("Minecraft 1.21.11 · Fabric", "Vanilla") on the servers list, the server page (with the loader's version, and that vanilla needs no mods) and the pack page; the front page shows the version alone. It comes from what the host observes (the control status's `version`, optional `software`, `loader`, `loader_version`; `CURRENT.txt`'s `The server runs vanilla <version>`; the running upload's index; the mod target), each source filling only what the ones before leave unknown.
@@ -44,6 +46,11 @@ Unreleased section.
 - **live:** a log to begin anew (a reset) while the reader had scrolled up in it, or whose ask failed, is no longer left with a gap: it is asked again at its own pace and at once when the reader is back at its end, and the stream's lines wait for it.
 - **live:** a stream lost for good (the live mode gone) no longer leaves the page's parts asking once a minute: they go back to their own pace at once (the log every 5 s).
 - **progress:** a failure's alert is red again (the message style had painted it green).
+
+### Dependencies
+
+- compile requirements.txt with Python 3.15, as CI does
+- update all non-major dependencies
 
 ## 0.11.0 - 2026-12-28
 
