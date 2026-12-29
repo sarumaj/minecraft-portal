@@ -7,6 +7,7 @@
     now: the time an invite's expiry is compared with. mail_failed: the last mail that could not be
     sent (when, the error's kind), shown above the rest. -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% set title = t("accounts_title") %}
 {% set current = "nav_accounts" %}
@@ -37,9 +38,12 @@
 </section>
 <section class="card" aria-labelledby="h-list">
 <div class="card-head">{{ icon("person") }}<h2 id="h-list">{{ t("accounts_list_heading") }}</h2></div>
-{% if entries %}<ul class="items">
+{% if entries %}
+{% set pg = paged("accounts", entries | length) %}
+{{ filter(pg, t("accounts_list_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for entry in entries %}
-<li><span class="what"><strong>{{ entry.name }}</strong><small><code>{{ entry.login }}</code> · <code>{{ entry.id }}</code></small>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ entry.name }}</strong><small><code>{{ entry.login }}</code> · <code>{{ entry.id }}</code></small>
 <small>{{ t("accounts_methods") }}: {{ t("accounts_passkeys", count=entry.passkeys) }}{% if entry.password %} · {{ t("password_label") }}{% endif %}{% if entry.totp %} · {{ t("methods_totp") }}{% endif %}{% if entry.email %} · {{ entry.email }} ({{ t("methods_verified" if entry.email_verified else "methods_unverified") }}){% endif %}{% for name in entry.providers %} · {{ providers.get(name, name) }}{% endfor %}</small>
 <small>{{ t("accounts_made", by=entry.created_by, at=when(entry.created_at)) }}</small>
 <small>{% if entry.last_sign_in %}{{ t("accounts_last", at=when(entry.last_sign_in)) }}{% else %}{{ t("accounts_never") }}{% endif %}</small>
@@ -73,6 +77,7 @@
 </span>{% endif %}</li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("accounts_list_heading")) }}
 {% else %}<p class="muted">{{ t("accounts_none") }}</p>
 {% endif %}
 </section>

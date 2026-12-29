@@ -3,6 +3,7 @@
     token, "" for anyone else) the upload (its percent with the script: upload_box) and deletions
     (each behind a confirmation); a failed modpack switch the host reports (failures). -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import upload_box, failures as failure_cards with context %}
 {% from "software.html" import software_line, software_picker with context %}
@@ -30,9 +31,11 @@
 <div class="card-head">{{ icon("book") }}<h2 id="h-all">{{ t("all_packs") }}</h2></div>
 {% if page.rows %}
 {% if page.hint %}<p class="callout{% if page.hint == 'failed_hint' %} danger{% endif %}">{{ icon("cross" if page.hint == "failed_hint" else "clock") }}<span>{{ t(page.hint) }}</span></p>{% endif %}
-<ul class="items">
+{% set pg = paged("uploads", page.rows | length) %}
+{{ filter(pg, t("all_packs")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for row in page.rows %}
-<li{% if row.badge_text == "badge_current" %} class="is-current"{% endif %}><span class="what"><strong>{{ row.name }}</strong><small>{{ row.meta }}</small></span>
+<li{% if row.badge_text == "badge_current" %} class="is-current"{% endif %}{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ row.name }}</strong><small>{{ row.meta }}</small></span>
 {%- if row.badge %}<span class="badge {{ row.badge }}">{{ icon(badge_icon(row.badge)) }}<span>{{ t(row.badge_text) }}</span></span>{% endif -%}
 <span class="actions"><a class="button quiet small" href="{{ row.href }}" download>{{ icon("download") }} {{ t("download") }}</a>
 {%- if token and row.deletable %}
@@ -43,6 +46,7 @@
 {%- endif %}</span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("all_packs")) }}
 {% else %}<p class="muted">{{ t("no_packs") }}</p>
 {% endif %}
 </section>

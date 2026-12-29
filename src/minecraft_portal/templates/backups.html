@@ -9,6 +9,7 @@
     hour once it is there (ready), with its download. -#}
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "progress.html" import bar with context %}
 {% set title = t("backups_title") %}
 {% set current = "nav_backups" %}
@@ -32,9 +33,14 @@
 <div class="card-head">{{ icon("clock") }}<h2 id="h-list">{{ t("backups_heading") }}</h2></div>
 {% if making %}<ul class="items"><li class="making"><span class="what"><strong>{{ t("backup_making") }}</strong>
 <small>{{ t("backup_making_hint") }}</small></span></li></ul>{% endif %}
-{% if backups %}<ul class="items">
-{% for item in backups %}
-<li><span class="what"><strong>{{ when(item.time) }}</strong>
+{% if backups %}
+{% set pg = paged("backups", backups | length) %}
+{{ filter(pg, t("backups_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
+{% for row in pg.rows(backups, "time", 10) %}
+{% set item = row.item %}
+{% if row.head %}<li class="group-head"{{ row.hide_head }}><h3>{{ row.head }}</h3></li>{% endif %}
+<li{{ row.hide }}><span class="what"><strong>{{ when(item.time) }}</strong>
 <small>{% if item.label %}<strong>{{ item.label }}</strong> · {% endif %}{{ t("backup_reason_" + item.reason) }} · {{ size(item.size) }}</small>
 <small>{{ item.name }}</small></span>
 <span class="actions"><a class="button quiet small" href="{{ href(item.name) }}" download>{{ icon("download") }} {{ t("download") }}</a>
@@ -45,6 +51,7 @@
 <button class="danger">{{ icon("restart") }} {{ t("backup_restore_confirm") }}</button></form></div></details>{% endif %}</span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("backups_heading")) }}
 {% else %}<p class="muted">{{ t("no_backups") }}</p>
 {% endif %}
 </section>

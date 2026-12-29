@@ -137,6 +137,7 @@ from . import (
     oauth2,
     oidc,
     packs,
+    pages,
     passwords,
     policy,
     profiles,
@@ -2621,6 +2622,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
         offset_text = request.args.get("offset", "0")
         offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
+        offset -= offset % mods.PAGE  # a page's start, as the pager counts them
         found, search_error = mods.SearchPage(), ""
         try:
             found = modpacks.Catalogue(self.modrinth).search_page(
@@ -3167,6 +3169,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
         offset_text = request.args.get("offset", "0")
         offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
+        offset -= offset % mods.PAGE  # a page's start, as the pager counts them
         kind = self.mod_kind(target)
         found, search_error = mods.SearchPage(), ""
         # The most downloaded (no q) not kept yet: the page at once, its results after it
@@ -5212,6 +5215,11 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
     app.url_map.merge_slashes = False
     app.extensions["portal"] = portal
     app.jinja_env.trim_blocks = app.jinja_env.lstrip_blocks = True
+
+    def paged(key: str, total: int, **more: Any) -> pages.Pages:
+        """A long list's pages for the request shown (pager.html)."""
+        return pages.Pages.of(request.args, request.path, key, total, **more)
+
     # The helpers every template may call (ui's; the texts come as t).
     helpers: dict[str, Any] = {
         "scene": ui.scene_state,
@@ -5225,6 +5233,8 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         "memory": ui.memory,
         "when": ui.when,
         "fold_above": ui.FOLD_ABOVE,
+        "paged": paged,
+        "folder_key": pages.folder_key,
     }
     cast(dict[str, Any], app.jinja_env.globals).update(helpers)
     static = pathlib.Path(__file__).parent / "static"

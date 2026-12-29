@@ -32,6 +32,12 @@
 // - Files: the files page's folders (details[data-folder]) stay as the person opened or closed
 //   them while the tab lives (sessionStorage, per server), also when the page loads itself again;
 //   "Open all folders" and "Close all folders" are shown.
+// - Pages: a long list ([data-pages]: its rows per page; data-page: the one the portal showed)
+//   turns its pages here (nav[data-pager]) without asking the portal again; the address keeps the
+//   page (?<key>-page=N), so a reload or a link shows it. Its filter box ([data-filter], hidden
+//   without the script) shows the rows whose text has what was typed, from the first page. The
+//   page and the filter are kept for the tab (sessionStorage) and come back after a reload, going
+//   back, or a form sent from the list (its answer shows the page the row was on).
 "use strict";
 
 (function () {
@@ -1091,6 +1097,207 @@
     }
   }
 
+  // The pager's numbers, as pages.Pages.numbers: the first, the last and those around the
+  // current page; 0 for a gap.
+  function pageNumbers(page, count) {
+    const out = [];
+    for (let number = 1; number <= count; number += 1) {
+      if (number === 1 || number === count || Math.abs(number - page) <= 1) {
+        if (out.length && number - out[out.length - 1] > 1) {
+          out.push(0);
+        }
+        out.push(number);
+      }
+    }
+    return out;
+  }
+
+  function pageHref(param, number, id) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(param, String(number));
+    url.hash = id;
+    return url.href;
+  }
+
+  // The pager as templates/pager.html writes it: Previous, the numbers, Next (disabled at the ends).
+  function buildPager(pager, list, param, page, count) {
+    const prev = pager.querySelector(".pager-prev");
+    const next = pager.querySelector(".pager-next");
+    function end(old, number, rel) {
+      const made = document.createElement(number ? "a" : "span");
+      made.className = old.className;
+      made.textContent = old.textContent;
+      if (number) {
+        made.href = pageHref(param, number, list.id);
+        made.rel = rel;
+        made.dataset.to = String(number);
+      } else {
+        made.setAttribute("aria-disabled", "true");
+      }
+      old.replaceWith(made);
+    }
+    end(prev, page > 1 ? page - 1 : 0, "prev");
+    end(next, page < count ? page + 1 : 0, "next");
+    const numbers = pager.querySelector(".pager-pages");
+    numbers.textContent = "";
+    pageNumbers(page, count).forEach(function (number) {
+      const item = document.createElement("li");
+      if (number === 0) {
+        item.className = "gap";
+        item.setAttribute("aria-hidden", "true");
+        item.textContent = "…";
+      } else {
+        const link = document.createElement("a");
+        link.className = "button small " + (number === page ? "go" : "quiet");
+        link.href = pageHref(param, number, list.id);
+        link.dataset.to = String(number);
+        link.textContent = String(number);
+        link.setAttribute("aria-label", (pager.dataset.pageLabel || "{n}").replace("{n}", String(number)));
+        if (number === page) {
+          link.setAttribute("aria-current", "page");
+        }
+        item.append(link);
+      }
+      numbers.append(item);
+    });
+    pager.hidden = count < 2;
+  }
+
+  function pagedLists() {
+    let store = null;
+    try {
+      store = window.sessionStorage;
+    } catch (error) {
+      // Storage blocked: nothing is kept, the lists still turn and filter.
+    }
+    function read(key) {
+      try {
+        return JSON.parse((store && store.getItem(key)) || "null");
+      } catch (error) {
+        return null;
+      }
+    }
+    function write(key, value) {
+      try {
+        if (store) {
+          store.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) {
+        // Storage refused (a private window's quota): the page is not kept, the list still turns.
+      }
+    }
+    const back = read("pages-return");
+    try {
+      if (store) {
+        store.removeItem("pages-return");
+      }
+    } catch (error) {
+      // As above.
+    }
+    const entry = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    const again =
+      (back && back.path === window.location.pathname && Date.now() - back.at < 120000) ||
+      (entry && (entry.type === "reload" || entry.type === "back_forward"));
+    document.querySelectorAll("[data-pages]").forEach(function (list) {
+      const size = Number(list.dataset.pages) || 25;
+      const param = list.id.slice("list-".length) + "-page";
+      const keptAs = "pages:" + window.location.pathname + ":" + list.id;
+      const items = Array.from(list.children);
+      const rows = items.filter((item) => !item.classList.contains("group-head"));
+      const heads = items.filter((item) => item.classList.contains("group-head"));
+      const pager = document.querySelector('nav[data-pager="' + list.id + '"]');
+      const box = document.querySelector('[data-filter="' + list.id + '"]');
+      const input = box ? box.querySelector("input") : null;
+      let page = Number(list.dataset.page) || 1;
+      let matching = rows;
+      function show(turned) {
+        const count = Math.max(1, Math.ceil(matching.length / size));
+        page = Math.min(Math.max(1, page), count);
+        const shown = new Set(matching.slice((page - 1) * size, page * size));
+        rows.forEach((row) => (row.hidden = !shown.has(row)));
+        rows.forEach((row) => row.removeAttribute("data-first"));
+        if (matching.length && (page > 1 || matching[0] !== rows[0])) {
+          matching[(page - 1) * size].setAttribute("data-first", "");
+        }
+        heads.forEach(function (head) {
+          let next = head.nextElementSibling;
+          let any = false;
+          while (next && !next.classList.contains("group-head") && !any) {
+            any = !next.hidden;
+            next = next.nextElementSibling;
+          }
+          head.hidden = !any;
+        });
+        if (pager) {
+          buildPager(pager, list, param, page, count);
+        }
+        const query = input ? input.value.trim() : "";
+        if (box) {
+          const counted = box.querySelector(".filter-count");
+          counted.textContent = query
+            ? box.dataset.count.replace("{shown}", String(matching.length)).replace("{total}", String(rows.length))
+            : "";
+          box.querySelector(".filter-none").hidden = !query || matching.length > 0;
+        }
+        // A filtered page's number is no address of its own (the filter is not in it).
+        const url = new URL(window.location.href);
+        if (page > 1 && !query) {
+          url.searchParams.set(param, String(page));
+        } else {
+          url.searchParams.delete(param);
+        }
+        window.history.replaceState(window.history.state, "", url);
+        write(keptAs, { page: page, filter: query });
+        if (turned) {
+          list.tabIndex = -1;
+          list.focus();
+        }
+      }
+      function filter() {
+        const query = input.value.trim().toLowerCase();
+        matching = query ? rows.filter((row) => row.textContent.toLowerCase().includes(query)) : rows;
+      }
+      if (pager) {
+        pager.addEventListener("click", function (event) {
+          const link = event.target.closest("a[data-to]");
+          if (link) {
+            event.preventDefault();
+            page = Number(link.dataset.to);
+            show(true);
+          }
+        });
+      }
+      if (input) {
+        box.hidden = false;
+        input.addEventListener("input", function () {
+          filter();
+          page = 1;
+          show(false);
+        });
+      }
+      const kept = again ? read(keptAs) : null;
+      if (kept) {
+        if (input && kept.filter) {
+          input.value = kept.filter;
+          filter();
+        }
+        if (!new URL(window.location.href).searchParams.has(param)) {
+          page = Number(kept.page) || 1;
+        }
+      }
+      show(false);
+    });
+    document.addEventListener(
+      "submit",
+      function (event) {
+        if (event.target.closest && event.target.closest("[data-pages]")) {
+          write("pages-return", { path: window.location.pathname, at: Date.now() });
+        }
+      },
+      true,
+    );
+  }
+
   document.querySelectorAll("form[data-upload]").forEach(function (form) {
     form.addEventListener("submit", upload);
     if (resumableSupported()) {
@@ -1106,6 +1313,7 @@
   });
   hideDismissed(header);
   filesTree();
+  pagedLists();
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pageshow", (event) => event.persisted && (back(), openStream()));
   schedule(nextDelay());

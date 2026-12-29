@@ -6,6 +6,7 @@
     ones (deleted: how many), the roles page (roles_link), and the lifecycle requests with the host's states (changes). An
     operation under way shows its progress (ops: ui.Op by server id; request_ops by request id). -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon, lamp %}
 {% from "start.html" import start_form with context %}
 {% from "progress.html" import bar with context %}
@@ -21,10 +22,12 @@
 {%- if roles_link %} <a class="button quiet small" href="/roles">{{ icon("key") }} {{ t("nav_roles") }}</a>{% endif %}</p>
 {% endif %}
 {% if cards %}
-<div class="grid">
+{% set pg = paged("servers", cards | length) %}
+{{ filter(pg, t("servers_title")) }}
+<div class="grid"{{ attrs(pg) }}>
 {% for card in cards %}
 {% set state = scene(card.state) if card.server.state == "active" else "unknown" %}
-<section class="card server-card is-{{ state }}" aria-labelledby="sv-{{ card.server.id }}">
+<section class="card server-card is-{{ state }}" aria-labelledby="sv-{{ card.server.id }}"{{ pg.hide(loop.index0) }}>
 <div class="scene sm" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
 <h2 id="sv-{{ card.server.id }}"><a href="{{ card.server.href() }}">{{ card.server.title }}</a></h2>
 <div class="badges">
@@ -46,6 +49,7 @@
 </section>
 {% endfor %}
 </div>
+{{ nav(pg, t("servers_title")) }}
 {% else %}<p class="muted">{{ t("no_servers") }}</p>
 {% endif %}
 {% if changes %}

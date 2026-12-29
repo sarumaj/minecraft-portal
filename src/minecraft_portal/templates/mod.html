@@ -6,6 +6,7 @@
     kind: a mod, data pack or plugin. failed: why Modrinth gave no answer (a text key), "" when it
     did. -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% from "modform.html" import mod_form with context %}
 {% set title = hit.title if hit else t("mods_title") %}
@@ -44,13 +45,16 @@
 <p>{% if mod %}{% if mod.version %}{{ mod_form("pin", offers[""], token, t("mod_unpin"), "quiet", "restart") }}{% endif %}{% else %}{{ mod_form("add", offers[""], token, t("mod_add_latest")) }}{% endif %}</p>
 {% endif %}
 {% if versions %}
-<ul class="items">
+{% set pg = paged("versions", versions | length) %}
+{{ filter(pg, t("pager_versions")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for version in versions %}
-<li><span class="what"><strong>{{ version.number }}</strong><small>{{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ version.number }}</strong><small>{{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %}</small></span>
 <span class="actions">{% if mod and mod.version == version.id %}<span class="badge approved">{{ icon("check") }}<span>{{ t("mod_pinned_here") }}</span></span>
 {% elif token and version.id in offers %}{{ mod_form("pin" if mod else "add", offers[version.id], token, t("mod_pin") if mod else t("mod_add_version"), "quiet" if mod else "go", "key" if mod else "plus") }}{% endif %}</span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("pager_versions")) }}
 {% else %}<p class="muted">{{ t("mod_no_versions") }}</p>
 {% endif %}
 </section>

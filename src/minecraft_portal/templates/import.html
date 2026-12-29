@@ -4,6 +4,7 @@
     (behind a confirmation) and, while it waits or runs, its progress (ops: ui.Op by import id). The
     upload shows its percent with the script (progress.html's upload_box). -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% from "progress.html" import bar, upload_box with context %}
 {% set title = t("import_title") %}
@@ -35,9 +36,12 @@
 </section>
 <section class="card" aria-labelledby="h-imports">
 <div class="card-head">{{ icon("clock") }}<h2 id="h-imports">{{ t("imports_heading") }}</h2></div>
-{% if imports %}<ul class="items">
+{% if imports %}
+{% set pg = paged("imports", imports | length) %}
+{{ filter(pg, t("imports_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for item in imports %}
-<li><span class="what"><strong>{{ item.name }}</strong>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ item.name }}</strong>
 <small>{{ t("import_meta", size=size(item.size), user=item.by, date=when(item.created)) }}</small>
 <small>{{ t("import_brings") }} {% for part in item.parts %}{{ t("short_" + part) }}{% if not loop.last %}, {% endif %}{% endfor %}</small>
 <small>{{ t("is_" + item.message) if item.message else t("is_unknown") }}</small>
@@ -53,6 +57,7 @@
 {%- endif %}</li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("imports_heading")) }}
 {% else %}<p class="muted">{{ t("no_imports") }}</p>
 {% endif %}
 </section>

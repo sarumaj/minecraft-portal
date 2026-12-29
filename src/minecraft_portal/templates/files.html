@@ -5,6 +5,7 @@
     text or not the version listed) and, with token (the files form's), a form to edit it
     (base: the version shown, so a change made meanwhile is refused). -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% set title = entry.name if entry else t("files_title") %}
 {% set current = "nav_files" %}
@@ -13,12 +14,16 @@
 <summary><code>{{ folder.name }}/</code> <small class="tree-count">{{ t("files_count_one") if folder.count == 1 else t("files_count", count=folder.count) }}</small></summary>
 <div class="tree-body">
 {% for inner in folder.folders %}{{ folder_tree(inner, false) }}{% endfor %}
-{% if folder.files %}<ul class="items">
+{% if folder.files %}
+{% set pg = paged(folder_key(folder.path), folder.files | length) %}
+{{ filter(pg, folder.path) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for item in folder.files %}
-<li><span class="what">{% if item.text %}<a href="{{ here.server.href('files/' + item.path | urlencode) }}"><code>{{ item.name }}</code></a>{% else %}<code>{{ item.name }}</code>{% endif %}
+<li{{ pg.hide(loop.index0) }}><span class="what">{% if item.text %}<a href="{{ here.server.href('files/' + item.path | urlencode) }}"><code>{{ item.name }}</code></a>{% else %}<code>{{ item.name }}</code>{% endif %}
 </span><span class="actions"><small class="muted">{{ size(item.size) }}</small></span></li>
 {% endfor %}
-</ul>{% endif %}
+</ul>
+{{ nav(pg, folder.path) }}{% endif %}
 </div>
 </details>
 {% endmacro %}

@@ -9,6 +9,7 @@
     signup.add_request drops one sent with "for me". The server's extra mods players need too
     (player_mods: mods.Mod, those whose client side is required or optional), with their pages. -#}
 {% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
 {% set title = t("join_title") %}
 {% set current = "nav_join" %}
@@ -57,12 +58,15 @@
 {% set pack %}<a href="{{ here.server.href('packs') }}">{{ t("play_pack_link") }}</a>{% endset %}
 <p>{{ t("player_mods_intro", pack=pack) }}</p>
 <details class="fold"{% if player_mods | length <= fold_above and not deciding %} open{% endif %}><summary>{{ t("player_mods_fold") }} <span class="fold-count">{{ player_mods | length }}</span></summary>
-<ul class="items">
+{% set pg = paged("needs", player_mods | length) %}
+{{ filter(pg, t("player_mods_fold")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for mod in player_mods %}
-<li><span class="what"><strong><a href="{{ mod.page }}" rel="noreferrer noopener" target="_blank">{{ mod.title }}</a></strong>
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong><a href="{{ mod.page }}" rel="noreferrer noopener" target="_blank">{{ mod.title }}</a></strong>
 <small>{{ t("mod_client_" + mod.client) }}{% if mod.version %} · {{ t("mod_pinned", version=mod.version_number) }}{% endif %}</small></span></li>
 {% endfor %}
-</ul></details></section>
+</ul>
+{{ nav(pg, t("player_mods_fold")) }}</details></section>
 {% endif %}
 {% endif %}
 {% if cards %}
@@ -73,11 +77,14 @@
 <section class="card" aria-labelledby="h-card-{{ loop.index }}">
 <div class="card-head">{{ icon("clock") }}<h{{ level }} id="h-card-{{ loop.index }}">{{ card.title }}</h{{ level }}></div>
 {% if loop.first %}<p class="muted">{{ t("maint_intro") }}</p>{% endif %}
-{% if card.rows %}<ul class="items">
+{% if card.rows %}
+{% set pg = paged("decide-" ~ loop.index, card.rows | length) %}
+{{ filter(pg, card.title) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for row in card.rows %}
 {% set s = row.state %}
 {% set initials, colour = face(s.name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ s.name }}</strong>
+<li{{ pg.hide(loop.index0) }}><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ s.name }}</strong>
 <small>{{ t("who_friend" if s.kind == "friend" else "who_self", user=s.requested_by) }}{% if not row.last %}, {{ when(s.created) }}{% endif %}</small>
 {%- if s.kind == "friend" and s.note %}<small>{{ s.note }}</small>{% endif %}
 {%- if row.account %}<small>{{ t("account", account=row.account) }}</small>{% endif %}
@@ -99,6 +106,7 @@
 {%- endfor %}</span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, card.title) }}
 {% else %}<p class="muted">{{ card.empty }}</p>
 {% endif %}
 </section>
@@ -116,13 +124,17 @@
 {% if whitelist is not none %}
 <details class="fold"{% if whitelist | length <= fold_above %} open{% endif %}><summary>{{ t("whitelist_heading") }} <span class="fold-count">{{ whitelist | length }}</span></summary>
 <p class="hint">{{ t("whitelist_hint") }}</p>
-{% if whitelist %}<ul class="items">
+{% if whitelist %}
+{% set pg = paged("whitelist", whitelist | length) %}
+{{ filter(pg, t("whitelist_heading")) }}
+<ul class="items"{{ attrs(pg) }}>
 {% for name, elsewhere in whitelist %}
 {% set initials, colour = face(name) %}
-<li><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
+<li{{ pg.hide(loop.index0) }}><span class="lead"><span class="face {{ colour }}" aria-hidden="true">{{ initials }}</span><span class="what"><strong>{{ name }}</strong>
 {%- if elsewhere %}<small>{{ t("whitelist_elsewhere") }}</small>{% endif %}</span></span></li>
 {% endfor %}
 </ul>
+{{ nav(pg, t("whitelist_heading")) }}
 {% else %}<p class="muted">{{ t("none") }}</p>
 {% endif %}
 </details>

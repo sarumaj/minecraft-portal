@@ -3,7 +3,9 @@ Playwright against the portal of serve.py, on the host's files of files.py. A li
 to one right edge whatever each row's text, on a desktop's width and a phone's; on a phone the top
 bar keeps a server's pages behind a menu and scrolls away, and nothing is wider than the screen;
 those who decide find the join page's decisions first; a busy server's long lists are folded;
-every setting is on the options page, saved by one button in a card.
+every setting is on the options page, saved by one button in a card; a long list shows a page at a
+time with its pager under it and a filter above, turned without the portal asked again, the page
+kept through a reload and a form sent from the list, and another page asked for without script.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -23,7 +25,7 @@ from typing import Any
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
-from browser.files import busy, control_status, lay_out
+from browser.files import busy, control_status, lay_out, many
 
 PORTAL = os.environ.get("PORTAL", "http://portal:8080")
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -239,6 +241,75 @@ class Options(Browsing):
                 self.assertEqual(server.locator("#set-difficulty").count(), 0)
                 server.get_by_role("link", name="Change them on Options").click()
                 server.wait_for_url("**/s/main/options")
+
+
+class Pages(Browsing):
+    """Long lists: a page at a time, the pager under the list, the filter above it."""
+
+    def visible(self, page: Page) -> list[str]:
+        return page.locator("#list-backups > li:not(.group-head):visible > span.what > strong").all_inner_texts()
+
+    def test_a_long_list_turns_its_pages_and_filters(self) -> None:
+        many(ROOT)
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/backups", size)
+                self.assertEqual(len(self.visible(page)), 25)
+                pager = page.locator("nav.pager[data-pager=list-backups]")
+                listed = page.locator("#list-backups").bounding_box()
+                box = pager.bounding_box()
+                assert listed and box
+                # Under the list, whole on the screen; Previous disabled on the first page.
+                self.assertGreaterEqual(box["y"], listed["y"] + listed["height"] - 1)
+                self.assertLessEqual(box["x"] + box["width"], size[0])
+                self.assertEqual(pager.locator(".pager-prev").get_attribute("aria-disabled"), "true")
+                first = self.visible(page)[0]
+                pager.get_by_role("link", name="Next").click()
+                self.assertIn("backups-page=2", page.url)
+                self.assertEqual(pager.locator("[aria-current=page]").inner_text(), "2")
+                self.assertNotIn(first, self.visible(page))
+                self.assertEqual(len(self.visible(page)), 25)
+                self.assertEqual(page.evaluate("document.activeElement.id"), "list-backups")
+                # Day heads: the 13th's rows run onto this page, so its head shows here too.
+                self.assertTrue(page.locator("#list-backups > li.group-head:visible").first.is_visible())
+                # A filter starts from the first page and says how many match.
+                page.locator("#filter-backups").fill("2026-12-12")
+                self.assertEqual(len(self.visible(page)), 20)
+                self.assertNotIn("backups-page", page.url)
+                self.assertIn("20 of 60 match", page.locator(".filter-count").inner_text())
+                self.assertFalse(pager.is_visible())
+                page.locator("#filter-backups").fill("nothing like it")
+                self.assertTrue(page.get_by_text("Nothing matches the filter.").is_visible())
+
+    def test_the_page_is_kept_through_a_reload_and_a_form_sent_from_the_list(self) -> None:
+        many(ROOT)
+        page = self.open("oscar", "/s/main", SIZES["desktop"])
+        page.locator("details.fold > summary").filter(has_text=re.compile(r"^Banned\s+30$")).click()
+        page.locator("nav.pager[data-pager=list-bans]").get_by_role("link", name="Page 2", exact=True).click()
+        self.assertTrue(page.get_by_text("Griefer_27", exact=True).is_visible())
+        page.reload()
+        self.assertIn("bans-page=2", page.url)
+        # A form sent from the list (its answer: the page again, without the page's number).
+        page.evaluate(
+            "document.querySelector('#list-bans form').dispatchEvent(new Event('submit', {cancelable: true}))"
+        )
+        page.goto(PORTAL + "/s/main?m=done")
+        page.locator("details.fold > summary").filter(has_text=re.compile(r"^Banned\s+30$")).click()
+        self.assertTrue(page.get_by_text("Griefer_27", exact=True).is_visible())
+        self.assertFalse(page.get_by_text("Griefer_02", exact=True).is_visible())
+
+    def test_without_script_the_pager_s_links_ask_for_the_page(self) -> None:
+        many(ROOT)
+        assert BROWSER is not None
+        context = BROWSER.new_context(java_script_enabled=False)
+        self.addCleanup(context.close)
+        context.add_cookies([{"name": "as", "value": "oscar", "url": PORTAL}])
+        page = context.new_page()
+        page.goto(PORTAL + "/s/main/backups")
+        self.assertFalse(page.locator(".list-filter").is_visible())
+        page.locator("nav.pager").get_by_role("link", name="Page 3").click()
+        self.assertIn("backups-page=3", page.url)
+        self.assertEqual(len(self.visible(page)), 10)
 
 
 if __name__ == "__main__":

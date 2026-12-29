@@ -264,10 +264,10 @@ details.confirm[open]{display:block;flex-basis:100%}
 /* ---------- forms ---------- */
 label{display:block;margin:.8rem 0;font-weight:600}
 label small,.hint{display:block;font-weight:400;font-size:.9rem;color:var(--muted)}
-input[type=text],input[type=password],input[type=email],input[type=number],input[type=file],select,textarea{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
+input[type=text],input[type=search],input[type=password],input[type=email],input[type=number],input[type=file],select,textarea{display:block;width:100%;min-height:2.875rem;margin-top:.3rem;padding:.5rem .7rem;
   font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:3px solid var(--line);border-radius:0;
   box-shadow:inset 3px 3px 0 var(--drop)}
-input[type=text]:focus-visible,input[type=password]:focus-visible,input[type=email]:focus-visible,input[type=number]:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus);outline-offset:2px}
+input[type=text]:focus-visible,input[type=search]:focus-visible,input[type=password]:focus-visible,input[type=email]:focus-visible,input[type=number]:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus);outline-offset:2px}
 input[type=file]{padding:.35rem}
 input[type=file]::file-selector-button{margin-right:.75rem;min-height:2.4rem;padding:0 .9rem;font:700 .95rem var(--body-font);color:var(--stone-ink);background:var(--stone);
   border:3px solid var(--edge);box-shadow:inset 3px 3px 0 var(--stone-hi),inset -3px -3px 0 var(--stone-lo);cursor:pointer}
@@ -293,6 +293,20 @@ form:has(#kind-self:checked) .friend-note{display:none}
 ul.items{list-style:none;margin:0;padding:0}
 ul.items > li{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.9rem 0;border-top:3px dotted var(--line)}
 ul.items > li:first-child{border-top:0;padding-top:.3rem}
+/* A long list's pages (pager.html, portal.js): the first row shown, a group's head and its first row
+   have no rule above; the pager keeps Previous and Next at the ends, the numbers between. */
+ul.items > li[data-first],ul.items > li.group-head + li{border-top:0;padding-top:.3rem}
+ul.items > li.group-head{display:block;border-top:0;padding:.9rem 0 .2rem}
+ul.items > li.group-head:first-child{padding-top:0}
+ul.items > li.group-head h3{margin:0;font-size:1rem}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:1rem 0 0}
+.pager-pages{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;list-style:none;margin:0;padding:0}
+.pager-pages .gap{align-self:center;padding:0 .2rem}
+.pager .small{min-width:2.75rem;justify-content:center}
+.pager [aria-disabled]{opacity:.45;pointer-events:none}
+.list-filter{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .75rem}
+.list-filter input{flex:1 1 12rem;width:auto;margin:0}
+.list-filter .filter-none{flex-basis:100%;margin:.25rem 0 0}
 .what{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
 .what > strong{display:block}
 .what small{display:block}

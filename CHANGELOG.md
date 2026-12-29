@@ -8,6 +8,10 @@ Unreleased section.
 
 ## Unreleased
 
+### Added
+
+- **lists:** every list that can get long shows 25 rows at a time with one pager under it (Previous, the page numbers, Next; in the same place on every page, disabled at either end; the current page marked with `aria-current`): Modrinth's search results (paged by Modrinth's offset), the mods, a mod's or modpack's versions, a folder's files, the backups, the players online, operators, bans, banned addresses, the whitelist, the mods players need, the join requests waiting, managers, roles, accounts, recent actions, uploaded modpacks, imports, deleted servers and the servers list. The page is in the address (`?<list>-page=N`), so the pager works without script; with it the pages turn without loading again, and the page and filter come back after a reload or a form sent from the list. A list of more than ten gets a filter box (script only) that shows the matching rows from the first page and says how many match. The backups are grouped by day, the mods by kind when a server has more than one.
+
 ### Changed
 
 - **options:** every setting of a server is on its options page, in one form saved by the button inside its last card: the basics (difficulty and default game mode, applying at once, PvP, the distances, the most players) moved there from the server page, which shows them as they are with "Change them on Options". Each group says once when its changes apply instead of every field; a field says only what differs (set by the administrator, a value asked for) and its hint comes below it, so a row's fields line up. A setting the server has not reported reads "(as the server has it)" (nothing is sent for it) instead of "(not known)".
