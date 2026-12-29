@@ -772,6 +772,12 @@ TEXTS: dict[str, str] = {
     "mod_dependency_listed": "on the list",
     "mod_dependency_unnamed": "a project Modrinth did not name ({project})",
     "mod_incompatible_listed": "{title} is on the list and does not work with this one: remove one of them.",
+    "mod_dependency_in_pack": "in the modpack",
+    "mod_incompatible_in_pack": (
+        "{title} comes with the server's modpack and does not work with this one: add it only with a"
+        " modpack without {title}."
+    ),
+    "mod_in_pack": "It comes with the server's modpack already: the server loads it without adding it here.",
     "mods_searching": "Searching Modrinth…",
     "mods_show_results": "Show the most downloaded",
     "mods_search_failed": "Modrinth cannot be reached right now; try again in a minute.",

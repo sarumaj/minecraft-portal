@@ -688,8 +688,10 @@ applies the list, so the portal offers it only where the host says it does.
 - **Before adding:** a found project's "Add…" opens its page, which lists what its newest
   fitting version needs (Modrinth's `dependencies`, their titles asked in one call): required
   ones come with it (the host installs them), optional ones may be added as well, incompatible
-  ones are marked, with a warning when one is on the list. Then "Add the newest that fits" or a
-  version.
+  ones are marked, with a warning when one is on the list. What comes with the modpack the
+  server runs is marked "in the modpack" (the projects of its index's files downloaded from
+  `cdn.modrinth.com`), an incompatible one with a warning too, and a mod the modpack has already
+  says so. Then "Add the newest that fits" or a version.
 - **Newer versions:** for the managers, a pinned entry whose newest fitting version (a release,
   else the newest) comes before the pin is marked "Newer: …" (the version), linking to its
   versions. Kept answers cost nothing; at most 10 pins are asked about a page view, each counted
@@ -712,6 +714,12 @@ question below](docs/screenshots/mods-confirm.png)
 
 ![A mod's page: what its newest version needs (Fabric API comes with it, Mod Menu optional,
 Lithium on the list and incompatible), then its versions](docs/screenshots/mod-needs.png)
+
+![A mod's page on a server whose modpack brings Fabric API and Lithium: both marked "in the
+modpack", Lithium's in red with the warning that it does not work with this
+one](docs/screenshots/mod-in-modpack.png)
+
+![The same on a phone](docs/screenshots/mod-in-modpack-phone.png)
 
 ![A modpack from Modrinth: its Fabric versions with their Minecraft versions and size, each with
 "Fetch this version"](docs/screenshots/modpack-fetch.png)

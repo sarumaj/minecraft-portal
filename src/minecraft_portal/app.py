@@ -3260,8 +3260,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             failed = True
         if hit is None and not failed:
             return self.page_error(404, "not_found", here)
+        # The Modrinth projects of the modpack the server runs (its upload's index).
+        pack_dir = paths_of(self.config, here.server.id).packs
+        in_pack = software.upload_index(pack_dir, packs.current_pack(pack_dir)).projects
         if versions:
-            dependencies = self.mod_dependencies(versions[0], listed, allow)
+            dependencies = self.mod_dependencies(versions[0], listed, allow, in_pack)
         # A kind the host no longer takes: removal alone (on the mods page).
         may_change = here.open and kind in target.kinds
         offers: dict[str, dict[str, str]] = {}
@@ -3276,6 +3279,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             target=target,
             hit=hit,
             mod=listed.get(project),
+            in_pack=project in in_pack,
             kind=kind,
             versions=versions,
             dependencies=dependencies,
@@ -3288,10 +3292,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return response
 
     def mod_dependencies(
-        self, version: mods.Version, listed: mods.ModList, allow: Callable[[], bool]
+        self, version: mods.Version, listed: mods.ModList, allow: Callable[[], bool], in_pack: frozenset[str]
     ) -> list[mods.Dependency]:
         """What a version depends on (embedded ones left out: they come inside it), with the
-        titles Modrinth gives (one call) and whether each is on the list."""
+        titles Modrinth gives (one call), whether each is on the list and whether it comes with
+        the modpack (in_pack: the modpack's projects)."""
         wanted = [(project, how) for project, how in version.dependencies if how != "embedded"]
         try:
             names = self.modrinth.names(tuple(project for project, _ in wanted), allow) if wanted else {}
@@ -3301,7 +3306,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         found: list[mods.Dependency] = []
         for project, how in wanted:
             slug, title = names.get(project, ("", ""))
-            found.append(mods.Dependency(project, how, title, slug, listed.get(project) is not None))
+            found.append(
+                mods.Dependency(project, how, title, slug, listed.get(project) is not None, project in in_pack)
+            )
         return found
 
     def post_mods(self) -> Response:

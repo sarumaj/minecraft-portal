@@ -6,9 +6,11 @@ the host would. The standard library alone: it runs in the portal's image and in
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import time
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -224,3 +226,53 @@ def append_log(root: Path, server: str, *lines: str) -> None:
     path = root / "server-logs" / server / f"live-{INSTANCES[server]}.log"
     with open(path, "a", encoding="utf-8") as file:
         file.write("".join(f"{line}\n" for line in lines))
+
+
+# Modrinth's answers as the portal's fake asks them (serve.py, no network): a mod (Pack0001) whose
+# newest version does not work with a library (Inpack01) that main's modpack brings (modpack()).
+MODRINTH: dict[str, Any] = {
+    "/project/Pack0001": {
+        "id": "Pack0001",
+        "project_id": "Pack0001",
+        "slug": "example-mod",
+        "title": "Example Mod",
+        "description": "A mod for the browser test.",
+        "downloads": 10,
+        "client_side": "optional",
+        "server_side": "required",
+        "project_type": "mod",
+    },
+    "/project/Pack0001/version": [
+        {
+            "id": "Ver00001",
+            "version_number": "1.0.0",
+            "version_type": "release",
+            "date_published": "2026-12-01T10:00:00Z",
+            "loaders": ["fabric"],
+            "game_versions": ["1.21.11"],
+            "dependencies": [{"project_id": "Inpack01", "dependency_type": "incompatible"}],
+        }
+    ],
+    "/projects": [{"id": "Inpack01", "slug": "pack-library", "title": "Pack Library"}],
+}
+
+
+def modpack(root: Path) -> Path:
+    """main runs a modpack whose index brings Inpack01 from Modrinth (CURRENT.txt names it); the
+    folder's files, for the test to remove."""
+    url = "https://cdn.modrinth.com/data/Inpack01/versions/Ver00002/pack-library.jar"
+    index: dict[str, Any] = {
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0.0",
+        "name": "Ours",
+        "files": [{"path": "mods/pack-library.jar", "hashes": {}, "downloads": [url], "fileSize": 1}],
+        "dependencies": {"minecraft": "1.21.11", "fabric-loader": "0.18.4"},
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("modrinth.index.json", json.dumps(index))
+    folder = root / "packs" / "main"
+    (folder / "ours.mrpack").write_bytes(buffer.getvalue())
+    (folder / "CURRENT.txt").write_text("The server runs ours.mrpack\n")
+    return folder

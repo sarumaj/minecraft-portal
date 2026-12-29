@@ -38,6 +38,8 @@ VANILLA = re.compile(r"^vanilla ([0-9A-Za-z._+-]{1,32})$")
 CHOSEN = re.compile(r"^(vanilla|paper|purpur) ([0-9A-Za-z._+-]{1,32})$")
 # The software that runs no modpack (no loader's version from an upload, no mod target).
 PLAIN = ("vanilla", "paper", "purpur")
+# A modpack's file that comes from Modrinth: its project's id in its download's address.
+CDN_PROJECT = re.compile(r"^https://cdn\.modrinth\.com/data/([0-9A-Za-z]{8})/versions/")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -114,15 +116,45 @@ def from_index(data: bytes) -> Software:
     return Software(loader, version_text(found.get("minecraft")), loader_version)
 
 
-# The uploads' software read before, by the file's identity (device, inode, size, change and
+def projects_of(data: bytes) -> frozenset[str]:
+    """The Modrinth projects a modpack index's files come from (their downloads' addresses), but
+    those the server does not load (env.server "unsupported": a client's mod alone)."""
+    try:
+        index: Any = json.loads(data)
+    except ValueError, RecursionError:
+        return frozenset()
+    files: Any = cast(dict[str, Any], index).get("files") if isinstance(index, dict) else None
+    found: set[str] = set()
+    for item in cast(list[Any], files) if isinstance(files, list) else []:
+        entry: dict[str, Any] = cast(dict[str, Any], item) if isinstance(item, dict) else {}
+        env: Any = entry.get("env")
+        if isinstance(env, dict) and cast(dict[str, Any], env).get("server") == "unsupported":
+            continue
+        downloads: Any = entry.get("downloads")
+        for address in cast(list[Any], downloads) if isinstance(downloads, list) else []:
+            match = CDN_PROJECT.match(address) if isinstance(address, str) else None
+            if match:
+                found.add(match.group(1))
+    return frozenset(found)
+
+
+@dataclasses.dataclass(frozen=True)
+class Index:
+    """What an upload's index says: its software and the Modrinth projects its files come from."""
+
+    software: Software
+    projects: frozenset[str] = frozenset()
+
+
+# The uploads' indexes read before, by the file's identity (device, inode, size, change and
 # modification times): a file replaced under its name, even with the same size and time, is read
 # again. Only what was read whole is kept (a failure is tried again), at most CACHE_MAX.
-CACHE: dict[tuple[int, ...], Software] = {}
+CACHE: dict[tuple[int, ...], Index] = {}
 CACHE_MAX = 64
 
 
-def read_index(file: BinaryIO) -> Software | None:
-    """An opened upload's software; None when it cannot be read (no zip, no index, too large)."""
+def read_index(file: BinaryIO) -> Index | None:
+    """An opened upload's index; None when it cannot be read (no zip, no index, too large)."""
     try:
         with zipfile.ZipFile(file) as archive:
             info = archive.getinfo(INDEX)
@@ -142,21 +174,26 @@ def read_index(file: BinaryIO) -> Software | None:
         zlib.error,
     ):
         return None
-    return from_index(data) if len(data) <= INDEX_MAX else None
+    return Index(from_index(data), projects_of(data)) if len(data) <= INDEX_MAX else None
 
 
 def upload_software(packs_dir: Path | None, name: str | None) -> Software:
-    """The software of the upload of exactly this name (listed in the packs folder, opened never
-    through a link: packs.open_listed), else none."""
+    """The software of the upload of exactly this name (upload_index), else none."""
+    return upload_index(packs_dir, name).software
+
+
+def upload_index(packs_dir: Path | None, name: str | None) -> Index:
+    """The index of the upload of exactly this name (listed in the packs folder, opened never
+    through a link: packs.open_listed), else an empty one."""
     if packs_dir is None or not name:
-        return Software()
+        return Index(Software())
     try:
         pack = find_pack(packs_dir, name)
     except Unreadable:
-        return Software()
+        return Index(Software())
     opened = None if pack is None else open_listed(packs_dir / pack.name)
     if opened is None:
-        return Software()
+        return Index(Software())
     file = opened[0]
     with file:
         info = os.fstat(file.fileno())
@@ -165,7 +202,7 @@ def upload_software(packs_dir: Path | None, name: str | None) -> Software:
             return CACHE[key]
         found = read_index(file)
     if found is None:
-        return Software()
+        return Index(Software())
     if len(CACHE) >= CACHE_MAX:
         CACHE.clear()
     CACHE[key] = found

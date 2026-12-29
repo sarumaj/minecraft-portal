@@ -8,7 +8,8 @@ time with its pager under it and a filter above, turned without the portal asked
 kept through a reload and a form sent from the list, and another page asked for without script;
 the tier is offered where the host says it takes one; the review's small fixes (a computer's nav
 on its own row, wider pages for long rows, the console's prompt, a phone's big button) hold; the
-times are shown in the browser's zone.
+times are shown in the browser's zone; a mod's page marks what comes with the modpack and warns of
+an incompatible one.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -28,7 +29,7 @@ from typing import Any
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
-from browser.files import busy, control_status, lay_out, many, servers_status
+from browser.files import busy, control_status, lay_out, many, modpack, servers_status
 
 PORTAL = os.environ.get("PORTAL", "http://portal:8080")
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -415,6 +416,22 @@ class LocalTimes(Browsing):
         self.assertEqual(self.first_time("Europe/Berlin"), ("2026-12-15 00:00", "2026-12-14 23:00 UTC"))
         self.assertEqual(self.first_time("America/New_York"), ("2026-12-14 18:00", "2026-12-14 23:00 UTC"))
         self.assertEqual(self.first_time("Europe/Berlin", script=False), ("2026-12-14 23:00 UTC", ""))
+
+
+class ModInModpack(Browsing):
+    """A mod's page names what comes with the server's modpack and warns of an incompatible one."""
+
+    def test_an_incompatible_mod_of_the_modpack_is_marked_and_warned(self) -> None:
+        folder = modpack(ROOT)
+        self.addCleanup(lambda: [(folder / name).unlink(missing_ok=True) for name in ("ours.mrpack", "CURRENT.txt")])
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/mods/Pack0001", size)
+                row = page.locator("section[aria-labelledby=h-needs] ul.items > li").filter(has_text="Pack Library")
+                self.assertTrue(row.locator(".badge.bad").filter(has_text="in the modpack").is_visible())
+                warning = page.locator("p.callout").filter(has_text="comes with the server's modpack")
+                self.assertTrue(warning.is_visible())
+                self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
 
 
 if __name__ == "__main__":
