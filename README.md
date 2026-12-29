@@ -104,8 +104,17 @@ phone:
 players and their faces, the Minecraft version, modpack, sleep time, owner and managers, then
 Restart and Stop](docs/screenshots/server.png)
 
-![The same server page at phone width: the pages' links wrap into rows above the state scene and
-the players](docs/screenshots/server-phone.png)
+On a phone the server's pages sit behind one "Menu" button (naming the page shown), the top bar
+scrolls away with the page, and the server switcher keeps to the screen's width:
+
+![A server page at phone width: the top bar with Menu: Server and what is under way, the server
+strip with a long title and address wrapped and the switcher at full width, then the state
+scene](docs/screenshots/server-phone.png)
+
+![The menu opened on a phone: the server's pages in three columns, Mods marked](docs/screenshots/menu-phone.png)
+
+![The top of a server page on a computer: the pages' links in the bar, the server strip with a
+long title and address and the switcher at the right](docs/screenshots/server-strip.png)
 
 An empty server says when it goes to sleep, and anyone who may start it can keep it awake longer;
 the page names who started it, a player joining in Minecraft too:
@@ -2543,7 +2552,9 @@ load the log anew, also once a reader scrolled up in it is back at its end; and 
 stream gets nothing of another's server nor a stream they may not follow; and that the files
 page's folders stay as the person opened or closed them (also by the keyboard, and all at once)
 when the page loads again. Then `check_layout.py` checks, at a desktop's width and a phone's, that
-the mods list's buttons keep to one right edge whatever each row's text. CI runs it as the job
+the mods list's buttons keep to one right edge whatever each row's text; and on a phone that the
+top bar keeps a server's pages behind its menu (opened by a tap and by the keyboard) and scrolls
+away, and that no page, switcher or long badge is wider than the screen. CI runs it as the job
 `browser`, before the image.
 
 ### Dependencies

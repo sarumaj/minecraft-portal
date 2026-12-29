@@ -2,8 +2,9 @@
     the site's name, to the servers, or to the public front page without a person), the pages
     (on a server's pages, here: app.Here, that server's pages: the mods page when it has a mod
     browser, mods_on; the import page for a maintainer,
-    the backups and access pages for its managers and the maintainers; the current one marked),
-    and who is signed in (person_name: the name header, else the user's, person_user; initial, its first
+    the backups and access pages for its managers and the maintainers; the current one marked;
+    on a phone behind a "Menu" button naming it, a checkbox's label, with more than three links:
+    portal.css shows them while it is ticked), and who is signed in (person_name: the name header, else the user's, person_user; initial, its first
     letter; a link to their profile) with the sign-out link (sign_out_url, when set; the portal's own sign-out a form,
     sign_out_token), or Sign in on the public front page (public);
     the server strip (its title, address, the person's role and the server switcher, a GET form,
@@ -44,7 +45,6 @@
 <header class="topbar">
 <a class="brand" href="{{ '/servers' if person_name else '/' }}"><img src="/icon" alt="" width="32" height="32"><span>{{ site }}</span></a>
 {% if person_name %}
-<nav class="nav" aria-label="{{ site }}">
 {%- set links = [("nav_servers", "/servers", "grid")] -%}
 {%- if accounts_link and not here %}{% set links = links + [("nav_accounts", "/accounts", "friends")] %}{% endif -%}
 {%- if here -%}
@@ -59,10 +59,17 @@
 {%- if "server.backups" in here.can %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest")] %}{% endif -%}
 {%- if "server.access" in here.can %}{% set links = links + [("nav_access", here.server.href("access"), "key")] %}{% endif -%}
 {%- endif -%}
+{%- if links | length > 3 %}
+{%- set menu_here = links | selectattr(0, "equalto", current) | first -%}
+<input type="checkbox" id="menu-open" class="menu-toggle" aria-controls="nav">
+<label for="menu-open" class="menu-button">{{ icon("menu") }}<span>{{ t("nav_menu") }}{% if menu_here %}<span class="menu-here">: {{ t(menu_here[0]) }}</span>{% endif %}</span></label>
+{%- endif %}
+<nav class="nav" id="nav" aria-label="{{ site }}">
 {%- for key, href, name in links -%}
 <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ t(key) }}</span></a>
 {%- endfor -%}
 </nav>
+
 {% endif %}
 {% if running is not none %}
 {%- set active = running | rejectattr("failed") | rejectattr("paused") | list -%}

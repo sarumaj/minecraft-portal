@@ -283,3 +283,14 @@ def test_a_server_strip_names_the_server_and_the_role(site: Portal) -> None:
     assert '<div class="where"><svg class="block"' in shown
     assert '<span class="badge role"><svg class="px i-person"' in shown and "you manage it" in shown
     assert '<label for="switch-id">Server<select id="switch-id" name="id">' in shown
+
+
+def test_a_server_s_many_pages_sit_behind_a_menu_on_a_phone(site: Portal) -> None:
+    shown = page(site, "/s/main/backups", maintainer())
+    # The checkbox before the links (the CSS shows them while it is ticked), its label naming the page.
+    assert shown.index('<input type="checkbox" id="menu-open" class="menu-toggle" aria-controls="nav">') < shown.index(
+        '<nav class="nav" id="nav"'
+    )
+    assert '<span>Menu<span class="menu-here">: Backups</span></span></label>' in shown
+    # A page with few links shows them as they are.
+    assert 'id="menu-open"' not in page(site, "/servers", maintainer())

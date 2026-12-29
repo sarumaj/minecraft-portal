@@ -1,6 +1,7 @@
 """The lists' layout in a real browser (README.md, Browser test): Chromium, headless, driven by
 Playwright against the portal of serve.py, on the host's files of files.py. A list's buttons keep
-to one right edge whatever each row's text, on a desktop's width and a phone's.
+to one right edge whatever each row's text, on a desktop's width and a phone's; on a phone the top
+bar keeps a server's pages behind a menu and scrolls away, and nothing is wider than the screen.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -19,7 +20,7 @@ from typing import Any
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
-from browser.files import lay_out
+from browser.files import control_status, lay_out
 
 PORTAL = os.environ.get("PORTAL", "http://portal:8080")
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -46,7 +47,7 @@ def tearDownModule() -> None:  # pylint: disable=invalid-name  # unittest's name
     PLAYWRIGHT.stop()
 
 
-class Layout(unittest.TestCase):
+class Browsing(unittest.TestCase):
     """Each test on the folders laid out anew, in a context of its own per window size."""
 
     def setUp(self) -> None:
@@ -63,6 +64,10 @@ class Layout(unittest.TestCase):
         page = context.new_page()
         page.goto(PORTAL + path)
         return page
+
+
+class Layout(Browsing):
+    """The lists' rows."""
 
     def test_the_mods_list_s_buttons_share_one_right_edge(self) -> None:
         for name, size in SIZES.items():
@@ -112,6 +117,57 @@ class Layout(unittest.TestCase):
                 summary.focus()
                 page.keyboard.press("Enter")
                 self.assertFalse(body.is_visible())
+
+
+class PhoneChrome(Browsing):
+    """The top bar and the server strip on a phone and on a desktop."""
+
+    def test_the_phone_s_top_bar_keeps_the_pages_behind_a_menu_and_scrolls_away(self) -> None:
+        page = self.open("oscar", "/s/main", SIZES["phone"])
+        nav, button = page.locator("nav.nav"), page.locator("label.menu-button")
+        self.assertTrue(button.is_visible())
+        self.assertIn("Server", button.inner_text())
+        self.assertFalse(nav.is_visible())
+        top = page.locator("header.topbar").bounding_box()
+        assert top
+        self.assertLess(top["height"], 0.2 * SIZES["phone"][1])
+        # Opened by a tap and by the keyboard (the checkbox behind the button), closed again.
+        button.click()
+        self.assertTrue(nav.get_by_role("link", name="Mods").is_visible())
+        button.click()
+        self.assertFalse(nav.is_visible())
+        page.locator("#menu-open").focus()
+        page.keyboard.press("Space")
+        self.assertTrue(nav.is_visible())
+        # Not sticky: scrolled with the page.
+        page.evaluate("window.scrollTo(0, 600)")
+        page.wait_for_function("window.scrollY >= 600")
+        top = page.locator("header.topbar").bounding_box()
+        assert top
+        self.assertLess(top["y"] + top["height"], 0)
+
+    def test_a_desktop_shows_the_pages_without_a_menu(self) -> None:
+        page = self.open("oscar", "/s/main", SIZES["desktop"])
+        self.assertFalse(page.locator("label.menu-button").is_visible())
+        self.assertTrue(page.locator("nav.nav").get_by_role("link", name="Mods").is_visible())
+
+    def test_nothing_is_wider_than_a_phone_s_screen(self) -> None:
+        control_status(ROOT, pending=True)
+        for path in ("/s/main", "/s/creative", "/s/main/options"):
+            with self.subTest(path):
+                page = self.open("oscar", path, SIZES["phone"])
+                width = page.evaluate("document.documentElement.clientWidth")
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                go = page.locator("form.switch button").bounding_box()
+                assert go
+                self.assertLessEqual(go["x"] + go["width"], width)
+        # The long badge wraps inside the settings card instead of running off the screen.
+        page = self.open("oscar", "/s/main", SIZES["phone"])
+        card = page.locator("section[aria-labelledby=h-settings]")
+        badge = card.locator(".badge.pending")
+        box, edge = badge.bounding_box(), card.bounding_box()
+        assert box and edge
+        self.assertLessEqual(box["x"] + box["width"], edge["x"] + edge["width"])
 
 
 if __name__ == "__main__":

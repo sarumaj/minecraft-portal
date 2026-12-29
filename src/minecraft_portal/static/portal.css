@@ -145,14 +145,43 @@ main{flex:1 0 auto;width:100%;max-width:52rem;margin:0 auto;padding:1.75rem 1rem
   background-size:100% 100%,14px 2px;background-repeat:no-repeat,repeat-x}
 .footer-in{max-width:52rem;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem}
 @media (max-width:40rem){.nav{order:3;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.nav a{justify-content:center;gap:.3rem;min-width:0;padding:.3rem .15rem;font-size:.9rem}.chip .name{max-width:8rem}}
+/* The phone's menu (base.html: a server's many pages): the links behind one button, a checkbox's
+   label so it needs no script; the bar scrolls away with the page instead of covering a third of
+   the screen. The checkbox stays focusable, its ring shown on the button. */
+.menu-toggle,.menu-button{display:none}
+@media (max-width:40rem){
+  .topbar{position:static;gap:.5rem .75rem}
+  .user{order:1}
+  .running{order:2;margin-left:auto}
+  .running summary{padding:0 .5rem;font-size:.95rem}
+  .menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}
+  .menu-button{order:2;display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;margin:0;padding:0 .6rem;
+    font-size:.95rem;font-weight:700;color:var(--ink);background:var(--surface-2);border:3px solid var(--edge);cursor:pointer}
+  .menu-here{font-weight:600;color:var(--muted)}
+  .menu-toggle:checked + .menu-button{background:var(--accent-soft);box-shadow:inset 0 -4px 0 var(--accent)}
+  .menu-toggle:focus-visible + .menu-button{outline:3px solid var(--focus);outline-offset:3px}
+  .menu-toggle ~ .nav{display:none}
+  .menu-toggle:checked ~ .nav{display:grid}
+}
 
 /* ---------- the server strip (base.html's .where, on a server's pages) ---------- */
 .where{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;margin:0 0 1.5rem;padding:.75rem 1rem;background:var(--surface-2);border:3px solid var(--line)}
 .where .block{width:2rem;height:2rem;flex:none}
 .where strong{font-family:var(--pixel-font);font-size:1.15rem}
-.where .switch{margin-left:auto;display:flex;align-items:flex-end;gap:.5rem}
-.where .switch label{display:flex;align-items:center;gap:.5rem;margin:0;font-size:.9rem;color:var(--muted)}
-.where .switch select{min-height:2.75rem;margin:0;width:auto}
+.where strong{min-width:0;overflow-wrap:anywhere}
+.where .addr{min-width:0}
+/* The switcher is never wider than the strip: its select shrinks (a long title cut off inside it)
+   instead of pushing "Go" off a phone's screen. */
+.where .switch{margin-left:auto;display:flex;align-items:flex-end;gap:.5rem;min-width:0;max-width:100%}
+.where .switch label{display:flex;align-items:center;gap:.5rem;min-width:0;margin:0;font-size:.9rem;color:var(--muted)}
+.where .switch select{flex:1 1 auto;min-width:0;max-width:18rem;min-height:2.75rem;margin:0;width:auto}
+@media (max-width:40rem){
+  .where{gap:.4rem .6rem;margin-bottom:1.25rem;padding:.5rem .75rem}
+  .where .addr{padding:.2rem .45rem;font-size:.9rem}
+  .where .switch{flex:1 1 100%;margin-left:0}
+  .where .switch label{flex:1 1 auto}
+  .where .switch select{max-width:none;width:100%}
+}
 
 /* ---------- cards ---------- */
 .card{background:var(--surface);box-shadow:var(--shadow);margin:0 3px 2rem;padding:1.15rem 1.25rem}
@@ -221,6 +250,9 @@ details.confirm[open]{display:block;flex-basis:100%}
 
 /* ---------- badges (always a word, an icon only beside it) ---------- */
 .badge{display:inline-flex;align-items:center;gap:.35rem;padding:.1rem .55rem;font-size:.85rem;font-weight:700;line-height:1.5;border:2px solid currentColor;white-space:nowrap}
+/* A badge's text wraps only where the badge alone is wider than its line (a phone, a long text), so
+   it never runs off the screen; short badges keep to one line. */
+.badge{flex-shrink:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .badge .px{font-size:.85em}
 .badge.ok,.badge.approved{color:var(--ok);background:var(--ok-soft)}
 .badge.warn,.badge.pending{color:var(--warn);background:var(--warn-soft)}
