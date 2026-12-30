@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-30
+
 ### Added
 
 - **resource pack:** a server has a resource pack page of its own (its tab beside Options, for its managers and the maintainers): what the server offers players now (from its own `server.properties`: a pack's address, whether players must accept it; a modpack's own pack is shown as the server's), and, where the host applies one (servers-status `resource_packs`, with `MODS_DIR`), one resource pack chosen from Modrinth for the server's Minecraft version: search, a pack's versions with their size (a file over Minecraft's 250 MiB or not on Modrinth's CDN is not offered), choose one, say whether players must accept it and the message they are asked with, remove it. The choice is kept beside the mods list (`mods/<id>/resourcepack.json`, written by `control` from a signed offer on `/server/mods?page=resourcepack`: no new route); the host checks the file's SHA-1 once and sets it at the next start, and the page shows its word (waiting, being checked, ready for the next start, offered, refused and why: control-status `server.resource_pack`). The server page tells everyone which pack the server offers and whether it is required.
