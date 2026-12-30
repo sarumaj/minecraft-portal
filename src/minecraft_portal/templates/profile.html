@@ -1,5 +1,6 @@
-{#- The person's profile (app.Portal.profile_page): who the sign-in says they are (person_name,
-    person_user, email, admin: one of ADMIN_GROUPS), and their Minecraft names (names): the host's
+{#- The person's profile (app.Portal.profile_page): who the sign-in says they are (person_name;
+    person_user, shown when it is not the name; email; admin: one of ADMIN_GROUPS), and their
+    Minecraft names (names): the host's
     (host: people.json names them, shown, not changed here), else their own, changed by the form
     (token; "" while the portal is read-only, or kept is false: no PROFILES_DIR). The crash mails
     (notify_token defined: the host mails crashes; notice: the person's choice, notify_email: their
@@ -14,7 +15,7 @@
 <p>{{ t("profile_intro") }}</p>
 <dl class="facts">
 <dt>{{ t("profile_name") }}</dt><dd>{{ person_name }}</dd>
-<dt>{{ t("profile_account") }}</dt><dd><code>{{ person_user }}</code></dd>
+{% if person_user != person_name %}<dt>{{ t("profile_account") }}</dt><dd><code>{{ person_user }}</code></dd>{% endif %}
 {% if email %}<dt>{{ t("profile_email") }}</dt><dd>{{ email }}</dd>{% endif %}
 <dt>{{ t("profile_role") }}</dt><dd>{{ t("profile_role_admin" if admin else "profile_role_player") }}</dd>
 </dl>
@@ -72,7 +73,7 @@
 <input type="password" id="new-password" name="password" required minlength="{{ password_min }}" maxlength="128" autocomplete="new-password">
 <label for="confirm-password">{{ t("password_confirm_label") }}</label>
 <input type="password" id="confirm-password" name="confirm" required minlength="{{ password_min }}" maxlength="128" autocomplete="new-password">
-<div class="form-actions"><button class="quiet">{{ icon("lock") }} {{ t("password_save") }}</button></div></form>
+<div class="form-actions"><button class="go">{{ icon("lock") }} {{ t("password_save") }}</button></div></form>
 {% if methods.password %}<h3>{{ t("methods_totp") }}</h3>
 {% if methods.totp %}<form method="post" action="/profile/totp"><input type="hidden" name="token" value="{{ methods_token }}"><input type="hidden" name="remove" value="1">
 <label for="totp-current">{{ t("password_current_label") }}</label>

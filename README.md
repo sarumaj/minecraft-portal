@@ -1026,7 +1026,8 @@ the portal's own code around it:
 | the policy snapshot (`POLICY_FILE`)  | the grants as Casbin's lines alone: `g, <person>, <role>, <domain>` | `view`, after each change (beside it, renamed into place) | every mode and the engine, loaded again when it changes |
 
 Roles are given on a server's access page (owner, manager, moderator, player, viewer) and on
-`/roles` (the admins: the global player and viewer, and an overview). Both forms post to `view`
+`/roles` (the admins: the global player and viewer, and an overview of every server's, each taken
+back there too, back to `/roles`). Both forms post to `view`
 (`/roles/grant`, `/roles/revoke`): no new route at the proxy. Without `PORTAL_DB` and `POLICY_FILE`
 nothing is granted in the portal and everything works as before: the groups and the host's
 `servers-status` decide, and a manager's grant goes to the host as a lifecycle request.
@@ -1625,6 +1626,21 @@ lines; a last line without its `\n` waits until it is whole.
 ![The log page of a running server: twenty numbered lines of its output, a mod's warning and the
 server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
 a player's address hidden](docs/screenshots/log.png)
+
+The pages of long rows (the log, mods, files, backups and access) are wider on a large screen; on a
+computer a server's pages have their row of their own in the top bar, so what is under way keeps
+one place beside the person on every page. Each page's heading is in its first card, the console's
+prompt is framed as its field, and a phone's big button keeps its label on one line:
+
+![The log page on a wide screen: the top bar with the person and "2 under way" on the first row,
+the server's pages below; the log card headed Log, its lines across the wider page, the console's
+prompt as high as its field](docs/screenshots/log-wide.png)
+
+![The backups page on a phone: "Back up now" and "Back up and download" each on one
+line](docs/screenshots/backups-phone.png)
+
+![The options page's formatting codes in the dark theme: black, dark blue, dark red, dark purple
+and dark grey each on a light chip](docs/screenshots/motd-legend-dark.png)
 
 **Sharing the log** (optional, `MCLOGS_API`, for **`server.log.share`**: the server's managers,
 owners and the admins; not its moderators): a card on the log page (the whole log's view, not

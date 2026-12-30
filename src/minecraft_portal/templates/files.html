@@ -9,6 +9,7 @@
 {% from "icons.html" import icon %}
 {% set title = entry.name if entry else t("files_title") %}
 {% set current = "nav_files" %}
+{% set wide = true %}
 {% macro folder_tree(folder, top) %}
 <details class="tree-folder" data-folder="{{ folder.path }}"{% if top %} open{% endif %}>
 <summary><code>{{ folder.name }}/</code> <small class="tree-count">{{ t("files_count_one") if folder.count == 1 else t("files_count", count=folder.count) }}</small></summary>
@@ -42,11 +43,11 @@
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("file_save") }}</button></div></form>
 {% else %}<pre class="code">{{ content }}</pre>
 {% endif %}
-<p><a href="{{ here.server.href('files') }}">{{ t("files_back") }}</a></p>
+<p><a class="back-link" href="{{ here.server.href('files') }}">{{ t("files_back") }}</a></p>
 </section>
 {% else %}
 <section class="card" aria-labelledby="h-files">
-<div class="card-head">{{ icon("grid") }}<h1 id="h-files">{{ t("files_title") }}</h1></div>
+<div class="card-head">{{ icon("folder") }}<h1 id="h-files">{{ t("files_title") }}</h1></div>
 <p>{{ t("files_intro") }}</p>
 {% if index is none or not index.entries %}<p class="muted">{{ t("files_none") }}</p>
 {% else %}

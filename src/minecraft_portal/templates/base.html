@@ -24,7 +24,8 @@
     and when a tab is shown again. A change that comes while the person types, has changed a
     field or has a confirmation open shows the news line (data-news) instead of a reload; it
     also says when the sign-in has ended. A form's button says it is sending (data-sending) and
-    the form is not sent twice. -#}
+    the form is not sent twice. A page of long rows (wide: the log, mods, files, backups and
+    access pages) is wider on a large screen. -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -54,7 +55,7 @@
 {%- if "server.join" in here.can %}{% set links = links + [("nav_join", here.server.href("join"), "door")] %}{% endif -%}
 {%- if "server.import" in here.can %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}
 {%- if mods_on and "server.packs" in here.can %}{% set links = links + [("nav_mods", here.server.href("mods"), "gear")] %}{% endif -%}
-{%- if files_on and "server.files" in here.can %}{% set links = links + [("nav_files", here.server.href("files"), "grid")] %}{% endif -%}
+{%- if files_on and "server.files" in here.can %}{% set links = links + [("nav_files", here.server.href("files"), "folder")] %}{% endif -%}
 {%- if logs_on and "server.log" in here.can %}{% set links = links + [("nav_log", here.server.href("log"), "log")] %}{% endif -%}
 {%- if "server.backups" in here.can %}{% set links = links + [("nav_backups", here.server.href("backups"), "chest")] %}{% endif -%}
 {%- if "server.access" in here.can %}{% set links = links + [("nav_access", here.server.href("access"), "key")] %}{% endif -%}
@@ -97,7 +98,7 @@
 </div>
 {% endif %}
 </header>
-<main id="main" data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}{% if stream %} data-stream="{{ stream }}"{% endif %}>
+<main id="main"{% if wide %} class="wide"{% endif %} data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}{% if stream %} data-stream="{{ stream }}"{% endif %}>
 {% if watch or running is not none %}<p class="callout news" aria-live="polite" data-news data-signed-out="{{ t('page_signed_out') }}" hidden>{{ icon("clock") }}<span class="news-text">{{ t("page_news") }}</span> <button type="button" class="small" data-news-show>{{ t("page_news_show") }}</button></p>{% endif %}
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>

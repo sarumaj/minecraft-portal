@@ -1662,7 +1662,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         here = self.here(server_id) if server_id else None
         if server_id and here is None:
             return see_other("/servers?m=server_unknown")
-        back_to = here.server.href("access") if here is not None else "/roles"
+        back_to = here.server.href("access") if here is not None and form.get("back") != "roles" else "/roles"
         if database is None:
             return see_other(f"{back_to}?m=roles_off")
         if self.config.read_only or (here is not None and not here.writable):
@@ -2259,8 +2259,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """The page to add an authenticator app (a local account with a password): a new secret, as
         a key and an otpauth URI, held in the setup's cookie until its first code confirms it."""
         database, sessions, person = self.database, self.sessions, who()
+        # A sign-in that cannot add one (a link or a bookmark) goes to the profile, as one that has one.
         if database is None or sessions is None or not person.local:
-            return self.page_error(404, "not_found")
+            return see_other("/profile")
         account = database.account(person.user or "")
         if account is None or not account.password or account.totp:
             return see_other("/profile")

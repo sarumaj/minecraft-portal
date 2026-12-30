@@ -20,7 +20,7 @@
 <p class="hint">{{ t("mod_client_" + hit.client) }} · <a href="https://modrinth.com/{{ kind }}/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
 {% if mod %}<p>{% if mod.version %}{{ t("mod_pinned", version=mod.version_number) }}{% if mod.outdated(target) %} {{ t("mod_pin_outdated") }}{% endif %}{% else %}{{ t("mod_latest") }}{% endif %}</p>{% endif %}
 {% endif %}
-<p><a href="{{ here.server.href('mods') }}">{{ t("mods_back") }}</a></p>
+<p><a class="back-link" href="{{ here.server.href('mods') }}">{{ t("mods_back") }}</a></p>
 </section>
 {% if hit and not failed and versions %}
 <section class="card" aria-labelledby="h-needs">

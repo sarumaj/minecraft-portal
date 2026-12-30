@@ -6,7 +6,8 @@ those who decide find the join page's decisions first; a busy server's long list
 every setting is on the options page, saved by one button in a card; a long list shows a page at a
 time with its pager under it and a filter above, turned without the portal asked again, the page
 kept through a reload and a form sent from the list, and another page asked for without script;
-the tier is offered where the host says it takes one.
+the tier is offered where the host says it takes one; the review's small fixes (a computer's nav
+on its own row, wider pages for long rows, the console's prompt, a phone's big button) hold.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -359,6 +360,39 @@ class Tier(Browsing):
                 page = self.open("oscar", "/s/main/access", SIZES["phone"])
                 self.assertEqual(page.locator("#set-tier").is_visible(), offered)
                 self.assertEqual(page.get_by_role("button", name="Change the memory").count(), int(offered))
+
+
+class Polish(Browsing):
+    """The review's small fixes that show in the layout."""
+
+    def test_a_server_s_pages_keep_their_own_row_below_the_person_on_a_computer(self) -> None:
+        page = self.open("oscar", "/s/main", SIZES["desktop"])
+        nav, user = page.locator("nav.nav").bounding_box(), page.locator("header .user").bounding_box()
+        assert nav and user
+        # The person (and what is under way beside them) on the first row, the pages below.
+        self.assertGreaterEqual(nav["y"], user["y"] + user["height"] - 1)
+
+    def test_a_page_of_long_rows_is_wider_on_a_large_screen(self) -> None:
+        for path, wide in (("/s/main/backups", True), ("/s/main", False)):
+            page = self.open("oscar", path, (1440, 900))
+            box = page.locator("main#main").bounding_box()
+            assert box
+            self.assertEqual(box["width"] > 52 * 16, wide, path)
+
+    def test_the_console_s_prompt_lines_up_with_its_field(self) -> None:
+        page = self.open("oscar", "/s/main/log", SIZES["desktop"])
+        prompt = page.locator(".console-line .prompt").bounding_box()
+        field = page.locator("#console-command").bounding_box()
+        assert prompt and field
+        self.assertAlmostEqual(prompt["y"], field["y"], delta=1)
+        self.assertAlmostEqual(prompt["height"], field["height"], delta=1)
+
+    def test_a_phone_s_big_button_keeps_its_label_on_one_line(self) -> None:
+        page = self.open("oscar", "/s/main/backups", SIZES["phone"])
+        label = page.locator('button.big[name="download"]').bounding_box()
+        assert label
+        # One line of text: the button no higher than its minimum (3.75rem).
+        self.assertLessEqual(label["height"], 3.75 * 16 + 1)
 
 
 if __name__ == "__main__":

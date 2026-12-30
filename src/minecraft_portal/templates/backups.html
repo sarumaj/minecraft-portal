@@ -13,6 +13,7 @@
 {% from "progress.html" import bar with context %}
 {% set title = t("backups_title") %}
 {% set current = "nav_backups" %}
+{% set wide = true %}
 {% block cards %}
 <section class="card" aria-labelledby="h-backups">
 <div class="card-head">{{ icon("chest") }}<h1 id="h-backups">{{ t("backups_title") }}</h1></div>

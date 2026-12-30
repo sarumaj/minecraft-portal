@@ -1,6 +1,7 @@
 {#- The roles given in the portal (app.Portal.roles_page, the admins'): the global ones (player,
     viewer: global_grants) with their form (token, global_roles, role_people) and the per-server ones
-    (server_grants, each with the server's title; given and taken back on its access page). -#}
+    (server_grants, each with the server's title; given on its access page, taken back there or
+    here, back to this page: back=roles). -#}
 {% extends "base.html" %}
 {% from "pager.html" import attrs, filter, nav with context %}
 {% from "confirm.html" import confirm with context %}
@@ -39,7 +40,10 @@
 <h2>{{ t("roles_servers_heading") }}</h2>
 {% if server_grants %}<ul class="items">
 {% for grant, by, at, title in server_grants %}
-<li><span class="what"><strong>{{ grant.person }}</strong><small>{{ t("role_name_" + grant.role) }} · {{ title }} · {{ t("roles_by", by=by, at=at) }}</small></span></li>
+<li><span class="what"><strong>{{ grant.person }}</strong><small>{{ t("role_name_" + grant.role) }} · {{ title }} · {{ t("roles_by", by=by, at=at) }}</small></span>
+{% if token %}<span class="actions">{% call confirm(t("roles_revoke"), t("revoke_keep"), t("roles_revoke_what", name=grant.person, role=t("role_name_" + grant.role))) %}<form method="post" action="/roles/revoke"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="back" value="roles">
+<input type="hidden" name="server" value="{{ grant.server }}"><input type="hidden" name="instance" value="{{ grant.instance }}">
+<input type="hidden" name="person" value="{{ grant.person }}"><input type="hidden" name="role" value="{{ grant.role }}"><button class="danger">{{ t("roles_revoke_name", name=grant.person) }}</button></form>{% endcall %}</span>{% endif %}</li>
 {% endfor %}
 </ul>
 {% else %}<p class="muted">{{ t("roles_none") }}</p>

@@ -19,6 +19,7 @@
 {% from "icons.html" import icon %}
 {% set title = t("access_title") %}
 {% set current = "nav_access" %}
+{% set wide = true %}
 {% block cards %}
 <section class="card" aria-labelledby="h-access">
 <div class="card-head">{{ icon("key") }}<h1 id="h-access">{{ t("access_title") }}</h1></div>
@@ -95,7 +96,7 @@
 <section class="card" aria-labelledby="h-title">
 <div class="card-head">{{ icon("book") }}<h2 id="h-title">{{ t("title_heading") }}</h2></div>
 <form method="post" action="/servers/title"><input type="hidden" name="token" value="{{ title_token }}">{% include "ids.html" %}
-<label for="set-title">{{ t("new_title_label") }}<small>{{ t("title_hint") }}</small></label>
+<label for="set-title">{{ t("title_label") }}<small>{{ t("title_hint") }}</small></label>
 <input type="text" id="set-title" name="title" required minlength="1" maxlength="40" value="{{ here.server.title }}" autocomplete="off">
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("title_button") }}</button></div></form>
 </section>
@@ -138,7 +139,7 @@
 <label for="transfer-person">{{ t("transfer_label") }}<small>{{ t("transfer_hint") }}</small></label>
 <select id="transfer-person" name="person">{% for name in transferable %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
 <div class="form-actions"><button class="go">{{ icon("person") }} {{ t("transfer_button") }}</button></div></form>
-{% else %}<p class="hint">{{ t("transfer_nobody") }}</p>
+{% else %}<p class="muted">{{ t("transfer_nobody") }}</p>
 {% endif %}
 </section>
 {% endif %}
