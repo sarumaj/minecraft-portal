@@ -6,7 +6,7 @@
 {% extends "base.html" %}
 {% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
-{% from "progress.html" import bar, upload_box with context %}
+{% from "progress.html" import bar, unfinished_uploads, upload_box with context %}
 {% set title = t("import_title") %}
 {% set current = "nav_import" %}
 {% block cards %}
@@ -16,6 +16,7 @@
 <section class="card" aria-labelledby="h-upload">
 <div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("import_upload_heading") }}</h2></div>
 <p class="muted">{{ t("import_hint", size=max_import) }}</p>
+{{ unfinished_uploads(unfinished) }}
 {% if token %}
 <form method="post" action="/import/upload?{{ upload_query }}" enctype="multipart/form-data" data-upload>
 <input type="hidden" name="token" value="{{ token }}">
@@ -44,7 +45,8 @@
 <li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ item.name }}</strong>
 <small>{{ t("import_meta", size=size(item.size), user=item.by, date=when(item.created)) }}</small>
 <small>{{ t("import_brings") }} {% for part in item.parts %}{{ t("short_" + part) }}{% if not loop.last %}, {% endif %}{% endfor %}</small>
-<small>{{ t("is_" + item.message) if item.message else t("is_unknown") }}</small>
+{%- if not (item.state == "queued" and item.message in ("", "waiting") and ops[item.id]) %}
+<small>{{ t("is_" + item.message) if item.message else t("is_unknown") }}</small>{% endif %}
 {%- if item.cancel_asked and item.state == "queued" %}<small>{{ t("import_cancel_asked") }}</small>{% endif %}
 {%- for note in item.notes %}<small>{{ t("in_" + note) }}</small>{% endfor %}
 {{- bar(ops[item.id]) }}</span>

@@ -5,7 +5,7 @@
 {% extends "base.html" %}
 {% from "pager.html" import attrs, filter, nav with context %}
 {% from "icons.html" import icon %}
-{% from "progress.html" import upload_box, failures as failure_cards with context %}
+{% from "progress.html" import unfinished_uploads, upload_box, failures as failure_cards with context %}
 {% from "software.html" import software_line, software_picker with context %}
 {% set title = t("pack_title") %}
 {% set current = "nav_pack" %}
@@ -72,6 +72,7 @@
 <div class="card-head">{{ icon("upload") }}<h2 id="h-upload">{{ t("upload_heading") }}</h2></div>
 <p class="muted">{{ t("upload_hint", size=max_upload) }}</p>
 {% if page.plain in ("paper", "purpur") %}<p class="hint">{{ t("plain_upload_hint") }}</p>{% endif %}
+{{ unfinished_uploads(unfinished) }}
 <form method="post" action="/packs/upload?{{ upload_query }}" enctype="multipart/form-data" data-upload>
 <input type="hidden" name="token" value="{{ token }}">
 <label for="pack-file">{{ t("file_label") }}</label>

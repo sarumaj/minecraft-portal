@@ -2589,6 +2589,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             packs.chosen_software(files.packs),
         )
         max_upload = ui.size(self.config.max_upload)
+        unfinished = self.uploads_under_way(server, now, "packs")
         token = self.token(here, PURPOSE_PACKS, "server.packs.upload" in here.can)
         content = dataclasses.replace(content, software=self.observed_software(server, status))
         ended = self.ended_badly(server, status, now, packs_only=True)
@@ -2606,6 +2607,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             world_version=status.world_version,
             failures=ended,
             uploads=bool(token),
+            unfinished=unfinished,
+            **self.polling({op.key: "" for op in unfinished}, [op for op in unfinished if not op.paused]),
             page=content,
             token=token,
             upload_query=upload_query(here.server),
@@ -2748,6 +2751,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         files = self.paths(here)
         listed = imports.list_imports(files.imports, files.import_status)
         ops = {item.id: self.import_op(item, self.clock(), here.server) for item in listed}
+        unfinished = self.uploads_under_way(here.server, self.clock(), "import")
         token = self.token(here, PURPOSE_IMPORT)
         status = control.read_status(
             self.config.control_status_file, self.clock(), here.server.id, here.server.instance
@@ -2761,8 +2765,13 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             here=here,
             imports=listed,
             ops=ops,
+            unfinished=unfinished,
             uploads=bool(token),
-            **self.polling({f"import-{item.id}": item.state for item in listed}, list(ops.values())),
+            # An unfinished upload's bar follows /progress while it uploads; once it ends the page loads again.
+            **self.polling(
+                {f"import-{item.id}": item.state for item in listed} | {op.key: "" for op in unfinished},
+                [*ops.values(), *(op for op in unfinished if not op.paused)],
+            ),
             token=token,
             cancel_token=self.token(here, PURPOSE_CANCEL),
             upload_query=upload_query(here.server),
@@ -2966,14 +2975,15 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             )
         return found
 
-    def uploads_under_way(self, server: servers.Server, now: float) -> list[ui.Op]:
-        """The resumable uploads not finished in the server's packs and imports folders, for whoever
-        may upload there (resumable.py: their partial files, nobody's name): uploading while one
-        was written within resumable.ACTIVE_SECONDS, else paused until the file is chosen again."""
+    def uploads_under_way(self, server: servers.Server, now: float, only: str = "") -> list[ui.Op]:
+        """The resumable uploads not finished in the server's packs and imports folders (only: one
+        page's, packs or import), for whoever may upload there (resumable.py: their partial files,
+        nobody's name): uploading while one was written within resumable.ACTIVE_SECONDS, else
+        paused until the file is chosen again."""
         files = paths_of(self.config, server.id)
         found: list[ui.Op] = []
         for page, folder in (("packs", files.packs), ("import", files.imports)):
-            if not self.allowed(UPLOAD_PERMISSIONS[page], server):
+            if only not in ("", page) or not self.allowed(UPLOAD_PERMISSIONS[page], server):
                 continue
             for item in resumable.list_partials(folder):
                 paused = now - item.mtime > resumable.ACTIVE_SECONDS
@@ -3482,6 +3492,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             return every
         writable = not self.config.read_only and every.fresh
         taken = {server.id for server in every.servers}
+        # The servers an undeletion the host lists as not finished brings back: no second one.
+        coming_back = {
+            item.server for item in every.requests if item.action == "undelete" and item.state in ("queued", "running")
+        }
         outcome = self.outcome(every)
         changes = every.requests[: control.SHOWN_MAX]
         return self.page(
@@ -3489,6 +3503,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             read_only=not writable,
             deleted=every.deleted,
             taken=taken,
+            coming_back=coming_back,
             **self.polling(lifecycle_watch(changes, every), [], waiting(outcome, changes)),
             token=self.lifecycle_token("undelete", writable),
             grace_days=every.limits.grace_days,
@@ -3508,6 +3523,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         deletable = "server.delete" in can and here.writable and server.state in DELETABLE and server.allows("delete")
         host_grants = self.policy.may_grant(self.person(), policy.MANAGER, server)
         changes = [item for item in here.all.requests if item.server == server.id][: control.SHOWN_MAX]
+        # A request under way with its bar, as on the servers page: for the maintainers, whom
+        # /progress tells how it goes on.
+        request_ops = {item.id: self.request_op(item, self.clock()) for item in changes} if self.maintainer() else {}
         outcome = self.outcome(here.all, server.id)
         duplicate_closed = ""
         if "server.duplicate" in can and here.all.duplicate:
@@ -3518,7 +3536,10 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.page(
             "access.html",
             here=here,
-            **self.polling(lifecycle_watch(changes, here.all, server.id), [], waiting(outcome, changes)),
+            **self.polling(
+                lifecycle_watch(changes, here.all, server.id), list(request_ops.values()), waiting(outcome, changes)
+            ),
+            request_ops=request_ops,
             maintainer="server.transfer" in can,
             grantable=self.people_for(here, "grant"),
             revocable=self.people_for(here, "revoke"),
