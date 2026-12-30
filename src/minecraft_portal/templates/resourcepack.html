@@ -1,0 +1,123 @@
+{#- A server's resource pack (server.settings: its managers and the maintainers): what the server
+    offers players now (offered: resourcepacks.Offered from its server.properties, None for none);
+    with the host's resource packs (on) the pack chosen from Modrinth (choice: resourcepacks.Choice)
+    with the host's word on it (state: "", pending, checking, ready, applied, refused; report:
+    its reason), whether players must accept it and their prompt, and for its managers (may_choose,
+    token) the options' form, its removal and the search at Modrinth (query; found:
+    resourcepacks.SearchPage; search_error: a text key) for the server's Minecraft version
+    (minecraft), each found one with "Choose…" to its versions. Then the address fields of
+    server.properties (address: control.Option of the resource_pack group), posted to
+    /server/settings (?page=resourcepack). Everything applies at the next start. -#}
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% from "pager.html" import attrs, nav with context %}
+{% from "confirm.html" import confirm with context %}
+{% from "restart.html" import restart_now with context %}
+{% set title = t("resource_pack_title") %}
+{% set current = "nav_resource_pack" %}
+{% set wide = true %}
+{% macro pack_action(action, button, kind="go", name="check") %}
+<form method="post" action="/server/mods?page=resourcepack"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="{{ action }}">{{ caller() if caller else "" }}
+<button class="{{ kind }} small">{{ icon(name) }} {{ button }}</button></form>
+{%- endmacro %}
+{% block cards %}
+<section class="card" aria-labelledby="h-resource-pack">
+<div class="card-head">{{ icon("brush") }}<h1 id="h-resource-pack">{{ t("resource_pack_title") }}</h1></div>
+<p>{{ t("resource_pack_intro") }}</p>
+<h3>{{ t("pack_now") }}</h3>
+{% set removing = on and choice.updated and not choice.pack and state != "applied" %}
+{% if offered %}
+<p>{% if offered.title %}<a href="{{ offered.page }}" rel="noreferrer noopener" target="_blank">{{ offered.title }}</a>{% else %}{{ t("pack_removing" if removing else "pack_own") }} <code class="pack-url">{{ offered.url }}</code>{% endif %} · {{ t("pack_required" if offered.required else "pack_optional") }}</p>
+{% elif server.properties is none %}<p class="muted">{{ t("pack_now_unknown") }}</p>
+{% else %}<p class="muted">{{ t("pack_now_none") }}</p>{% endif %}
+{% if on %}
+<h3>{{ t("pack_chosen_heading") }}</h3>
+{% if choice.pack %}
+{% set pack = choice.pack %}
+<ul class="items mods">
+<li><span class="lead"><span class="mod-icon" aria-hidden="true">{{ icon("brush") }}</span><span class="what"><strong><a href="{{ pack.page }}" rel="noreferrer noopener" target="_blank">{{ pack.title }}</a></strong>
+<small>{{ t("mod_pinned", version=pack.version_number) }} · {{ size(pack.size) }}{% if pack.outdated(minecraft) %} {{ t("pack_outdated", version=pack.minecraft) }}{% endif %}</small>
+<small>{{ t("pack_required" if pack.required else "pack_optional") }}{% if pack.prompt %} · {{ t("pack_prompt_shown", prompt=pack.prompt) }}{% endif %}</small>
+{% if pack.chosen_by %}<small>{{ t("pack_chosen_meta", user=pack.chosen_by, date=when(pack.chosen)) }}</small>{% endif %}
+<span class="badge {{ 'approved' if state == 'applied' else ('bad' if state == 'refused' else 'pending') }}">{{ icon("check" if state == "applied" else ("cross" if state == "refused" else "clock")) }}<span>{{ t("pack_state_" + state) }}</span></span></span></span>
+{% if may_choose %}<span class="actions"><a class="button quiet small" href="{{ here.server.href('resourcepack/' + pack.project) }}">{{ t("mod_versions") }}</a>
+{% call confirm(t("mod_remove"), t("mod_keep"), t("pack_remove_what", title=pack.title)) %}{% call pack_action("pack_remove", t("pack_remove_confirm", title=pack.title), "danger", "cross") %}{% endcall %}{% endcall %}</span>{% endif %}</li>
+</ul>
+{% elif choice.updated %}<p class="muted">{{ t("pack_removed") }}</p>
+{% else %}<p class="muted">{{ t("pack_chosen_none") }}</p>{% endif %}
+{% if state == "refused" %}<p class="callout danger">{{ icon("cross") }}<span>{{ t("pack_refused_" + (report.reason or "error")) }}</span></p>
+{% elif state in ("pending", "checking") %}<p class="hint">{{ t(("pack_removed_hint_" if removing else "pack_hint_") + state) }}</p>
+{% elif state == "ready" %}<p class="callout">{{ icon("clock") }}<span>{{ t("pack_removed_hint_ready" if removing else "pack_hint_ready") }}</span></p>
+{{ restart_now(server.state, restart_token) }}{% endif %}
+{% if offered and not offered.title and choice.pack %}<p class="hint">{{ t("pack_replaces_own") }}</p>
+{% elif offered and not offered.title and not removing %}<p class="hint">{{ t("pack_own_keep") }}</p>{% endif %}
+{% if choice.pack and may_choose %}
+<form method="post" action="/server/mods?page=resourcepack" class="pack-options"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="pack_options">
+<label class="check"><input type="checkbox" name="required" value="true"{% if choice.pack.required %} checked{% endif %}> {{ t("pack_required_label") }}</label>
+<label for="pack-prompt">{{ t("pack_prompt_label") }}<small>{{ t("pack_prompt_hint", count=prompt_max) }}</small></label>
+<input type="text" id="pack-prompt" name="prompt" value="{{ choice.pack.prompt }}" maxlength="{{ prompt_max }}" autocomplete="off">
+<div class="form-actions"><button class="go small">{{ icon("check") }} {{ t("pack_options_save") }}</button></div></form>
+{% endif %}
+{% if not minecraft %}<p class="muted">{{ t("pack_no_version") }}</p>{% endif %}
+{% endif %}
+</section>
+{% if may_choose %}
+<p class="zone">{{ t("zone") }}</p>
+<section class="card" aria-labelledby="h-find-pack">
+<div class="card-head">{{ icon("plus") }}<h2 id="h-find-pack">{{ t("pack_find") }}</h2></div>
+<form method="get" action="{{ here.server.href('resourcepack') }}" role="search" data-pending="{{ t('mods_searching') }}"><label for="pack-q">{{ t("mods_query") }}</label>
+<input type="text" id="pack-q" name="q" value="{{ query }}" maxlength="100" autocomplete="off" enterkeyhint="search">
+<div class="form-actions"><button class="go small">{{ t("mods_search") }}</button></div></form>
+{% if search_error %}<p class="callout">{{ icon("cross") }}<span>{{ t(search_error) }}</span></p>
+{% elif found.hits %}
+<p class="hint">{{ t("pack_found" if query else "pack_popular", count=found.total, version=minecraft) }}</p>
+{% set pg = paged("search", found.total, size=page_size, offset="offset", most=offset_max) %}
+<ul class="items mods"{{ attrs(pg) }}>
+{% for hit in found.hits %}
+<li><span class="lead">{% if hit.icon %}<img class="mod-icon" src="{{ hit.icon }}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">{% else %}<span class="mod-icon" aria-hidden="true">{{ icon("brush") }}</span>{% endif %}
+<span class="what"><strong><a href="https://modrinth.com/resourcepack/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ hit.title }}</a></strong>
+{% if hit.summary %}<small>{{ hit.summary }}</small>{% endif %}
+<small>{{ t("mod_downloads", count="{:,}".format(hit.downloads)) }}</small></span></span>
+<span class="actions">{% if choice.pack and choice.pack.project == hit.project %}<span class="badge approved">{{ icon("check") }}<span>{{ t("pack_is_chosen") }}</span></span>
+{% else %}<a class="button go small" href="{{ here.server.href('resourcepack/' + hit.project) }}">{{ icon("plus") }} {{ t("pack_open") }}</a>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{{ nav(pg, t("pager_search")) }}
+{% else %}<p class="muted">{{ t("mods_no_hits") }}</p>
+{% endif %}
+<p class="hint">{{ t("mods_source") }}</p>
+</section>
+{% endif %}
+{% if address %}
+<form method="post" action="/server/settings?page=resourcepack"><input type="hidden" name="token" value="{{ settings_token }}">{% include "ids.html" %}
+<section class="card" aria-labelledby="h-pack-address">
+<div class="card-head"><h2 id="h-pack-address">{{ t("pack_address_heading") }}</h2></div>
+<p class="hint">{{ t("pack_address_intro") }}{% if on %} {{ t("pack_address_modrinth") }}{% endif %}</p>
+<div class="settings">
+{% for option in address %}
+{% set id = "opt-" + option.key %}
+{% set disabled = option.locked or not settings_token %}
+<label for="{{ id }}"{% if option.key == "resource_pack" %} class="wide"{% endif %}>{{ t("option_" + option.key) }}
+<input type="hidden" name="shown_{{ option.key }}" value="{{ option.value }}">
+{% if not option.values %}
+<input type="text" id="{{ id }}" name="{{ option.key }}" value="{{ option.value }}" autocomplete="off" spellcheck="false"
+ {% if option.key == "resource_pack" %}maxlength="512" placeholder="https://"{% else %}maxlength="40" pattern="[0-9A-Fa-f]{40}"{% endif %}{% if disabled %} disabled{% endif %}>
+{% else %}
+<select id="{{ id }}" name="{{ option.key }}"{% if disabled %} disabled{% endif %}>
+{% if not option.value %}<option value="" selected>{{ t("setting_unknown") }}</option>{% endif %}
+{% for value in option.values %}<option value="{{ value }}"{% if value == option.value %} selected{% endif %}>{{ t("value_" + value) }}</option>{% endfor %}
+</select>
+{% endif %}
+{% if option.locked %}<span class="when locked">{{ icon("lock") }} {{ t("setting_locked") }}</span>
+{%- elif option.asked is not none %}<span class="when later">{{ icon("clock") }} {{ t("option_asked", value=t("value_" + option.current) if option.current in ("true", "false") else (option.current or t("option_none"))) }}</span>{% endif %}
+{%- if option.key != "require_resource_pack" %}<small class="hint">{{ t("option_" + option.key + "_hint") }}</small>{% endif %}
+</label>
+{% endfor %}
+</div>
+{% if settings_token %}<div class="form-actions"><button class="go">{{ icon("check") }} {{ t("settings_button") }}</button></div>{% endif %}
+</section>
+</form>
+{% endif %}
+{% endblock %}

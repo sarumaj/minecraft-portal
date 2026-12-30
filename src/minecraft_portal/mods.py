@@ -181,6 +181,21 @@ def entry_of(value: Any) -> Mod | None:
     return mod if all(checks) else None
 
 
+def read_version_1(path: Path, limit: int) -> dict[str, Any] | None:
+    """A JSON file of this portal's of contract version 1 (None while it is missing); Unreadable
+    for one that is not as it should be."""
+    raw = read_capped(path, limit)
+    try:
+        data: Any = None if raw is None else json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise Unreadable(f"{path} is no JSON") from error
+    if data is None and raw is None:
+        return None
+    if not isinstance(data, dict) or cast(dict[str, Any], data).get("v") != 1:
+        raise Unreadable(f"{path} is not of version 1")
+    return cast(dict[str, Any], data)
+
+
 def read_mods(folder: Path | None, server: Server) -> ModList:
     """The server's list (none without MODS_DIR, while the file is missing, or for a file of
     another instance: a server made again under the name); Unreadable for a file that is not as it
@@ -188,16 +203,9 @@ def read_mods(folder: Path | None, server: Server) -> ModList:
     if folder is None:
         return ModList()
     path = folder / server.id / FILE
-    raw = read_capped(path, FILE_MAX)
-    if raw is None:
+    content = read_version_1(path, FILE_MAX)
+    if content is None:
         return ModList()
-    try:
-        data: Any = json.loads(raw)
-    except (ValueError, RecursionError) as error:
-        raise Unreadable(f"{path} is no JSON") from error
-    if not isinstance(data, dict) or cast(dict[str, Any], data).get("v") != 1:
-        raise Unreadable(f"{path} is no mods list of version 1")
-    content = cast(dict[str, Any], data)
     if content.get("instance") != server.instance:
         return ModList()
     found: Any = content.get("mods")
@@ -224,11 +232,26 @@ def offer_message(server: Server, target: ModTarget, offer: dict[str, str], issu
     return json.dumps(parts + [offer.get(key, "") for key in OFFER_FIELDS]).encode()
 
 
+def signed(secret: bytes, message: Callable[[int], bytes], now: float) -> str:
+    """A signature of what message gives for the time: <issued>.<HMAC-SHA256 hex>."""
+    issued = int(now)
+    return f"{issued}.{hmac.new(secret, message(issued), hashlib.sha256).hexdigest()}"
+
+
+def signature_ok(secret: bytes, message: Callable[[int], bytes], signature: str, now: float) -> bool:
+    """Whether a signature is signed's for what message gives, at most OFFER_SECONDS old."""
+    if not SIGNATURE.fullmatch(signature):
+        return False
+    issued_text, _, digest = signature.partition(".")
+    issued = int(issued_text)
+    if not 0 <= now - issued <= OFFER_SECONDS:
+        return False
+    return hmac.compare_digest(hmac.new(secret, message(issued), hashlib.sha256).hexdigest(), digest)
+
+
 def sign_offer(secret: bytes, server: Server, target: ModTarget, offer: dict[str, str], now: float) -> str:
     """The offer's signature: <issued>.<HMAC-SHA256 hex>."""
-    issued = int(now)
-    digest = hmac.new(secret, offer_message(server, target, offer, issued), hashlib.sha256).hexdigest()
-    return f"{issued}.{digest}"
+    return signed(secret, lambda issued: offer_message(server, target, offer, issued), now)
 
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # what an offer is checked against
@@ -237,14 +260,7 @@ def offer_valid(
 ) -> bool:
     """Whether the signature is the portal's for this offer, server and mod target, at most
     OFFER_SECONDS old."""
-    if not SIGNATURE.fullmatch(signature):
-        return False
-    issued_text, _, digest = signature.partition(".")
-    issued = int(issued_text)
-    if not 0 <= now - issued <= OFFER_SECONDS:
-        return False
-    expected = hmac.new(secret, offer_message(server, target, offer, issued), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, digest)
+    return signature_ok(secret, lambda issued: offer_message(server, target, offer, issued), signature, now)
 
 
 def offer_of(form: dict[str, str]) -> dict[str, str]:
@@ -439,9 +455,10 @@ def client_of(value: Any) -> str:
     return value if value in ("required", "optional", "unsupported") else "unknown"
 
 
-def hit_of(value: Any) -> Hit | None:
+def hit_of(value: Any, on_server: bool = True) -> Hit | None:
     """A search result or project, every field checked; None for one not usable here (no valid
-    id, slug or title; or a mod servers cannot run, server_side unsupported)."""
+    id, slug or title; or, on_server, a mod servers cannot run: server_side unsupported; a
+    resource pack's is, as only players' games load it)."""
     if not isinstance(value, dict):
         return None
     fields = cast(dict[str, Any], value)
@@ -449,7 +466,7 @@ def hit_of(value: Any) -> Hit | None:
     slug, title = fields.get("slug"), fields.get("title")
     if not (isinstance(project, str) and PROJECT.fullmatch(project) and isinstance(slug, str) and SLUG.fullmatch(slug)):
         return None
-    if not isinstance(title, str) or fields.get("server_side") == "unsupported":
+    if not isinstance(title, str) or (on_server and fields.get("server_side") == "unsupported"):
         return None
     title = " ".join(title.split())[:TITLE_MAX].strip()
     summary = fields.get("description")
@@ -519,14 +536,14 @@ def version_of(value: Any, target: ModTarget, kind: str = "mod") -> Version | No
     return found[0] if isinstance(games, list) and target.minecraft in games else None
 
 
-def page_of(data: Any, offset: int) -> SearchPage:
-    """A search's answer as a page (the projects a server runs, every field checked);
-    ModrinthFailed for no answer."""
+def page_of(data: Any, offset: int, on_server: bool = True) -> SearchPage:
+    """A search's answer as a page (the projects a server runs, on_server as hit_of's, every field
+    checked); ModrinthFailed for no answer."""
     if not isinstance(data, dict):
         raise ModrinthFailed("no search answer")
     content = cast(dict[str, Any], data)
     found: Any = content.get("hits")
-    hits = [hit_of(item) for item in cast(list[Any], found if isinstance(found, list) else [])]
+    hits = [hit_of(item, on_server) for item in cast(list[Any], found if isinstance(found, list) else [])]
     total = content.get("total_hits")
     return SearchPage(
         tuple(hit for hit in hits if hit is not None),
@@ -681,6 +698,17 @@ class ModrinthLimited(ModrinthFailed):
     """A call refused by the person's own limit (not Modrinth's)."""
 
 
+def query_params(query: str, facets: list[list[str]], offset: int) -> dict[str, str]:
+    """A search's query: the facets, by relevance to the query, the most downloaded without one."""
+    return {
+        "query": query[:QUERY_MAX],
+        "facets": json.dumps(facets, separators=(",", ":")),
+        "index": "relevance" if query else "downloads",
+        "limit": str(PAGE),
+        "offset": str(max(0, min(offset, OFFSET_MAX))),
+    }
+
+
 def search_params(query: str, target: ModTarget, offset: int, kind: str = "mod") -> dict[str, str]:
     """A search's query: the projects of a kind (mods for the loader, data packs, plugins) that
     fit the target and run on a server, by relevance to the query, the most downloaded without
@@ -691,10 +719,4 @@ def search_params(query: str, target: ModTarget, offset: int, kind: str = "mod")
         [f"versions:{target.minecraft}"],
         ["server_side:required", "server_side:optional"],
     ]
-    return {
-        "query": query[:QUERY_MAX],
-        "facets": json.dumps(facets, separators=(",", ":")),
-        "index": "relevance" if query else "downloads",
-        "limit": str(PAGE),
-        "offset": str(max(0, min(offset, OFFSET_MAX))),
-    }
+    return query_params(query, facets, offset)

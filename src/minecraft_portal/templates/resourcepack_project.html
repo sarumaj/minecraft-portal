@@ -1,0 +1,44 @@
+{#- A resource pack's versions for the server's Minecraft version (hit: resourcepacks.Hit;
+    versions: resourcepacks.Version, the newest first), for its managers and the maintainers: each
+    chosen with its file (offers: the signed offers by version id; none for a file larger than
+    Minecraft takes, shown as such); chosen: the server's pack when it is this one (its version
+    marked). failed: why Modrinth gave no answer (a text key), "" when it did. -#}
+{% extends "base.html" %}
+{% from "pager.html" import attrs, filter, nav with context %}
+{% from "icons.html" import icon %}
+{% set title = hit.title if hit else t("resource_pack_title") %}
+{% set current = "nav_resource_pack" %}
+{% block cards %}
+<section class="card" aria-labelledby="h-pack-project">
+<div class="card-head">{% if hit and hit.icon %}<img class="mod-icon" src="{{ hit.icon }}" alt="" width="40" height="40" referrerpolicy="no-referrer">{% else %}{{ icon("brush") }}{% endif %}<h1 id="h-pack-project">{{ hit.title if hit else t("resource_pack_title") }}</h1></div>
+{% if failed %}<p class="callout">{{ icon("cross") }}<span>{{ t(failed) }}</span></p>
+{% else %}
+{% if hit.summary %}<p>{{ hit.summary }}</p>{% endif %}
+<p class="hint"><a href="https://modrinth.com/resourcepack/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
+<p class="hint">{{ t("pack_choose_hint") }}</p>
+{% endif %}
+<p><a class="back-link" href="{{ here.server.href('resourcepack') }}">{{ t("pack_back") }}</a></p>
+</section>
+{% if hit and not failed %}
+<section class="card" aria-labelledby="h-pack-versions">
+<div class="card-head">{{ icon("clock") }}<h2 id="h-pack-versions">{{ t("pack_versions_heading", version=minecraft) }}</h2></div>
+{% if versions %}
+{% set pg = paged("versions", versions | length) %}
+{{ filter(pg, t("pager_versions")) }}
+<ul class="items mods"{{ attrs(pg) }}>
+{% for version in versions %}
+<li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ version.number }}</strong><small>{{ t("mod_version_" + version.type) }}{% if version.published %} · {{ version.published }}{% endif %} · {{ size(version.size) }}</small><small>{{ version.name }}</small></span>
+<span class="actions">{% if chosen and chosen.version == version.id %}<span class="badge approved">{{ icon("check") }}<span>{{ t("pack_is_chosen") }}</span></span>
+{% elif version.too_big %}<span class="badge bad">{{ icon("cross") }}<span>{{ t("pack_too_big") }}</span></span>
+{% elif token and version.id in offers %}<form method="post" action="/server/mods?page=resourcepack"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
+<input type="hidden" name="action" value="pack_choose">
+{% for key, value in offers[version.id].items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<button class="go small">{{ icon("plus") }} {{ t("pack_choose") }}</button></form>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{{ nav(pg, t("pager_versions")) }}
+{% else %}<p class="muted">{{ t("pack_no_versions", version=minecraft) }}</p>
+{% endif %}
+</section>
+{% endif %}
+{% endblock %}

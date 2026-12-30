@@ -30,7 +30,7 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   once, PvP, the distances, the most players), then the settings of `server.properties` (hardcore,
   forced game mode, command blocks,
   flight, spawn protection, the Nether, monsters, animals, villagers, the message of the day with
-  a preview of its formatting codes, a resource pack), as the server's own `server.properties`
+  a preview of its formatting codes), as the server's own `server.properties`
   has them, and what was asked for that applies at the next start. Only owners and admins
   switch command blocks on.
 
@@ -103,6 +103,10 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   version; data packs and, on Paper or Purpur, plugins as the host takes them), see what a
   project's newest version needs before adding it, add, remove and pin a version
   (`/s/<id>/mods/<project>`), and a newer version of a pinned one is marked.
+- **`/s/<id>/resourcepack` the resource pack page** (its managers and the maintainers; its own
+  tab), [Resource pack](#resource-pack): what the server offers players now, the pack chosen from
+  Modrinth with the host's word on it, and the resource pack's address fields of
+  `server.properties` (on the options page before).
 - **`/s/<id>/backups` the world backups page** (its managers and the maintainers): every world
   backup with its time, why it was made and its size, its download, its restore, and a backup
   now. The last backup before a deletion (`-final`): the maintainers alone.
@@ -286,6 +290,8 @@ still answer).
 | GET    | `/p/<id>.mrpack`                                                                                           | `view`    | the server's current modpack, for anybody (no person; Public modpack)                                                                 |
 | GET    | `/s/<id>/options`                                                                                          | `view`    | the options page (managers, maintainers)                                                                                              |
 | GET    | `/s/<id>/access`                                                                                           | `view`    | the access page (managers, maintainers)                                                                                               |
+| GET    | `/s/<id>/resourcepack`                                                                                     | `view`    | the resource pack page ([Resource pack](#resource-pack); managers, maintainers; the search: with `resource_packs`)                    |
+| GET    | `/s/<id>/resourcepack/<project>`                                                                           | `view`    | a resource pack's versions for the server's Minecraft version, each to choose (managers, maintainers)                                 |
 | GET    | `/new`                                                                                                     | `view`    | the form for a new server (maintainers)                                                                                               |
 | GET    | `/deleted`                                                                                                 | `view`    | the deleted servers in their grace period (maintainers)                                                                               |
 | GET    | `/roles`                                                                                                   | `view`    | the roles given in the portal; the global ones' form (admins)                                                                         |
@@ -336,8 +342,9 @@ still answer).
 | POST   | `/server/start` (`awake=1`)                                                                                | `control` | a keep-awake of the online server (who may start it, `KEEP_AWAKE_PER_HOUR` an hour each), then 303                                    |
 | POST   | `/server/stop`, `/server/restart`                                                                          | `control` | a stop, a restart (moderators, maintainers), then 303 to `/s/<id>/`                                                                   |
 | POST   | `/server/players`                                                                                          | `control` | op, deop, kick, ban, pardon (managers, maintainers); IP bans, one player's data (owners, admins); then 303 back                       |
-| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`: `/s/<id>/options`)                                     |
+| POST   | `/server/settings`                                                                                         | `control` | the settings (managers, maintainers), then 303 to `/s/<id>/` (`?page=options`, `?page=resourcepack`: that page)                       |
 | POST   | `/server/mods` (`action`: `add`, `remove`, `pin`)                                                          | `control` | a change of the extra mods (managers, maintainers), then 303 to `/s/<id>/mods`                                                        |
+| POST   | `/server/mods?page=resourcepack` (`action`: `pack_choose`, `pack_options`, `pack_remove`)                  | `control` | a change of the resource pack ([Resource pack](#resource-pack); managers, maintainers), then 303 to `/s/<id>/resourcepack`            |
 | POST   | `/server/console` (`command`)                                                                              | `control` | a console command ([Console](#console)), then 303 to `/s/<id>/log`                                                                    |
 | POST   | `/server/files` (`file`, `base`, `content`)                                                                | `control` | an edit of one text file left for the host ([Files](#files)), then 303 to `/s/<id>/files`                                             |
 | POST   | `/backups/create`, `/backups/restore`                                                                      | `control` | a backup now, a restore (managers, maintainers), then 303 back                                                                        |
@@ -746,6 +753,47 @@ fields signed by `view` (HMAC with the form secret over the server, its instance
 Minecraft version, and the fields; twelve hours), so it writes only a mod `view` found fitting, with
 the title Modrinth gave. A server whose Minecraft version changed since shows a pin made for the old
 one as outdated (the host takes the newest that fits).
+
+## Resource pack
+
+A server's resource pack page (`/s/<id>/resourcepack`, its own tab for its managers and the
+maintainers) says what the server offers players now (its own `server.properties` as the host
+read it: the pack's address, whether players must accept it; a pack it has that was not chosen
+here, from its modpack or an address, is "its own pack") and holds the resource pack's address
+fields of `server.properties` (address, SHA-1, must accept; they were on the options page).
+
+Where the host applies one (`servers-status`' `resource_packs`) and the deployment sets
+`MODS_DIR`, its managers and the maintainers (`server.mods`, as for the mods) choose **one**
+resource pack from Modrinth: the search (`project_type:resourcepack`, the server's Minecraft
+version: its mod target's, else the one it runs), then a pack's page with its versions for that
+version, each with its file's size ("too large for Minecraft" over 250 MiB, not offered; a file
+not at `cdn.modrinth.com` or not a `.zip` is left out). "Choose this version" writes the file
+(`POST /server/mods?page=resourcepack`, a signed offer as the mods' are: `control` never calls
+out); the page then shows the pack with the host's word (waiting for the host, being checked,
+checked and offered from the next start with "Restart now to apply", offered to players, or
+refused and why), whether players must accept it and the message of the download question (both
+changed in place, kept when another version is chosen), its versions and "Remove…". A chosen pack
+replaces the server's own from the next start; removing it brings that back (the host's). Nothing
+applies before the next start: Minecraft reads `server.properties` only then.
+
+The server page tells everyone who sees it which pack the server offers and whether players must
+accept it when they join (its title and Modrinth's page when it is the chosen one).
+
+![The resource pack page as the owner: the server offers its modpack's own pack now; Fresh
+Animations chosen from Modrinth, checked by the host and offered from the next start, with Restart
+now to apply, whether players must accept it and their message; the search; the address
+fields](docs/screenshots/resourcepack.png)
+
+![The same page on a phone](docs/screenshots/resourcepack-phone.png)
+
+![A pack's versions for Minecraft 1.21.11: the chosen one, one too large for Minecraft, one to
+choose](docs/screenshots/resourcepack-versions.png)
+
+![A choice the host refused: the downloaded file is not the one Modrinth
+names](docs/screenshots/resourcepack-refused.png)
+
+![The server page as a player: Resource pack Fresh Animations, players must accept it when they
+join](docs/screenshots/resourcepack-server.png)
 
 ## Mounts
 
@@ -1417,7 +1465,7 @@ read on every request. The portal reads these fields and ignores the others (`al
                                "state": "queued|running|done|failed", "message": "<key>",
                                "updated": "<time>"}}},
  "vanilla": {"versions": ["1.21.11", "26.1"], "default": "26.1"}, "wake_on_join": true,
- "modpack_fetch": true, "icon": true, "crash_mails": true, "duplicate": true}
+ "modpack_fetch": true, "icon": true, "crash_mails": true, "duplicate": true, "resource_packs": true}
 ```
 
 **Optional, kinds of content:** a server's `mods.kinds` names what the host applies from its
@@ -1429,6 +1477,10 @@ offers no other kind; an entry of a kind the host no longer names can only be re
 **Optional, modpacks from Modrinth:** `modpack_fetch` `true` says the host fetches a modpack the
 maintainers chose from Modrinth's catalogue (`packs/<id>/FETCH.json`, below). Without it the pack
 page shows no catalogue.
+
+**Optional, resource packs from Modrinth:** `resource_packs` `true` says the host verifies and
+applies a server's resource pack chosen from Modrinth (`mods/<id>/resourcepack.json`, below; it
+needs `MODS_DIR`). Without it the resource pack page offers the address fields alone.
 
 **Optional, the extras:** `icon` `true` says the host copies a server's icon
 (`packs/<id>/ICON.png`, below) into the server as `server-icon.png` at its start (the options page
@@ -1847,6 +1899,33 @@ uses `slug` or `title`, sets it even when the list is empty (so the image remove
 before), and adds `MODRINTH_DOWNLOAD_DEPENDENCIES=required`; nothing a person typed reaches the
 server's environment. It may report what it applied in `control-status`'s `server.mods` (below).
 
+**`mods/<id>/resourcepack.json`** (optional, `MODS_DIR` and `servers-status`' `resource_packs`;
+written by `control` alone under the mods folder's lock, renamed into place, 0640, at most 16 KB;
+read by `view` and by the host, which applies it at the server's next start):
+
+```json
+{"v": 1, "instance": "<32 hex>", "updated": "2026-12-30T10:00:00Z", "by": "<person>",
+ "pack": {"project": "50dA9Sha", "slug": "fresh-animations", "title": "Fresh Animations",
+          "version": "Mhvuk1Hn", "version_number": "1.11.3", "minecraft": "1.21.11",
+          "url": "https://cdn.modrinth.com/data/50dA9Sha/versions/Mhvuk1Hn/FreshAnimations_v1.11.3_1.20%2B.zip",
+          "sha1": "<40 lower-case hex>", "size": 743111, "required": true, "prompt": "<0 to 160 characters>",
+          "chosen_by": "<person>", "chosen": "<time>"}}
+```
+
+`"pack": null` after a removal. Each write's `updated` is later than the one before (a second on
+when the clock has not moved on), so the host's report names the write it is about. `url` is the
+version's primary file (else its only one) at
+`https://cdn.modrinth.com/data/<project>/versions/<version>/`, a `.zip`; `sha1` and `size` as
+Modrinth's API gives them (at most 262 144 000 bytes, Minecraft's limit); `required` whether
+players must accept it; `prompt` the text of the question they see (printable, no `\`; `""`
+Minecraft's own). `slug`, `title`, `version_number` are for the pages alone. A file naming another
+`instance` is passed over; one that is not as it should be is answered 503. **The host** checks
+every field again, `by`'s rights, asks Modrinth's API for the version again, downloads the file
+once from the CDN to compare its SHA-1 (never keeping or serving it), and then sets
+`resource-pack`, `resource-pack-sha1`, `resource-pack-id` (stable per project),
+`require-resource-pack` and `resource-pack-prompt` (`{"text": …}`) at the server's next start; it
+reports in `control-status`' `server.resource_pack` (below).
+
 **`<id>/requests.json`** (written by `view` alone, mode 0640, beside it `.requests.json.lock`): a
 JSON list, one object per request, appended:
 
@@ -2199,6 +2278,9 @@ future), and reports the outcome under `requests`.
             "world_version": "<level.dat's version name>", "sleep_minutes": 15, "updated": "<time>",
             "empty_since": "<time>", "sleeps_at": "<time>", "awake_until": "<time>",
             "mods": {"applied": "<the mods.json updated it started with>", "failed": ["<project id>"]},
+            "resource_pack": {"updated": "<the resourcepack.json updated it is about>",
+                              "state": "checking|ready|applied|refused", "reason": "<key>",
+                              "checked": "<time>", "applied": "<time>"},
             "world": {"seed": "<64-bit integer>", "level_type": "normal|flat|large_biomes|amplified|single_biome|other",
                       "structures": true, "dimensions": ["overworld", "nether", "end"], "read": "<time>"}},
  "players": {"ops": ["<name>"], "inventory_ops": ["<name>"], "bans": ["<name>"],
@@ -2240,6 +2322,12 @@ edits them; without it there is no editor (the console still changes rules).
 ![The options page's game rules: keep inventory, the day and night, weather, mobs, fire,
 phantoms and health as switches, then the sleeping percentage, random tick speed and spawn radius
 as numbers](docs/screenshots/gamerules.png)
+
+`resource_pack` (optional): the host's word on `resourcepack.json` ([Resource pack](#resource-pack)):
+`checking` (downloading it, or trying again), `ready` (verified: from the next start), `applied`
+(the server started with it), `refused` with `reason` (`bad_request`, `not_allowed`, `not_cdn`,
+`too_big`, `api`, `download`, `hash`, `locked`; another key reads as a generic refusal). One about
+another `updated` than the file's, or none, reads "waiting for the host".
 
 `world_version` (optional): the Minecraft version that last saved the world (`level.dat`'s
 `Data.Version.Name`), shown on the server page; the pickers grey out every version the host's

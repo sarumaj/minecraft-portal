@@ -28,7 +28,7 @@ from .gamerules import read_gamerules
 from .imports import stamp, write_json
 from .packs import PackRefused
 from .logs import Line, lines_of, redact
-from .progress import Progress, Result, read_progress, read_result
+from .progress import Progress, ResourcePackReport, Result, read_progress, read_result, resource_pack_report
 from .security import Unreadable, read_capped, read_object
 
 # A server's id and its instance (the one creation it is): every request names both, and the
@@ -178,8 +178,7 @@ MOTD_LINE = 59
 MOTD_MAX = 256
 MOTD_UNSAFE = re.compile(r'[\x00-\x1f\x7f-\x9f\u2028\u2029"\\$`]')
 FORMATTING = re.compile(r"§[0-9a-fk-or]")
-# A resource pack's address (https, printable ASCII without quotes, spaces and the like) and its
-# SHA-1; "" for none.
+# A resource pack's address (https, printable ASCII without quotes, spaces and the like) and its SHA-1; "" none.
 RESOURCE_PACK = re.compile(r"^(?:https://[A-Za-z0-9._~:/?#\[\]@!&()*+,;=%-]{1,504})?$")
 RESOURCE_PACK_SHA1 = re.compile(r"^(?:[0-9a-f]{40})?$")
 # A value the server's own server.properties holds, as the host reports it.
@@ -316,6 +315,7 @@ class Status:  # pylint: disable=too-many-instance-attributes  # the host's stat
     mods_failed: tuple[str, ...] = ()
     # The world as the host read it (None: not reported; then this host takes no world action).
     world: World | None = None
+    resource_pack: ResourcePackReport | None = None  # the pack chosen from Modrinth (resourcepacks.py)
 
     @property
     def startable(self) -> bool:
@@ -465,6 +465,7 @@ def read_status(
             if isinstance(item, str) and MOD_PROJECT.fullmatch(item)
         )[:100],
         world=read_world(server.get("world")),
+        resource_pack=resource_pack_report(server.get("resource_pack")),
     )
 
 
