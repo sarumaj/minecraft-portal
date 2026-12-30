@@ -395,14 +395,15 @@ class Version:
 @dataclasses.dataclass(frozen=True)
 class Dependency:
     """A project a version depends on, as the mod's page shows it: its id, how (DEPENDENCY_TYPES
-    but embedded), its title and slug ("" when Modrinth did not name it), and whether it is on
-    the server's list."""
+    but embedded), its title and slug ("" when Modrinth did not name it), whether it is on
+    the server's list and whether it comes with the modpack the server runs (in_pack)."""
 
     project: str
     type: str
     title: str = ""
     slug: str = ""
     listed: bool = False
+    in_pack: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

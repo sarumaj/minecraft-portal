@@ -5,22 +5,25 @@ on the host's folders (files.py) under ROOT, served by gunicorn on port 8080 as 
 The proxy's sign-in is played by a cookie: "as" names the person (files.PEOPLE, their groups as
 the proxy's headers); the identity headers a browser sends are dropped, as the proxy drops them.
 The cookie "live" plays the live mode's states: "short" (streams of LIVE_SHORT seconds, so they
-end and the browser opens them again) and "down" (the live mode gone: 503)."""
+end and the browser opens them again) and "down" (the live mode gone: 503). Modrinth is a fake
+of files.MODRINTH's answers (no network)."""
 
 from __future__ import annotations
 
 import dataclasses
+import json
 import sys
+import urllib.parse
 from collections.abc import Iterable
 from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Any
 from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
-from browser.files import PEOPLE, lay_out
+from browser.files import MODRINTH, PEOPLE, lay_out
 
 from minecraft_portal import app as portal
-from minecraft_portal import server
+from minecraft_portal import mods, server
 from minecraft_portal.config import Config
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -81,12 +84,20 @@ def proxy(view: WSGIApplication, live: WSGIApplication, short: WSGIApplication) 
     return app
 
 
+def modrinth(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+    """Modrinth's API as files.MODRINTH answers it (its path after /v2), else 404."""
+    del headers
+    found = MODRINTH.get(urllib.parse.urlsplit(url).path.removeprefix("/v2"))
+    return (404, {}, b"") if found is None else (200, {}, json.dumps(found).encode())
+
+
 def main() -> None:
     """Lays out the folders and serves until stopped, under gunicorn as the image serves (server.py),
     with the live mode's settings and threads enough for the pages beside the streams."""
     lay_out(ROOT)
     live = config("live", live_connections=16, live_per_person=6)
     view = portal.create_app(config("view"))
+    view.extensions["portal"].modrinth = mods.Modrinth("https://api.modrinth.test/v2", "", modrinth)
     # The proxy in front of view's own WSGI app (Flask's way of a middleware).
     view.wsgi_app = proxy(  # type: ignore[method-assign]
         view.wsgi_app,

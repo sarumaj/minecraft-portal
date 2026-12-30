@@ -2,7 +2,8 @@
     first; target: the loader and Minecraft version), for its managers and the maintainers: on the
     list (mod: mods.Mod) each version pins it, "The newest that fits" unpins it; else each adds it
     with that version (offers: the signed offers by version id, "" the newest; none for a mod
-    without a version that fits). dependencies: what the newest of them needs (mods.Dependency);
+    without a version that fits); in_pack: it comes with the modpack the server runs already.
+    dependencies: what the newest of them needs (mods.Dependency, also on the list or in the modpack);
     kind: a mod, data pack or plugin. failed: why Modrinth gave no answer (a text key), "" when it
     did. -#}
 {% extends "base.html" %}
@@ -18,6 +19,7 @@
 {% else %}
 {% if hit.summary %}<p>{{ hit.summary }}</p>{% endif %}
 <p class="hint">{{ t("mod_client_" + hit.client) }} · <a href="https://modrinth.com/{{ kind }}/{{ hit.slug }}" rel="noreferrer noopener" target="_blank">{{ t("mod_on_modrinth") }}</a></p>
+{% if in_pack %}<p class="callout">{{ icon("book") }}<span>{{ t("mod_in_pack") }}</span></p>{% endif %}
 {% if mod %}<p>{% if mod.version %}{{ t("mod_pinned", version=mod.version_number) }}{% if mod.outdated(target) %} {{ t("mod_pin_outdated") }}{% endif %}{% else %}{{ t("mod_latest") }}{% endif %}</p>{% endif %}
 {% endif %}
 <p><a class="back-link" href="{{ here.server.href('mods') }}">{{ t("mods_back") }}</a></p>
@@ -30,10 +32,12 @@
 {% for need in dependencies %}
 <li><span class="what"><strong>{% if need.title %}<a href="{{ here.server.href('mods/' + need.project) }}?kind={{ kind }}">{{ need.title }}</a>{% else %}{{ t("mod_dependency_unnamed", project=need.project) }}{% endif %}</strong>
 <small>{{ t("mod_dependency_" + need.type) }}</small></span>
-<span class="actions">{% if need.listed %}<span class="badge {{ 'bad' if need.type == 'incompatible' else 'approved' }}">{{ icon("cross" if need.type == "incompatible" else "check") }}<span>{{ t("mod_dependency_listed") }}</span></span>{% endif %}</span></li>
+<span class="actions">{% if need.listed %}<span class="badge {{ 'bad' if need.type == 'incompatible' else 'approved' }}">{{ icon("cross" if need.type == "incompatible" else "check") }}<span>{{ t("mod_dependency_listed") }}</span></span>{% endif %}
+{%- if need.in_pack %}<span class="badge {{ 'bad' if need.type == 'incompatible' else 'approved' }}">{{ icon("cross" if need.type == "incompatible" else "check") }}<span>{{ t("mod_dependency_in_pack") }}</span></span>{% endif %}</span></li>
 {% endfor %}
 </ul>
-{% for need in dependencies if need.listed and need.type == "incompatible" %}<p class="callout">{{ icon("cross") }}<span>{{ t("mod_incompatible_listed", title=need.title or need.project) }}</span></p>{% endfor %}
+{% for need in dependencies if need.listed and need.type == "incompatible" %}<p class="callout danger">{{ icon("cross") }}<span>{{ t("mod_incompatible_listed", title=need.title or need.project) }}</span></p>{% endfor %}
+{% for need in dependencies if need.in_pack and need.type == "incompatible" %}<p class="callout danger">{{ icon("cross") }}<span>{{ t("mod_incompatible_in_pack", title=need.title or need.project) }}</span></p>{% endfor %}
 {% else %}<p class="muted">{{ t("mod_dependencies_none") }}</p>
 {% endif %}
 </section>
