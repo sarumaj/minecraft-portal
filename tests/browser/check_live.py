@@ -308,7 +308,14 @@ class Live(unittest.TestCase):  # pylint: disable=too-many-public-methods  # a t
         append_log(ROOT, "creative", "two")
         self.shows(page, LOG, "two", 6000)
         # The browser's own reconnect, on the same EventSource (no new one: the page's ?last= stays).
-        self.assertEqual([last for _, last in self.asked[page]], ["", position])
+        # The log's polling (every 5 s) may bring "two" before the reconnect is asked for on a
+        # busy runner, so the reconnect is awaited rather than taken as already made.
+        asked = self.asked[page]
+        for _ in range(60):
+            if len(asked) >= 2:
+                break
+            page.wait_for_timeout(250)
+        self.assertEqual([last for _, last in asked], ["", position])
         self.assertEqual({event["source"] for event in self.events(page, "open")}, {0})
         self.assertEqual(self.log_lines(page)[1:], ["one", "two"])
         self.assert_kept(page)
