@@ -8,6 +8,8 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-30
+
 ### Added
 
 - **look:** every time a page shows is in the reader's time zone ("2026-12-14 11:22" in Berlin instead of "2026-12-14 10:22 UTC"; a sleep's "at 11:22"): the portal writes it as a `<time>` with its UTC `datetime` and the page's script shows it in the browser's zone, the UTC text as its tooltip; without the script the UTC text stays. The texts sent by `/progress` and the backups' day headings stay in UTC.
