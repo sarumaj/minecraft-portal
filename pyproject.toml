@@ -16,7 +16,7 @@ dependencies = ["argon2-cffi", "flask", "gunicorn", "pycasbin"]
 [dependency-groups]
 dev = [
     "black==26.12.0",
-    "coverage==7.18.0",
+    "coverage==7.18.1",
     "pylint==4.2.1",
     # With Node.js as a wheel: plain pyright downloads Node.js at its first run (nodeenv).
     "pyright[nodejs]==1.1.414",
