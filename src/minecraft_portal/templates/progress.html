@@ -28,6 +28,12 @@
 <div class="callout upload-resume" hidden><span class="upload-resume-text"></span> <button type="button" class="quiet small upload-discard">{{ t("upload_discard") }}</button></div>
 <p class="muted upload-tabs" hidden>{{ t("upload_new_tab") }}</p>
 {% endmacro %}
+{% macro unfinished_uploads(ops) %}
+{#- The page's uploads not finished (app.Portal.uploads_under_way): each with its bar, and how to go on with one. -#}
+{% if ops %}<div class="unfinished-uploads">
+{% for op in ops %}{{ bar(op) }}{% endfor %}
+<p class="hint">{{ t("upload_unfinished_hint") }}</p></div>{% endif %}
+{% endmacro %}
 {% macro failures(items) %}
 {% for item in items %}
 <section class="card msg failure" role="alert" data-failure="{{ item.key }}">{{ icon("cross") }}<div>

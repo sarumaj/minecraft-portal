@@ -23,7 +23,7 @@ two talk only through files ([File contracts](#file-contracts)). The host report
   tier and the server whose modpack it starts with; closed with the reason at the limit (four
   servers) or when the host says the disk is too full.
 - **`/deleted` the deleted servers** (maintainers): those in their grace period (14 days), with
-  their purge date and their undeletion.
+  their purge date and their undeletion (none for one the host is bringing back already).
 - **`/s/<id>/options` a server's options** (its managers and the maintainers): every setting of
   the server in one form, saved by the button in its last card (the server page shows the basics
   as they are, with a link here): the basics (difficulty and default game mode, which apply at
@@ -637,6 +637,9 @@ the writer has not acknowledged yet (at most the chunk under way):
   file or other choices discard the unfinished upload and start anew; a check that cannot be made
   (no connection, the upload busy in another tab) keeps it. Browsers cannot keep a chosen file
   across a reload, so choosing it again is the one thing asked.
+- **Seen from another browser** (or after the browser's storage was cleared) the upload's page
+  shows each unfinished upload of its folder with its percent, uploading or paused, and that it
+  goes on in the browser that began it; one without news for a day is removed.
 
 ![The modpack page after a reload: the top bar's "1 paused" open on the modpack upload at 42
 percent, and above the upload form "An upload of Family 2.0.mrpack stopped at 42 %" with Discard

@@ -381,6 +381,10 @@ TEXTS: dict[str, str] = {
     ),
     "upload_resume_other": "That is not the same file: its upload starts anew (the unfinished one is discarded).",
     "upload_discard": "Discard it",
+    "upload_unfinished_hint": (
+        "An unfinished upload goes on in the browser that began it: choose the same file there again. One"
+        " without news for a day is removed."
+    ),
     "upload_new_tab": "While the upload runs, links open in a new tab, so this page and its upload stay.",
     "running_upload_packs": "{server}: modpack upload",
     "running_upload_import": "{server}: world upload",
@@ -841,6 +845,7 @@ TEXTS: dict[str, str] = {
     "requests_heading": "Recent actions",
     "no_requests": "Nothing yet.",
     "request_meta": "by {user}, {date}",
+    "request_meta_by": "by {user}",
     "request_state_queued": "waiting",
     "request_state_running": "running",
     "request_state_done": "done",
@@ -1248,6 +1253,9 @@ TEXTS: dict[str, str] = {
     "registry_state_creating": "being made",
     "registry_state_deleting": "being deleted",
     "registry_state_failed": "failed",
+    "registry_word_creating": "Being made",
+    "registry_word_deleting": "Being deleted",
+    "registry_word_failed": "Went wrong",
     "server_registry_creating": "This server is being made; its pages work once it is ready.",
     "server_registry_deleting": "This server is being deleted: nothing can be changed on it any more.",
     "server_registry_failed": (
@@ -1362,6 +1370,7 @@ TEXTS: dict[str, str] = {
     ),
     "deleted_meta": "deleted {deleted}, gone for good after {purge}",
     "deleted_taken": "Another server has its name now.",
+    "deleted_coming_back": "Being brought back: the host has the request.",
     "undelete_button": "Bring it back",
     "deleted_none": "No deleted server is waiting.",
     "access_title": "Access",
@@ -1586,6 +1595,12 @@ TEXTS: dict[str, str] = {
     "totp_heading": "Your authenticator's code",
     "totp_code_label": "The 6-digit code your authenticator app shows",
     "totp_button": "Sign in",
+    "totp_code_hint": "It changes every 30 seconds; type the one shown now.",
+    "totp_lost": (
+        "Lost the app or the phone? Ask an admin to remove the authenticator from your account: then your"
+        " password alone signs you in, and you add a new one on your profile."
+    ),
+    "totp_back": "Back to the other ways to sign in",
     "totp_setup_title": "Add an authenticator app",
     "totp_setup_intro": (
         "Add this key to an authenticator app (any that takes TOTP), then type the code it shows. From then on a"

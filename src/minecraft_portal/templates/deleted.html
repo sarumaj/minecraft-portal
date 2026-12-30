@@ -17,8 +17,9 @@
 {% for item in deleted %}
 <li{{ pg.hide(loop.index0) }}><span class="what"><strong>{{ item.server }}</strong>
 <small>{{ t("deleted_meta", deleted=when(item.deleted) if item.deleted else "?", purge=when(item.purge_after) if item.purge_after else "?") }}</small>
-{%- if item.server in taken %}<small>{{ t("deleted_taken") }}</small>{% endif %}</span>
-{% if token and item.server not in taken %}<span class="actions">
+{%- if item.server in coming_back %}<small>{{ t("deleted_coming_back") }}</small>
+{%- elif item.server in taken %}<small>{{ t("deleted_taken") }}</small>{% endif %}</span>
+{% if token and item.server not in taken and item.server not in coming_back %}<span class="actions">
 <form method="post" action="/servers/undelete"><input type="hidden" name="token" value="{{ token }}">
 <input type="hidden" name="server" value="{{ item.server }}"><input type="hidden" name="instance" value="{{ item.instance }}">
 <button class="quiet small">{{ icon("restart") }} {{ t("undelete_button") }}</button></form></span>{% endif %}</li>

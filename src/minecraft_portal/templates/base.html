@@ -112,8 +112,8 @@
 {% if here.server.state != "active" %}<p class="callout">{{ icon("clock" if here.server.state == "creating" else "cross") }}<span>{{ t("server_registry_" + here.server.state) }}</span></p>{% endif %}
 {% endif %}
 {% if read_only %}<p class="callout">{{ icon("lock") }}<span>{{ t("read_only_notice") }}</span></p>{% endif %}
-{% if message and message != (message_here | default("")) %}<section class="card msg" role="status">{{ icon("check" if message in done else "cross") }}<p>{{ t("m_" + message) }}</p></section>{% endif %}
-{% if outcome %}<section class="card msg" role="status">{{ icon({"done": "check", "failed": "cross"}.get(outcome.state, "clock")) }}<p>{{ t("outcome_" + outcome.state, reason=t("srv_" + outcome.message) if outcome.message else t("is_unknown")) }}</p></section>{% endif %}
+{% if message and message != (message_here | default("")) %}<section class="card msg{% if message not in done %} refused{% endif %}" role="status">{{ icon("check" if message in done else "cross") }}<p>{{ t("m_" + message) }}</p></section>{% endif %}
+{% if outcome %}<section class="card msg{% if outcome.state == "failed" %} refused{% endif %}" role="status">{{ icon({"done": "check", "failed": "cross"}.get(outcome.state, "clock")) }}<p>{{ t("outcome_" + outcome.state, reason=t("srv_" + outcome.message) if outcome.message else t("is_unknown")) }}</p></section>{% endif %}
 {% block cards %}{% endblock %}
 </main>
 <footer class="footer"><div class="footer-in">

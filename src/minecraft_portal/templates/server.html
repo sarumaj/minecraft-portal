@@ -26,24 +26,26 @@
 {% from "restart.html" import restart_now with context %}
 {% set title = t("server_title") %}
 {% set current = "nav_server" %}
-{% set state = scene(server.state) %}
+{# A server being made, deleted or whose making failed has no game state to show: its registry's. #}
+{% set registry = here.server.state if here.server.state != "active" else "" %}
+{% set state = "unknown" if registry else scene(server.state) %}
 {# The recent requests shown at once; the rest folded. #}
 {% set recent_shown = 5 %}
 {% block cards %}
 {{ failure_cards(failures) }}
 <section class="card status is-{{ state }}" aria-labelledby="h-status">
 <div class="scene" aria-hidden="true">{{ lamp() }}{% if state == "sleeping" %}<span class="zzz"><span>z</span><span>z</span><span>Z</span></span>{% endif %}</div>
-<h1 id="h-status"><span class="eyebrow">{{ t("status_eyebrow") }}</span><span class="state-word">{{ t("state_word_" + state) }}</span></h1>
-<p>{{ t("server_is_" + state) }}</p>
+<h1 id="h-status"><span class="eyebrow">{{ t("status_eyebrow") }}</span><span class="state-word">{{ t("registry_word_" + registry) if registry else t("state_word_" + state) }}</span></h1>
+{% if not registry %}<p>{{ t("server_is_" + state) }}</p>{% endif %}
 {{ bar(op) }}
 {{ bar(sent) }}
 {{ start_form(here.server, server.state, start_token, conflict) }}
-{% if here.server.wake_on_join and server.state in ("sleeping", "stopped") %}<p class="hint">{{ t("wake_on_join_hint") }}</p>{% endif %}
+{% if here.server.wake_on_join and server.state in ("sleeping", "stopped") and not registry %}<p class="hint">{{ t("wake_on_join_hint") }}</p>{% endif %}
 {% if not start_token and server.startable and not may_start and here.server.active %}
 {% set join %}<a href="{{ here.server.href('join') }}">{{ t("nav_join") }}</a>{% endset %}
 <p class="callout">{{ icon("lock") }}<span>{{ t("server_start_whitelist", join=join) }}</span></p>
 {% endif %}
-{% if server.state in ("online", "starting") %}
+{% if server.state in ("online", "starting") and not registry %}
 <p><strong>{{ t("server_players", online=server.players | length, most=server.max_players or "?") }}</strong></p>
 <span class="xp {{ xp(server.players | length, server.max_players) }}" aria-hidden="true"><span></span></span>
 {% if server.players %}
@@ -58,7 +60,7 @@
 {% endif %}
 {% if woken %}<p class="hint">{{ t("woken_by_join", player=woken.player, date=when(woken.created)) if woken.by_join else t("woken_by", user=woken.by or "?", date=when(woken.created)) }}</p>{% endif %}
 {% endif %}
-{% if sleep %}
+{% if sleep and not registry %}
 <p class="callout">{{ icon("bed") }}<span>{{ t("sleeps_at", at=when(sleep.at_time, true), minutes=sleep.minutes) }}{% if sleep.awake_until and sleep.awake_until != sleep.at %} {{ t("sleeps_awake", at=when(sleep.awake_time, true)) }}{% endif %}</span></p>
 {% if awake_token %}<form method="post" action="/server/start"><input type="hidden" name="token" value="{{ awake_token }}">{% include "ids.html" %}
 <input type="hidden" name="awake" value="1"><button class="quiet small">{{ icon("clock") }} {{ t("keep_awake", minutes=awake_minutes) }}</button></form>{% endif %}

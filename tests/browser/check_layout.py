@@ -9,7 +9,8 @@ kept through a reload and a form sent from the list, and another page asked for 
 the tier is offered where the host says it takes one; the review's small fixes (a computer's nav
 on its own row, wider pages for long rows, the console's prompt, a phone's big button) hold; the
 times are shown in the browser's zone; a mod's page marks what comes with the modpack and warns of
-an incompatible one.
+an incompatible one; a form's refusal looks apart from a success, and an upload not finished
+shows in its upload card.
 
 Runs in Playwright's image (compose.yml), on its Python: the standard library and Playwright."""
 
@@ -431,6 +432,29 @@ class ModInModpack(Browsing):
                 self.assertTrue(row.locator(".badge.bad").filter(has_text="in the modpack").is_visible())
                 warning = page.locator("p.callout").filter(has_text="comes with the server's modpack")
                 self.assertTrue(warning.is_visible())
+
+
+class States(Browsing):
+    """States few pages reach: a form's refusal and an upload not finished."""
+
+    def test_a_refusal_s_card_is_coloured_apart_from_a_success_s(self) -> None:
+        colours = []
+        for path in ("/s/main/access?m=confirm_mismatch", "/servers?m=create_asked"):
+            page = self.open("oscar", path, SIZES["phone"])
+            card = page.locator("section.card.msg").first
+            colours.append(card.evaluate("element => getComputedStyle(element).backgroundColor"))
+        self.assertNotEqual(colours[0], colours[1])
+
+    def test_an_unfinished_upload_shows_in_its_upload_card(self) -> None:
+        partial = ROOT / "packs" / "main" / f".resume-{'ab' * 16}-1000.mrpack"
+        partial.write_bytes(b"\0" * 720)
+        self.addCleanup(partial.unlink, missing_ok=True)
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/packs", size)
+                shown = page.locator("section[aria-labelledby=h-upload] .unfinished-uploads progress")
+                self.assertTrue(shown.is_visible())
+                self.assertEqual(shown.get_attribute("value"), "72")
                 self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), size[0])
 
 

@@ -7,8 +7,10 @@
 <section class="card" aria-labelledby="h-totp">
 <div class="card-head">{{ icon("lock") }}<h1 id="h-totp">{{ t("totp_heading") }}</h1></div>
 <form method="post" action="/signin/totp">
-<label for="totp-code">{{ t("totp_code_label") }}</label>
-<input type="text" id="totp-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code">
+<label for="totp-code">{{ t("totp_code_label") }}<small>{{ t("totp_code_hint") }}</small></label>
+<input type="text" id="totp-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" autofocus>
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("totp_button") }}</button></div></form>
+<p class="hint">{{ t("totp_lost") }}</p>
+<p><a href="/signin">{{ t("totp_back") }}</a></p>
 </section>
 {% endblock %}

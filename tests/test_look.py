@@ -284,7 +284,8 @@ def test_a_refusal_shows_a_cross_and_a_success_a_check(site: Portal) -> None:
     ok = page(site, "/s/main/join?m=requested", family())
     refused = page(site, "/s/main/join?m=taken", family())
     assert '<section class="card msg" role="status"><svg class="px i-check"' in ok
-    assert '<section class="card msg" role="status"><svg class="px i-cross"' in refused
+    # A refusal also in the warning's colours (portal.css .msg.refused), not the success's green.
+    assert '<section class="card msg refused" role="status"><svg class="px i-cross"' in refused
 
 
 def test_a_server_strip_names_the_server_and_the_role(site: Portal) -> None:

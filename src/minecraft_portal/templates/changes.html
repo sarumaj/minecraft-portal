@@ -5,8 +5,10 @@
 <ul class="items">
 {% for item in changes %}
 <li><span class="what"><strong>{{ t("lifecycle_" + item.action, server=item.server or "?") }}</strong>
-<small>{{ t("request_meta", user=item.by or "?", date=when(item.updated) if item.updated else "?") }}</small>
-<small>{{ t("srv_" + lifecycle_message(item.action, item.message)) if item.message else t("is_unknown") }}</small>
+<small>{{ t("request_meta", user=item.by or "?", date=when(item.updated)) if item.updated else t("request_meta_by", user=item.by or "?") }}</small>
+{#- While it waits or runs, its badge and bar say so: no "Under way." nor "No details." besides. #}
+{%- if item.state not in ("queued", "running") or item.message not in ("", "queued", "running", "waiting") %}
+<small>{{ t("srv_" + lifecycle_message(item.action, item.message)) if item.message else t("is_unknown") }}</small>{% endif %}
 {%- if request_ops is defined %}{{ bar(request_ops.get(item.id)) }}{% endif %}</span>
 <span class="badge {{ request_class(item.state) }}">{{ icon(badge_icon(request_class(item.state))) }}<span>{{ t("request_state_" + item.state) }}</span></span></li>
 {% endfor %}
