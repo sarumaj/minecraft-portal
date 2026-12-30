@@ -21,6 +21,9 @@ one without its form's token, and answers only its own routes:
                                          target); the search for its managers and the maintainers
             GET  /s/<id>/mods/<project>  a mod's versions that fit it and what it needs
                                                                            (maintainers, managers)
+            GET  /s/<id>/resourcepack[/<project>]   its resource pack: what it offers, the one
+                                         chosen from Modrinth (the host's resource_packs), a
+                                         pack's versions to choose      (maintainers, managers)
             GET  /s/<id>/modpacks[/<project>]   Modrinth's Fabric modpacks, a modpack's versions to
                                          fetch (the host's modpack_fetch)  (maintainers)
             GET  /s/<id>/usage           its usage card's content alone, for portal.js to refresh
@@ -142,6 +145,7 @@ from . import (
     policy,
     profiles,
     progress,
+    resourcepacks,
     resumable,
     servers,
     signup,
@@ -2806,6 +2810,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             here=here,
             server=status,
             software=self.observed_software(server, status),
+            resource_pack=self.resource_pack_offered(here, status),
             usage=self.usage_shown(here, status),
             op=op,
             sent=sent,
@@ -2851,7 +2856,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             "options.html",
             here=here,
             server=status,
-            groups=control.options_of(status, command_blocks),
+            # (the resource pack's address fields: on the resource pack's page)
+            groups=[group for group in control.options_of(status, command_blocks) if group[0] != "resource_pack"],
             settings=control.SETTINGS,
             live_settings=control.LIVE_SETTINGS,
             rules=gamerules.rules_of(status.gamerules),
@@ -3325,6 +3331,8 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         """A change of a server's extra mods by its manager or a maintainer (control): add a mod
         view offered, remove one, or pin one to an offered version; the offer's signature
         checked (view saw it fit the server), the list changed under its lock."""
+        if request.args.get("page") == "resourcepack":
+            return self.post_resource_pack()
         checked = self.checked_form(PURPOSE_MODS, "mods", "server.mods")
         if isinstance(checked, Response):
             return checked
@@ -3350,6 +3358,175 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         except mods.ModsRefused as refusal_key:
             return back(here, "mods", str(refusal_key))
         return back(here, "mods", key)
+
+    # A server's resource pack from Modrinth (resourcepacks.py), on its own page beside the
+    # address fields of server.properties (control.OPTION_GROUPS' resource_pack).
+
+    def pack_minecraft(self, here: Here, status: control.Status) -> str:
+        """The Minecraft version the server's resource pack must be for: its mod target's, else
+        the one it runs ("" not known: nothing can be chosen)."""
+        return here.server.mods.minecraft if here.server.mods is not None else status.version
+
+    def resource_packs_on(self, here: Here) -> bool:
+        """Whether a resource pack may be chosen from Modrinth for the server: the host applies
+        one (servers-status resource_packs) and the deployment keeps the choice (MODS_DIR)."""
+        return self.config.mods_dir is not None and here.all.resource_packs
+
+    def resource_pack_offered(self, here: Here, status: control.Status) -> resourcepacks.Offered | None:
+        """What the server offers players as its resource pack (the server page tells everyone),
+        None for none or not known."""
+        choice = resourcepacks.read_choice(self.config.mods_dir, here.server) if self.resource_packs_on(here) else None
+        return resourcepacks.offered(choice or resourcepacks.Choice(), status)
+
+    def resourcepack_page(self, server_id: str) -> Response:  # pylint: disable=too-many-locals  # its parts
+        """A server's resource pack (server.settings: its managers and the maintainers): what the
+        server offers players now (its server.properties), the pack chosen from Modrinth with the
+        host's word on it, whether players must accept it and their prompt; the search at Modrinth
+        (server.mods; q, offset); the address fields of server.properties."""
+        here = self.visit(server_id, "server.settings")
+        if isinstance(here, Response):
+            return here
+        now, server = self.clock(), here.server
+        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        minecraft = self.pack_minecraft(here, status)
+        on = self.resource_packs_on(here)
+        choice = resourcepacks.read_choice(self.config.mods_dir, server) if on else resourcepacks.Choice()
+        may_choose = on and bool(minecraft) and "server.mods" in here.can and here.open
+        query = " ".join(request.args.get("q", "").split())[: mods.QUERY_MAX]
+        offset_text = request.args.get("offset", "0")
+        offset = int(offset_text) if re.fullmatch(r"[0-9]{1,4}", offset_text) else 0
+        offset -= offset % mods.PAGE
+        found, search_error = resourcepacks.SearchPage(), ""
+        if may_choose:
+            try:
+                found = resourcepacks.search(
+                    self.modrinth, query, minecraft, offset, lambda: self.search_limit.allow(here.user, now)
+                )
+            except mods.ModrinthLimited:
+                search_error = "mods_search_limit"
+            except mods.ModrinthFailed:
+                search_error = "mods_search_failed"
+        groups = control.options_of(status, here.role in console.FULL_ROLES)
+        response = self.page(
+            "resourcepack.html",
+            here=here,
+            server=status,
+            on=on,
+            minecraft=minecraft,
+            choice=choice,
+            state=resourcepacks.state_of(choice, status.resource_pack),
+            report=status.resource_pack,
+            offered=resourcepacks.offered(choice, status),
+            may_choose=may_choose,
+            token=self.token(here, PURPOSE_MODS, may_choose),
+            restart_token=self.token(here, PURPOSE_SERVER, "server.restart" in here.can),
+            query=query,
+            found=found,
+            page_size=mods.PAGE,
+            offset_max=mods.OFFSET_MAX,
+            search_error=search_error,
+            prompt_max=resourcepacks.PROMPT_MAX,
+            address=dict(groups).get("resource_pack", []),
+            settings_token=self.token(here, PURPOSE_SETTINGS),
+            size=ui.size,
+            message=self.message(),
+        )
+        response.headers["Content-Security-Policy"] = MODS_CSP
+        return response
+
+    def resourcepack_project_page(self, server_id: str, project: str) -> Response:
+        """A resource pack's versions for the server's Minecraft version (its managers and the
+        maintainers, server.mods), each chosen with its file at Modrinth's CDN (signed offers);
+        a file larger than Minecraft takes is shown, not offered."""
+        here = self.visit(server_id, "server.mods")
+        if isinstance(here, Response):
+            return here
+        status = control.read_status(
+            self.config.control_status_file, self.clock(), here.server.id, here.server.instance
+        )
+        minecraft = self.pack_minecraft(here, status)
+        if not self.resource_packs_on(here) or not minecraft or not mods.PROJECT.fullmatch(project):
+            return self.page_error(404, "not_found", here)
+        choice = resourcepacks.read_choice(self.config.mods_dir, here.server)
+        hit: resourcepacks.Hit | None = None
+        versions: tuple[resourcepacks.Version, ...] = ()
+        limited = failed = False
+
+        def allow() -> bool:
+            # Counted only for a call Modrinth is asked (a kept answer costs nothing).
+            return self.search_limit.allow(here.user, self.clock())
+
+        try:
+            hit = resourcepacks.find_project(self.modrinth, project, allow)
+            versions = resourcepacks.versions(self.modrinth, project, minecraft, allow) if hit is not None else ()
+        except mods.ModrinthLimited:
+            limited = failed = True
+        except mods.ModrinthFailed:
+            failed = True
+        if hit is None and not failed:
+            return self.page_error(404, "not_found", here)
+        offers: dict[str, dict[str, str]] = {}
+        if hit is not None and here.open:
+            for version in (version for version in versions if not version.too_big):
+                offers[version.id] = version.offer(hit) | {
+                    "offer": resourcepacks.sign_offer(
+                        self.config.secret, here.server, minecraft, version.offer(hit), self.clock()
+                    )
+                }
+        response = self.page(
+            "resourcepack_project.html",
+            here=here,
+            hit=hit,
+            minecraft=minecraft,
+            chosen=choice.pack if choice.pack is not None and choice.pack.project == project else None,
+            versions=versions,
+            offers=offers,
+            token=self.token(here, PURPOSE_MODS, here.open),
+            size=ui.size,
+            failed="mods_search_limit" if limited else ("mods_search_failed" if failed else ""),
+            message=self.message(),
+        )
+        response.headers["Content-Security-Policy"] = MODS_CSP
+        return response
+
+    def post_resource_pack(self) -> Response:
+        """A change of a server's resource pack by its manager or a maintainer (control, on
+        /server/mods?page=resourcepack): choose a version view offered (its signature checked:
+        view found its file at Modrinth's CDN), change whether players must accept it and their
+        prompt, or remove it; the file written under the mods folder's lock."""
+        checked = self.checked_form(PURPOSE_MODS, "resourcepack", "server.mods")
+        if isinstance(checked, Response):
+            return checked
+        form, here = checked
+        now, server = self.clock(), here.server
+        status = control.read_status(self.config.control_status_file, now, server.id, server.instance)
+        minecraft = self.pack_minecraft(here, status)
+        if not self.resource_packs_on(here) or not minecraft:
+            return back(here, "resourcepack", "pack_off")
+        assert self.config.mods_dir is not None  # resource_packs_on: set
+        action, prompt = form.get("action", ""), " ".join(form.get("prompt", "").split())
+        try:
+            offer = None
+            if action == "pack_choose":
+                offer = resourcepacks.offer_of(form)
+                if not resourcepacks.offer_valid(
+                    self.config.secret, server, minecraft, offer, form.get("offer", ""), now
+                ):
+                    raise mods.ModsRefused("pack_stale")
+            key = resourcepacks.change(
+                self.config.mods_dir,
+                server,
+                minecraft,
+                user=here.user,
+                action=action,
+                offer=offer,
+                required=form.get("required") == "true",
+                prompt=prompt if action == "pack_options" else "",
+                now=now,
+            )
+        except mods.ModsRefused as refusal_key:
+            return back(here, "resourcepack", str(refusal_key))
+        return back(here, "resourcepack", key)
 
     def backups(self, here: Here) -> list[control.Backup]:
         """The server's world backups the person may see: a final one (before a deletion) for
@@ -4114,10 +4291,11 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
 
     def post_settings(self) -> Response:
         """The settings by the server's manager or a maintainer (control), from the server page
-        or the options page (?page=options: back there): the ones the form gives that the
+        or the options or resource pack page (?page=options, ?page=resourcepack: back there): the
+        ones the form gives that the
         deployment does not set, each one of its values; command blocks switched on by owners
         and admins alone."""
-        page = "options" if request.args.get("page") == "options" else ""
+        page = request.args.get("page", "") if request.args.get("page") in ("options", "resourcepack") else ""
         limits = (SETTINGS_BODY_MAX, SETTINGS_FIELDS_MAX)
         checked = self.checked_form(PURPOSE_SETTINGS, page, "server.settings", limits=limits)
         if isinstance(checked, Response):
@@ -5370,6 +5548,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/s/<server_id>/access", "access_page", portal.access_page)
         route("/s/<server_id>/options", "options_page", portal.options_page)
         route("/s/<server_id>/mods", "mods_page", portal.mods_page)
+        route("/s/<server_id>/resourcepack", "resourcepack_page", portal.resourcepack_page)
         route("/s/<server_id>/usage", "usage_part", portal.usage_part)
         route("/s/<server_id>/log", "log_page", portal.log_page)
         route("/s/<server_id>/files", "files_page", portal.files_page)
@@ -5381,6 +5560,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         route("/profile/notify", "profile_notify", portal.post_notify, ("POST",))
         route("/s/<server_id>/console", "console_part", portal.console_part)
         route("/s/<server_id>/mods/<project>", "mod_page", portal.mod_page)
+        route("/s/<server_id>/resourcepack/<project>", "resourcepack_project_page", portal.resourcepack_project_page)
         route("/s/<server_id>/modpacks", "modpacks_page", portal.modpacks_page)
         route("/s/<server_id>/modpacks/<project>", "modpack_page", portal.modpack_page)
         route("/new", "new_page", portal.new_page)

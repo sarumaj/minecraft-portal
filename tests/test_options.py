@@ -260,7 +260,8 @@ def test_a_manager_takes_back_command_blocks_an_owner_asked_for(site: Portal) ->
 
 def test_a_pending_clear_of_a_text_is_shown(site: Portal) -> None:
     status(site, properties=PROPERTIES | {"resource-pack": "https://example.org/a.zip"}, values={"resource_pack": ""})
-    assert "the server has https://example.org/a.zip now" in text(site.get("/s/main/options", maintainer()))
+    # (the resource pack's fields are on its own page)
+    assert "the server has https://example.org/a.zip now" in text(site.get("/s/main/resourcepack", maintainer()))
 
 
 @pytest.mark.parametrize(

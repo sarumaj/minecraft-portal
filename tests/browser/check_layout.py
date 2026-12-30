@@ -30,7 +30,7 @@ from typing import Any
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
-from browser.files import busy, control_status, lay_out, many, modpack, servers_status
+from browser.files import busy, control_status, lay_out, many, modpack, resource_pack, servers_status
 
 PORTAL = os.environ.get("PORTAL", "http://portal:8080")
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
@@ -127,6 +127,37 @@ class Layout(Browsing):
                 summary.focus()
                 page.keyboard.press("Enter")
                 self.assertFalse(body.is_visible())
+
+
+class ResourcePack(Browsing):
+    """The resource pack page and a pack's versions: the rows' buttons at the right edge."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        resource_pack(ROOT)
+
+    def assert_right_edges(self, page: Page, rows: str, count: int) -> None:
+        found = page.locator(rows)
+        self.assertEqual(found.count(), count)
+        for index in range(count):
+            row, actions = found.nth(index).bounding_box(), found.nth(index).locator("> .actions").bounding_box()
+            assert row and actions
+            self.assertAlmostEqual(actions["x"] + actions["width"], row["x"] + row["width"], delta=1)
+        # Nothing wider than the window.
+        self.assertFalse(page.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
+
+    def test_the_versions_buttons_and_badges_share_one_right_edge(self) -> None:
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/resourcepack/Rpack001", size)
+                self.assert_right_edges(page, "ul.items.mods > li", 3)
+                self.assertIn("too large", page.locator("ul.items.mods > li").nth(1).inner_text().lower())
+
+    def test_the_chosen_pack_s_buttons_are_at_the_right_edge(self) -> None:
+        for name, size in SIZES.items():
+            with self.subTest(name):
+                page = self.open("oscar", "/s/main/resourcepack", size)
+                self.assert_right_edges(page, '[aria-labelledby="h-resource-pack"] ul.items.mods > li', 1)
 
 
 class PhoneChrome(Browsing):

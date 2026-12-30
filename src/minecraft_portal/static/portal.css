@@ -322,6 +322,7 @@ ul.items > li.group-head h3{margin:0;font-size:1rem}
 .list-filter input{flex:1 1 12rem;width:auto;margin:0}
 .list-filter .filter-none{flex-basis:100%;margin:.25rem 0 0}
 .what{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
+.pack-url{overflow-wrap:anywhere}
 .what > strong{display:block}
 .what small{display:block}
 /* A link in a list's row (a file, a mod's page) or a "back" link: a target of 24 px at least. */

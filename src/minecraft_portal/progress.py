@@ -249,3 +249,41 @@ def read_progress(value: Any) -> Progress | None:
         step_max=number(fields.get("step_max"), 1, ETA_MAX),
         ends_at=str(fields.get("ends_at")) if valid_time(fields.get("ends_at")) else "",
     )
+
+
+# What the host reports about a server's resource pack file (resourcepacks.py, control-status
+# server.resource_pack): its states and the reasons of a refusal (another reason reads as "error").
+PACK_STATES = ("checking", "ready", "applied", "refused")
+PACK_REASONS = ("bad_request", "not_allowed", "not_cdn", "too_big", "api", "download", "hash", "locked")
+
+
+@dataclasses.dataclass(frozen=True)
+class ResourcePackReport:
+    """The host's word on a server's resource pack file (resourcepacks.py; control-status
+    server.resource_pack): the file's updated it is about, its state (PACK_STATES), a refusal's
+    reason, when it checked and when the server started with it ("" not reported)."""
+
+    updated: str = ""
+    state: str = ""
+    reason: str = ""
+    checked: str = ""
+    applied: str = ""
+
+
+def resource_pack_report(value: Any) -> ResourcePackReport | None:
+    """The status's resource_pack part, each field checked; None without one (or without a
+    known state)."""
+    if not isinstance(value, dict):
+        return None
+    part = cast(dict[str, Any], value)
+    state = part.get("state")
+    if state not in PACK_STATES:
+        return None
+    reason = part.get("reason", "")
+    return ResourcePackReport(
+        updated=str(part.get("updated")) if valid_time(part.get("updated")) else "",
+        state=str(state),
+        reason=(str(reason) if reason in PACK_REASONS else "error") if reason else "",
+        checked=str(part.get("checked")) if valid_time(part.get("checked")) else "",
+        applied=str(part.get("applied")) if valid_time(part.get("applied")) else "",
+    )

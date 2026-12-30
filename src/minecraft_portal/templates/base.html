@@ -51,6 +51,7 @@
 {%- if here -%}
 {%- set links = links + [("nav_server", here.server.href(), "play")] -%}
 {%- if "server.settings" in here.can %}{% set links = links + [("nav_options", here.server.href("options"), "sliders")] %}{% endif -%}
+{%- if "server.settings" in here.can %}{% set links = links + [("nav_resource_pack", here.server.href("resourcepack"), "brush")] %}{% endif -%}
 {%- if "server.packs" in here.can %}{% set links = links + [("nav_pack", here.server.href("packs"), "book")] %}{% endif -%}
 {%- if "server.join" in here.can %}{% set links = links + [("nav_join", here.server.href("join"), "door")] %}{% endif -%}
 {%- if "server.import" in here.can %}{% set links = links + [("nav_import", here.server.href("import"), "upload")] %}{% endif -%}

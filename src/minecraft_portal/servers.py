@@ -266,6 +266,9 @@ class Servers:  # pylint: disable=too-many-instance-attributes  # the host's sta
     icon: bool = False
     crash_mails: bool = False
     duplicate: bool = False
+    # Whether the host verifies and applies a server's resource pack chosen from Modrinth
+    # (mods/<id>/resourcepack.json, resourcepacks.py): the page offers the choice only then.
+    resource_packs: bool = False
 
     def offer(self, software: str) -> Offer:
         """The versions the host offers for a software of SOFTWARE (an empty Offer for another)."""
@@ -326,6 +329,7 @@ def read_servers(status_file: Path, now: float, fallback: Iterable[str] = ()) ->
         modpack_fetch=data.get("modpack_fetch") is True,
         icon=data.get("icon") is True,
         crash_mails=data.get("crash_mails") is True,
+        resource_packs=data.get("resource_packs") is True,
         duplicate=data.get("duplicate") is True,
     )
 

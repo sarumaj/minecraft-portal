@@ -254,7 +254,95 @@ MODRINTH: dict[str, Any] = {
         }
     ],
     "/projects": [{"id": "Inpack01", "slug": "pack-library", "title": "Pack Library"}],
+    "/project/Rpack001": {
+        "id": "Rpack001",
+        "project_id": "Rpack001",
+        "slug": "example-look",
+        "title": "Example Look",
+        "description": "A resource pack for the browser test.",
+        "downloads": 10,
+        "project_type": "resourcepack",
+    },
+    "/project/Rpack001/version": [
+        {
+            "id": "Rver0001",
+            "project_id": "Rpack001",
+            "version_number": "1.0.0",
+            "version_type": "release",
+            "date_published": "2026-12-01T10:00:00Z",
+            "loaders": ["minecraft"],
+            "game_versions": ["1.21.11"],
+            "files": [
+                {
+                    "url": "https://cdn.modrinth.com/data/Rpack001/versions/Rver0001/look.zip",
+                    "filename": "look.zip",
+                    "size": 1000,
+                    "primary": True,
+                    "hashes": {"sha1": "abababababababababababababababababababab"},
+                }
+            ],
+        },
+        {
+            "id": "Rver0002",
+            "project_id": "Rpack001",
+            "version_number": "1.0.0 with every extra texture, a long name",
+            "version_type": "release",
+            "date_published": "2026-12-01T10:00:00Z",
+            "loaders": ["minecraft"],
+            "game_versions": ["1.21.11"],
+            "files": [
+                {
+                    "url": "https://cdn.modrinth.com/data/Rpack001/versions/Rver0002/look.zip",
+                    "filename": "look.zip",
+                    "size": 300000000,
+                    "primary": True,
+                    "hashes": {"sha1": "abababababababababababababababababababab"},
+                }
+            ],
+        },
+        {
+            "id": "Rver0003",
+            "project_id": "Rpack001",
+            "version_number": "0.9.0",
+            "version_type": "release",
+            "date_published": "2026-12-01T10:00:00Z",
+            "loaders": ["minecraft"],
+            "game_versions": ["1.21.11"],
+            "files": [
+                {
+                    "url": "https://cdn.modrinth.com/data/Rpack001/versions/Rver0003/look.zip",
+                    "filename": "look.zip",
+                    "size": 900,
+                    "primary": True,
+                    "hashes": {"sha1": "abababababababababababababababababababab"},
+                }
+            ],
+        },
+    ],
 }
+
+
+def resource_pack(root: Path) -> None:
+    """main's resource pack chosen from Modrinth (Rpack001's first version), the host applying them."""
+    status = json.loads((root / "servers-status" / "status.json").read_text())
+    write(root / "servers-status" / "status.json", status | {"resource_packs": True})
+    pack = {
+        "project": "Rpack001",
+        "slug": "example-look",
+        "title": "Example Look",
+        "version": "Rver0001",
+        "version_number": "1.0.0",
+        "minecraft": "1.21.11",
+        "url": "https://cdn.modrinth.com/data/Rpack001/versions/Rver0001/look.zip",
+        "sha1": "ab" * 20,
+        "size": 1000,
+        "required": True,
+        "prompt": "A prompt long enough to wrap on a phone, as players see it before the download",
+        "chosen_by": "oscar",
+        "chosen": "2026-12-30T09:00:00Z",
+    }
+    content = {"v": 1, "instance": INSTANCES["main"], "updated": stamp(), "by": "oscar", "pack": pack}
+    write(root / "mods" / "main" / "resourcepack.json", content)
 
 
 def modpack(root: Path) -> Path:
