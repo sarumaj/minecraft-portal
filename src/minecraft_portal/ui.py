@@ -145,14 +145,35 @@ def clock(value: float) -> str:
     return datetime.datetime.fromtimestamp(value, datetime.UTC).strftime("%H:%M UTC")
 
 
+def time_tag(value: str | float, short: bool = False) -> Markup:
+    """A time as a page's HTML shows it: when's text (clock's when short) in a <time> whose
+    datetime portal.js shows in the browser's own zone (the UTC text stays without the script,
+    and as its title); the text alone for what is no time."""
+    if isinstance(value, str):
+        try:
+            moment = datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.UTC)
+        except ValueError:
+            return escape(value)
+    else:
+        moment = datetime.datetime.fromtimestamp(value, datetime.UTC)
+    text = clock(moment.timestamp()) if short else when(moment.timestamp())
+    kind = "clock" if short else "date"
+    return Markup('<time datetime="{}" data-time="{}">{}</time>').format(
+        moment.strftime("%Y-%m-%dT%H:%M:%SZ"), kind, text
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class Sleep:
     """When an empty server goes to sleep: at (clock's form), in how many minutes, and until
-    when a keep-awake holds it ("" none)."""
+    when a keep-awake holds it ("" none); the same two in seconds (0: none), for the page's
+    <time>s (time_tag)."""
 
     at: str
     minutes: int
     awake_until: str = ""
+    at_time: float = 0.0
+    awake_time: float = 0.0
 
 
 def memory(number: int) -> str:
@@ -281,7 +302,7 @@ def pack_page(  # pylint: disable=too-many-locals,too-many-arguments,too-many-po
     names (packs.chosen_software)."""
 
     def meta(pack: Pack) -> Markup:
-        return words("pack_meta", size=size(pack.size), date=when(pack.mtime))
+        return words("pack_meta", size=size(pack.size), date=time_tag(pack.mtime))
 
     key = current.casefold() if current else ""
     by_name = {pack.name.casefold(): pack for pack in packs}
@@ -434,7 +455,7 @@ def decision_cards(words: Words, states: list[Json], accounts: Json, now: float)
             (
                 Markup("")
                 if last["action"] == "requested"
-                else words("last", action=action, user=last["by"], date=when(str(last["at"])))
+                else words("last", action=action, user=last["by"], date=time_tag(str(last["at"])))
             ),
         )
 

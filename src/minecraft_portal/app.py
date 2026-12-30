@@ -878,7 +878,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         at = control.parse_time(status.sleeps_at) if status.sleeps_at else 0.0
         if not at and empty and status.sleep_minutes:
             at = control.parse_time(empty) + status.sleep_minutes * 60
-        sleeps_at = ui.when(at) if at else ""
+        sleeps_at = ui.time_tag(at) if at else ""
         return ui.Conflict(other, players, manages_other or long_empty, status.sleep_minutes, sleeps_at)
 
     def start_token(self, here: Here, status: control.Status) -> str:
@@ -1545,7 +1545,7 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         if database is None:
             return {"roles_on": False}
         shown = [
-            (found, by, ui.when(at), self.policy.may_grant(person, found.role, server))
+            (found, by, ui.time_tag(at), self.policy.may_grant(person, found.role, server))
             for found, by, at in database.grants()
             if (found.server, found.instance) == (server.id, server.instance)
         ]
@@ -1628,9 +1628,9 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return self.page(
             "roles.html",
             roles_on=database is not None,
-            global_grants=[(found, by, ui.when(at)) for found, by, at in grants if not found.server],
+            global_grants=[(found, by, ui.time_tag(at)) for found, by, at in grants if not found.server],
             server_grants=[
-                (found, by, ui.when(at), titles.get(found.server, found.server))
+                (found, by, ui.time_tag(at), titles.get(found.server, found.server))
                 for found, by, at in grants
                 if found.server
             ],
@@ -2447,7 +2447,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             token=(
                 "" if self.config.read_only else make_token(self.config.secret, PURPOSE_ACCOUNTS, who().user or "", now)
             ),
-            when=ui.when,
             message=self.message(),
         )
 
@@ -2558,7 +2557,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             outcome=outcome,
             state_class=ui.server_state_class,
             request_class=ui.import_state_class,
-            when=ui.when,
             message=self.message(),
         )
 
@@ -2724,7 +2722,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             player_mods=self.player_mods(here),
             cards=ui.decision_cards(self.words, states, self.accounts(here), now) if manages else [],
             note_max=signup.NOTE_MAX,
-            when=ui.when,
             state_class=ui.state_class,
             state_text=ui.state_text,
             message=self.message(),
@@ -2772,7 +2769,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             max_import=ui.size(self.config.max_import),
             parts=imports.PARTS,
             size=ui.size,
-            when=ui.when,
             state_class=ui.import_state_class,
             message=self.message(),
         )
@@ -2827,7 +2823,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             settings=control.SETTINGS,
             live_settings=control.LIVE_SETTINGS,
             shown=status.requests[: control.SHOWN_MAX],
-            when=ui.when,
             state_class=ui.server_state_class,
             request_class=ui.import_state_class,
             message=self.message(),
@@ -2864,7 +2859,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             icon_token=self.token(here, PURPOSE_ICON),
             icon_query=upload_query(server),
             icon_size=icons.ICON_SIZE,
-            when=ui.when,
             message=self.message(),
         )
 
@@ -3230,7 +3224,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             failed=[mod for mod in listed.mods if mod.project in status.mods_failed],
             updates=self.mod_updates(here, listed, target) if may_change else {},
             **results,
-            when=ui.when,
             message=self.message(),
         )
         response.headers["Content-Security-Policy"] = MODS_CSP
@@ -3381,7 +3374,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             token=self.token(here, PURPOSE_BACKUPS),
             restore=self.token(here, PURPOSE_BACKUPS, "server.backups.restore" in here.can),
             size=ui.size,
-            when=ui.when,
             href=functools.partial(ui.backup_href, here.server),
             message=self.message(),
         )
@@ -3494,7 +3486,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             token=self.lifecycle_token("undelete", writable),
             grace_days=every.limits.grace_days,
             outcome=outcome,
-            when=ui.when,
             message=self.message(),
         )
 
@@ -3542,7 +3533,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             grace_full=len(here.all.deleted) >= 2,
             changes=changes,
             outcome=outcome,
-            when=ui.when,
             request_class=ui.import_state_class,
             message=self.message(),
         )
@@ -4170,7 +4160,6 @@ class Portal:  # pylint: disable=too-many-public-methods,too-many-instance-attri
             content=content,
             size=ui.size,
             text_max=datafiles.TEXT_MAX,
-            when=ui.when,
             token=self.token(here, PURPOSE_FILES, here.open and content is not None),
             message=self.message(),
         )
@@ -5089,6 +5078,8 @@ def sleep_shown(every: servers.Servers, server_id: str, status: control.Status, 
         at=ui.clock(at),
         minutes=max(0, math.ceil((at - now) / 60)),
         awake_until=ui.clock(awake) if awake > now else "",
+        at_time=at,
+        awake_time=awake if awake > now else 0.0,
     )
 
 
@@ -5250,7 +5241,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         "done": ui.DONE,
         "size": ui.size,
         "memory": ui.memory,
-        "when": ui.when,
+        "when": ui.time_tag,
         "fold_above": ui.FOLD_ABOVE,
         "paged": paged,
         "folder_key": pages.folder_key,

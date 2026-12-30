@@ -179,6 +179,17 @@ the page names who started it, a player joining in Minecraft too:
 goes to sleep at 10:22 UTC in 22 minutes unless someone joins, and a button keeps it awake 15
 more minutes](docs/screenshots/server-sleep.png)
 
+Every time a page shows is in the reader's own time zone: the portal writes it in UTC
+("2026-12-14 10:22 UTC") inside a `<time>` with its UTC `datetime`, and the page's script shows it
+in the browser's zone ("2026-12-14 11:22" in Berlin in winter), the UTC text kept as its tooltip;
+without the script the UTC text stays. The texts that come by `/progress` (an operation's detail)
+and the backups' day headings stay in UTC.
+
+![The same server page read in Berlin: started 2026-12-14 10:10, it goes to sleep at 11:22 (in 22
+min), as of 2026-12-14 10:59](docs/screenshots/local-times.png)
+
+![The same on a phone](docs/screenshots/local-times-phone.png)
+
 Two kinds of groups of the proxy matter, both configurable ([People and roles](#people-and-roles)):
 the players (`PLAYER_GROUPS`, else `FAMILY_GROUP`, default `family`), who use the portal and ask
 to be let in, and the maintainers (`ADMIN_GROUPS`, else `MAINTAINER_GROUP`, default

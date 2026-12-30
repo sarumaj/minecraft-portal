@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 import pytest
-from conftest import Portal, family, maintainer, text, world_zip
+from conftest import Portal, family, maintainer, text, world_zip, untimed
 
 from minecraft_portal import ui
 
@@ -175,7 +175,7 @@ def test_every_destructive_action_waits_for_its_confirmation(site: Portal) -> No
     assert 'value="remove" class="danger">Remove Alice_1</button>' in join
     assert re.search(r'<button name="action" value="remove"(?![^>]*danger)', join) is None
     backups = pages["/s/main/backups"]
-    assert "The world goes back to 2026-12-13 10:00 UTC." in backups
+    assert "The world goes back to 2026-12-13 10:00 UTC." in untimed(backups)
     assert "it is backed up first and shows in this list" in backups
 
 

@@ -38,6 +38,9 @@
 //   without the script) shows the rows whose text has what was typed, from the first page. The
 //   page and the filter are kept for the tab (sessionStorage) and come back after a reload, going
 //   back, or a form sent from the list (its answer shows the page the row was on).
+// - Times: each time the portal shows (time[data-time], its datetime in UTC) is shown in the
+//   browser's own zone, as "2026-12-24 11:05" (data-time "date") or "11:05" ("clock"), the
+//   portal's UTC text kept as its title; also in the parts put in place later.
 "use strict";
 
 (function () {
@@ -84,6 +87,22 @@
       delete element.dataset.ends;
       setText(element, ".op-countdown", "");
     }
+  }
+
+  // The times in root shown in the browser's zone (above), each once.
+  function localTimes(root) {
+    const two = (number) => String(number).padStart(2, "0");
+    root.querySelectorAll("time[data-time][datetime]:not([data-local])").forEach(function (element) {
+      const moment = new Date(element.getAttribute("datetime"));
+      if (Number.isNaN(moment.getTime())) {
+        return;
+      }
+      const clock = two(moment.getHours()) + ":" + two(moment.getMinutes());
+      const day = String(moment.getFullYear()).padStart(4, "0") + "-" + two(moment.getMonth() + 1) + "-" + two(moment.getDate());
+      element.title = element.textContent;
+      element.textContent = element.dataset.time === "clock" ? clock : day + " " + clock;
+      element.dataset.local = "";
+    });
   }
 
   // A step that ends by itself (a stop's or restart's countdown for the players): its seconds
@@ -451,6 +470,7 @@
       .then(function (html) {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         box.replaceChildren(...parsed.body.childNodes);
+        localTimes(box);
       })
       .catch(function () {
         const note = document.createElement("p");
@@ -520,6 +540,7 @@
           // A part that scrolls itself (the console's answers) stays where its reader left it.
           const scrolled = box.scrollTop;
           box.replaceChildren(...parsed.body.childNodes);
+          localTimes(box);
           box.scrollTop = scrolled;
           delete box.dataset.behind;
           if (from) {
@@ -1312,6 +1333,7 @@
     });
   });
   hideDismissed(header);
+  localTimes(document);
   filesTree();
   pagedLists();
   document.addEventListener("visibilitychange", visibility);
