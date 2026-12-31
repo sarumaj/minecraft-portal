@@ -8,6 +8,17 @@ Unreleased section.
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-31
+
+### Added
+
+- **servers:** a memory tier's choice says its memory and what it suits
+
+### Fixed
+
+- the review's findings on the tier memory and the field width
+- **look:** one content width for every page, so a server's tabs never change it
+
 ## 0.14.0 - 2026-12-30
 
 ### Added
