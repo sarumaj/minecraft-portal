@@ -819,6 +819,15 @@ def test_a_tier_s_choice_says_its_memory_and_roughly_what_it_suits() -> None:
         "odd",
         "plain",
     ]
+    assert [servers.tier_mib(value) for value in ("1.5g", "4GiB", "4294967296", "16777216k", "6 GB", "100m", "2t")] == [
+        1536,
+        4096,
+        4096,
+        16384,
+        6144,
+        None,
+        None,
+    ]
     # A tier the host no longer offers (a server's own): its name alone.
     assert ui.tier_text(words, limits, "gone") == "gone"
 

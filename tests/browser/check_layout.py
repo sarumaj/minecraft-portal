@@ -427,6 +427,17 @@ class Polish(Browsing):
             # Never wider than the window (a phone too).
             self.assertLessEqual(boxes[""][4], size[0], size)
 
+    def test_a_form_s_fields_keep_a_readable_width_and_the_console_its_row(self) -> None:
+        # Fields at most --field-max (40rem) in the wide column; the console's field takes its row.
+        page = self.open("oscar", "/new", SIZES["desktop"])
+        name = page.locator("#new-name").bounding_box()
+        assert name
+        self.assertLessEqual(name["width"], 40 * 16 + 1)
+        page = self.open("oscar", "/s/main/log", SIZES["desktop"])
+        field = page.locator("#console-command").bounding_box()
+        assert field
+        self.assertGreater(field["width"], 40 * 16)
+
     def test_the_console_s_prompt_lines_up_with_its_field(self) -> None:
         page = self.open("oscar", "/s/main/log", SIZES["desktop"])
         prompt = page.locator(".console-line .prompt").bounding_box()

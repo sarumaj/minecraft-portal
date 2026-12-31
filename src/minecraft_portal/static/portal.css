@@ -324,7 +324,7 @@ ul.items > li.group-head h3{margin:0;font-size:1rem}
 .pager .small{min-width:2.75rem;justify-content:center}
 .pager [aria-disabled]{opacity:.45;pointer-events:none}
 .list-filter{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .75rem}
-.list-filter input{flex:1 1 12rem;width:auto;margin:0}
+.list-filter input{flex:1 1 12rem;width:auto;max-width:none;margin:0}
 .list-filter .filter-none{flex-basis:100%;margin:.25rem 0 0}
 .what{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
 .pack-url{overflow-wrap:anywhere}

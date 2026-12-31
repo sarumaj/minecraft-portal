@@ -29,8 +29,10 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 STATES = ("creating", "active", "deleting", "failed")
 TIERS = re.compile(r"^[a-z][a-z0-9-]{0,15}$")
-# A tier's memory as the host writes it, Docker's way: a number with k, m or g (binary units).
-TIER_MEMORY = re.compile(r"^([0-9]{1,7})([kmg])b?$", re.IGNORECASE)
+# A tier's memory as the host writes it, Docker's way: a number (a fraction too), its unit b, k, m,
+# g or t (binary, "ib" or "b" after it allowed; none: bytes).
+TIER_MEMORY = re.compile(r"^([0-9]{1,15}(?:\.[0-9]{1,3})?) ?([bkmgt]?)(?:i?b)?$", re.IGNORECASE)
+TIER_UNITS = {"": 0, "b": 0, "k": 10, "m": 20, "g": 30, "t": 40}
 ADDRESS = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
 # A title's characters besides letters and digits (the host's own check is the same).
 TITLE_MARKS = frozenset(" .,!?'()+&:-")
@@ -348,12 +350,13 @@ def count(value: Any, most: int) -> int | None:
 
 
 def tier_mib(value: Any) -> int | None:
-    """A tier's memory ("4g", "3072M", "512m") in MiB, from 256 MiB to 1 TiB; else None."""
-    found = TIER_MEMORY.fullmatch(value) if isinstance(value, str) else None
+    """A tier's memory ("4g", "3072M", "1.5GiB", "4294967296") in MiB, from 256 MiB to 1 TiB;
+    else None."""
+    found = TIER_MEMORY.fullmatch(value.strip()) if isinstance(value, str) else None
     if not found:
         return None
-    mib = int(found.group(1)) * {"k": 1 / 1024, "m": 1, "g": 1024}[found.group(2).lower()]
-    return int(mib) if 256 <= mib <= 1 << 20 else None
+    mib = float(found.group(1)) * 2 ** TIER_UNITS[found.group(2).lower()] / (1 << 20)
+    return round(mib) if 256 <= mib <= 1 << 20 else None
 
 
 def read_limits(data: dict[str, Any]) -> Limits:
