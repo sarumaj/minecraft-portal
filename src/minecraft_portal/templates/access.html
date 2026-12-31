@@ -19,14 +19,13 @@
 {% from "icons.html" import icon %}
 {% set title = t("access_title") %}
 {% set current = "nav_access" %}
-{% set wide = true %}
 {% block cards %}
 <section class="card" aria-labelledby="h-access">
 <div class="card-head">{{ icon("key") }}<h1 id="h-access">{{ t("access_title") }}</h1></div>
 <p class="muted">{{ t("access_intro") }}</p>
 <dl class="facts">
 <dt>{{ t("fact_owner") }}</dt><dd>{{ owner if owner else t("fact_no_owner") }}</dd>
-{% if here.server.tier %}<dt>{{ t("tier_label") }}</dt><dd>{{ here.server.tier }}</dd>{% endif %}
+{% if here.server.tier %}<dt>{{ t("tier_label") }}</dt><dd>{{ tier_text(t, here.all.limits, here.server.tier) }}</dd>{% endif %}
 </dl>
 <h2>{{ t("fact_managers") }}</h2>
 {% if revocable %}
@@ -127,7 +126,7 @@
 <div class="card-head">{{ icon("gear") }}<h2 id="h-tier">{{ t("tier_heading") }}</h2></div>
 <form method="post" action="/servers/tier"><input type="hidden" name="token" value="{{ tier_token }}">{% include "ids.html" %}
 <label for="set-tier">{{ t("tier_label") }}<small>{{ t("tier_change_hint") }}</small></label>
-<select id="set-tier" name="tier">{% for tier in tiers %}<option value="{{ tier }}"{% if tier == here.server.tier %} selected{% endif %}>{{ tier }}</option>{% endfor %}</select>
+<select id="set-tier" name="tier">{% for tier in tiers %}<option value="{{ tier }}"{% if tier == here.server.tier %} selected{% endif %}>{{ tier_text(t, here.all.limits, tier) }}</option>{% endfor %}</select>
 <div class="form-actions"><button class="go">{{ icon("check") }} {{ t("tier_button") }}</button></div></form>
 </section>
 {% endif %}

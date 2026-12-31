@@ -49,15 +49,13 @@ def test_the_files_have_a_folder_icon_of_their_own() -> None:
     assert '{{ icon("folder") }}<h1 id="h-files">' in (PACKAGE / "templates" / "files.html").read_text()
 
 
-@pytest.mark.parametrize("target", ["/s/main/log", "/s/main/backups", "/s/main/access"])
-def test_a_page_of_long_rows_is_wide(site: Portal, target: str) -> None:
-    assert '<main id="main" class="wide"' in page(logged(site), target)
-    for name in ("mods.html", "files.html"):
-        assert "{% set wide = true %}" in (PACKAGE / "templates" / name).read_text()
-
-
-def test_other_pages_keep_their_width(site: Portal) -> None:
-    assert '<main id="main" data-sending' in page(site, "/s/main/")
+@pytest.mark.parametrize("target", ["/s/main/", "/s/main/log", "/s/main/backups", "/s/main/access", "/servers"])
+def test_every_page_has_the_one_content_width(site: Portal, target: str) -> None:
+    # No page widens its main (portal.css --content-max): switching a server's tabs keeps the width.
+    assert '<main id="main" data-sending' in page(logged(site), target)
+    for name in ("mods.html", "files.html", "resourcepack.html"):
+        assert "set wide" not in (PACKAGE / "templates" / name).read_text()
+    assert "main.wide" not in (PACKAGE / "static" / "portal.css").read_text()
 
 
 def test_the_servers_limit_reads_as_a_limit(site: Portal) -> None:

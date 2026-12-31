@@ -29,6 +29,10 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 STATES = ("creating", "active", "deleting", "failed")
 TIERS = re.compile(r"^[a-z][a-z0-9-]{0,15}$")
+# A tier's memory as the host writes it, Docker's way: a number (a fraction too), its unit b, k, m,
+# g or t (binary, "ib" or "b" after it allowed; none: bytes).
+TIER_MEMORY = re.compile(r"^([0-9]{1,15}(?:\.[0-9]{1,3})?) ?([bkmgt]?)(?:i?b)?$", re.IGNORECASE)
+TIER_UNITS = {"": 0, "b": 0, "k": 10, "m": 20, "g": 30, "t": 40}
 ADDRESS = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
 # A title's characters besides letters and digits (the host's own check is the same).
 TITLE_MARKS = frozenset(" .,!?'()+&:-")
@@ -163,9 +167,15 @@ class Limits:  # pylint: disable=too-many-instance-attributes  # the host's limi
     existing: int | None = None
     grace_days: int = GRACE_DAYS
     tiers: tuple[str, ...] = TIERS_ENABLED
+    # Each tier's memory in MiB, where the host says it (a tier's "memory", else its "heap").
+    tier_memory: tuple[tuple[str, int], ...] = ()
     free_bytes: int | None = None
     create_needs_bytes: int | None = None
     known: bool = False
+
+    def memory_mib(self, tier: str) -> int | None:
+        """The tier's memory in MiB, None where the host does not say it."""
+        return dict(self.tier_memory).get(tier)
 
     @property
     def low_space(self) -> bool:
@@ -339,6 +349,16 @@ def count(value: Any, most: int) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= most else None
 
 
+def tier_mib(value: Any) -> int | None:
+    """A tier's memory ("4g", "3072M", "1.5GiB", "4294967296") in MiB, from 256 MiB to 1 TiB;
+    else None."""
+    found = TIER_MEMORY.fullmatch(value.strip()) if isinstance(value, str) else None
+    if not found:
+        return None
+    mib = float(found.group(1)) * 2 ** TIER_UNITS[found.group(2).lower()] / (1 << 20)
+    return round(mib) if 256 <= mib <= 1 << 20 else None
+
+
 def read_limits(data: dict[str, Any]) -> Limits:
     """The host's limits, each checked (a missing or broken one: its default); the tiers enabled
     unless they say "enabled": false."""
@@ -350,11 +370,16 @@ def read_limits(data: dict[str, Any]) -> Limits:
         for name, value in tiers.items()
         if TIERS.fullmatch(name) and isinstance(value, dict) and cast(dict[str, Any], value).get("enabled") is not False
     )
+    memory = (
+        (name, tier_mib(section(tiers, name).get("memory")) or tier_mib(section(tiers, name).get("heap")))
+        for name in enabled[:10]
+    )
     return Limits(
         max_existing=count(data.get("max_existing"), 100) or MAX_EXISTING,
         existing=count(data.get("existing"), 100),
         grace_days=count(data.get("grace_days"), 365) or GRACE_DAYS,
         tiers=enabled[:10] if tiers else TIERS_ENABLED,
+        tier_memory=tuple((name, mib) for name, mib in memory if mib),
         free_bytes=count(data.get("free_bytes"), 10**18),
         create_needs_bytes=count(data.get("create_needs_bytes"), 10**18),
         known=True,

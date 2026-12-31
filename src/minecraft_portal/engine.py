@@ -659,7 +659,8 @@ class Engine:  # pylint: disable=too-many-public-methods  # a method per job and
             for name, entry in entries.items()
         }
         free = free_bytes(self.data)
-        tiers: dict[str, Any] = {tier: {} for tier in self.config.docker_tiers}
+        # The heap (DOCKER_TIERS), as the host's contract writes a tier's memory.
+        tiers: dict[str, Any] = {tier: {"heap": f"{mb}M"} for tier, mb in self.config.docker_tiers.items()}
         status: dict[str, Any] = {
             "v": servers.VERSION,
             "updated": stamp(now),

@@ -137,8 +137,12 @@ button.sign-out{background:transparent;font:inherit;font-weight:600;cursor:point
 .op.stale progress:indeterminate{animation:none}
 .op.stale .op-detail{color:var(--warn);font-weight:600}
 @media (max-width:40rem){.running-body{position:fixed;left:1rem;right:1rem;top:auto;width:auto}}
-main{flex:1 0 auto;width:100%;max-width:52rem;margin:0 auto;padding:1.75rem 1rem 1.5rem}
-main.wide{max-width:72rem}
+/* One content width for every page (--content-max): a server's tabs never change it, so switching
+   between them never moves the layout; wide content (the log, the files, long rows) wraps or
+   scrolls inside its own box. A form's fields keep a readable width (--field-max) at the same
+   left edge. */
+:root{--content-max:72rem;--field-max:40rem}
+main{flex:1 0 auto;width:100%;max-width:var(--content-max);margin:0 auto;padding:1.75rem 1rem 1.5rem}
 /* A server's many pages on a computer: their links on a row of their own, so what is under way
    keeps one place beside the person on every page instead of moving between the rows. */
 @media (min-width:40.0625rem){.menu-toggle ~ .nav{order:3;flex-basis:100%}.running{margin-left:auto}.running:not([hidden]) ~ .user{margin-left:0}.running-body{left:auto;right:0}}
@@ -148,7 +152,7 @@ main.wide{max-width:72rem}
 .footer::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px;
   background:linear-gradient(transparent 0 2px,var(--grass) 2px),repeating-linear-gradient(90deg,var(--grass-hi) 0 6px,var(--grass) 6px 14px);
   background-size:100% 100%,14px 2px;background-repeat:no-repeat,repeat-x}
-.footer-in{max-width:52rem;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem}
+.footer-in{max-width:calc(var(--content-max) - 2rem);margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem}
 @media (max-width:40rem){.nav{order:3;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.nav a{justify-content:center;gap:.3rem;min-width:0;padding:.3rem .15rem;font-size:.9rem}.chip .name{max-width:8rem}}
 /* The phone's menu (base.html: a server's many pages): the links behind one button, a checkbox's
    label so it needs no script; the bar scrolls away with the page instead of covering a third of
@@ -282,6 +286,7 @@ input[type=text],input[type=search],input[type=password],input[type=email],input
   font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:3px solid var(--line);border-radius:0;
   box-shadow:inset 3px 3px 0 var(--drop)}
 input[type=text]:focus-visible,input[type=search]:focus-visible,input[type=password]:focus-visible,input[type=email]:focus-visible,input[type=number]:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus);outline-offset:2px}
+input[type=text],input[type=search],input[type=password],input[type=email],input[type=number],input[type=file],select{max-width:var(--field-max)}
 input[type=file]{padding:.35rem}
 input[type=file]::file-selector-button{margin-right:.75rem;min-height:2.4rem;padding:0 .9rem;font:700 .95rem var(--body-font);color:var(--stone-ink);background:var(--stone);
   border:3px solid var(--edge);box-shadow:inset 3px 3px 0 var(--stone-hi),inset -3px -3px 0 var(--stone-lo);cursor:pointer}
@@ -319,7 +324,7 @@ ul.items > li.group-head h3{margin:0;font-size:1rem}
 .pager .small{min-width:2.75rem;justify-content:center}
 .pager [aria-disabled]{opacity:.45;pointer-events:none}
 .list-filter{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .75rem}
-.list-filter input{flex:1 1 12rem;width:auto;margin:0}
+.list-filter input{flex:1 1 12rem;width:auto;max-width:none;margin:0}
 .list-filter .filter-none{flex-basis:100%;margin:.25rem 0 0}
 .what{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
 .pack-url{overflow-wrap:anywhere}
@@ -565,7 +570,7 @@ button.sending{opacity:.7;cursor:progress}
 .console-form{margin-bottom:1.25rem}
 .console-line{display:flex;gap:.5rem;align-items:stretch}
 .console-line .prompt{display:grid;place-items:center;margin-top:.3rem;padding:0 .7rem;font-family:var(--mono);font-weight:700;border:3px solid var(--line);background:var(--surface-2)}
-.console-line input{flex:1;min-width:0;font-family:var(--mono)}
+.console-line input{flex:1;min-width:0;max-width:none;font-family:var(--mono)}
 .console-history code.command{font-weight:700}
 .console-output{max-height:12rem}
 .server-icon img{display:block;width:128px;height:128px;image-rendering:pixelated;border:2px solid var(--line)}

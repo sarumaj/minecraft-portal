@@ -5447,6 +5447,7 @@ def create_app(  # pylint: disable=too-many-locals,too-many-statements,too-many-
         "done": ui.DONE,
         "size": ui.size,
         "memory": ui.memory,
+        "tier_text": ui.tier_text,
         "when": ui.time_tag,
         "fold_above": ui.FOLD_ABOVE,
         "paged": paged,

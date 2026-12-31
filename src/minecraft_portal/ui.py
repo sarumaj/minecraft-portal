@@ -19,7 +19,7 @@ from .control import parse_time
 from .logs import Excerpt
 from .packs import Pack, safe_name
 from .progress import MOD_DETAILS, Progress, Result
-from .servers import SOFTWARE, Offer, Server
+from .servers import SOFTWARE, Limits, Offer, Server
 from .signup import DECISIONS, Json
 from .software import Software, current_software, refused_for_world
 
@@ -185,6 +185,22 @@ def memory(number: int) -> str:
     if number < 1 << 30:
         return f"{number / (1 << 20):.0f} MiB"
     return f"{number / (1 << 30):.1f} GiB"
+
+
+# What a tier's memory suits, roughly (GiB below which each guide applies; the last one above):
+# no host says it, so the texts say "about" and name no modpack.
+TIER_GUIDES = ((3, "tier_guide_vanilla"), (5, "tier_guide_light"), (8, "tier_guide_most"))
+
+
+def tier_text(words: Words, limits: Limits, tier: str) -> str:
+    """A tier as its choice names it: its name, its memory and roughly what it suits where the
+    host says its memory; its name alone otherwise. Plain text (an option holds no markup)."""
+    mib = limits.memory_mib(tier)
+    if mib is None:
+        return tier
+    amount = f"{mib // 1024} GB" if mib % 1024 == 0 else f"{mib / 1024:.1f} GB" if mib >= 1024 else f"{mib} MB"
+    guide = next((key for most, key in TIER_GUIDES if mib < most * 1024), "tier_guide_large")
+    return words.plain("tier_option", name=tier, memory=amount, guide=words.plain(guide))
 
 
 def size(number: int) -> str:

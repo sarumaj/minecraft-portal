@@ -1450,7 +1450,8 @@ read on every request. The portal reads these fields and ignores the others (`al
 ```json
 {"v": 1, "updated": "2026-12-24T10:16:02Z",
  "limits": {"max_existing": 4, "existing": 2, "grace_days": 14,
-            "tiers": {"small": {}, "medium": {}, "large": {"enabled": false}},
+            "tiers": {"small": {"memory": "4g", "heap": "3072M"}, "medium": {},
+                      "large": {"enabled": false}},
             "free_bytes": 21000000000, "create_needs_bytes": 24000000000},
  "running": {"server": "main", "instance": "<32 hex>", "players": 2, "empty_since": "<time>|null"},
  "servers": {"main": {"instance": "<32 hex>", "title": "Minecraft",
@@ -1513,7 +1514,10 @@ are four servers, the tiers `small` and `medium`, no disk figures (`limits.exist
 the servers `creating` or `active` are counted); nobody but the running server's managers and
 the maintainers may stop it for another (its player count then from the control status); no
 deleted server and no request state is shown. `limits.tiers` lists the tiers a server may take
-(those without `"enabled": false`); a create is refused (and `/new` closed) while
+(those without `"enabled": false`); a tier's `memory` (else its `heap`), Docker's way (`4g`,
+`3072M`), makes its choice say its memory and, as a rough guide, what that suits (vanilla with
+a few players, a light modpack, most modpacks, large ones); without both the tier's name alone. A
+create is refused (and `/new` closed) while
 `free_bytes < create_needs_bytes` or `existing` reaches `max_existing`. `deleted` is keyed by the
 deleted instance (32 hex), `server` a server id; `requests` by request id, each `action` one of
 the eight below and `message` one of `waiting`, `running`, `done`, `bad_request`,
@@ -1701,7 +1705,9 @@ lines; a last line without its `\n` waits until it is whole.
 server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
 a player's address hidden](docs/screenshots/log.png)
 
-The pages of long rows (the log, mods, files, backups and access) are wider on a large screen; on a
+Every page has one content width (`--content-max` in `portal.css`), so switching a server's
+tabs never moves the layout; long rows, the log and the files wrap or scroll inside their own box,
+and a form's fields keep a readable width at the same left edge. On a
 computer a server's pages have their row of their own in the top bar, so what is under way keeps
 one place beside the person on every page. Each page's heading is in its first card, the console's
 prompt is framed as its field, and a phone's big button keeps its label on one line:

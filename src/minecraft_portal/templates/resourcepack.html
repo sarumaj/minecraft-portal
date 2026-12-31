@@ -15,7 +15,6 @@
 {% from "restart.html" import restart_now with context %}
 {% set title = t("resource_pack_title") %}
 {% set current = "nav_resource_pack" %}
-{% set wide = true %}
 {% macro pack_action(action, button, kind="go", name="check") %}
 <form method="post" action="/server/mods?page=resourcepack"><input type="hidden" name="token" value="{{ token }}">{% include "ids.html" %}
 <input type="hidden" name="action" value="{{ action }}">{{ caller() if caller else "" }}

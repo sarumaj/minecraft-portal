@@ -9,7 +9,6 @@
 {% from "icons.html" import icon %}
 {% set title = entry.name if entry else t("files_title") %}
 {% set current = "nav_files" %}
-{% set wide = true %}
 {% macro folder_tree(folder, top) %}
 <details class="tree-folder" data-folder="{{ folder.path }}"{% if top %} open{% endif %}>
 <summary><code>{{ folder.name }}/</code> <small class="tree-count">{{ t("files_count_one") if folder.count == 1 else t("files_count", count=folder.count) }}</small></summary>
