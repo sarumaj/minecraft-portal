@@ -24,7 +24,7 @@
 <input type="text" id="new-title" name="title" required minlength="1" maxlength="40" autocomplete="off">
 <label for="new-tier">{{ t("tier_label") }}<small>{{ t("tier_hint") }}</small></label>
 <select id="new-tier" name="tier">
-{% for tier in limits.tiers %}<option value="{{ tier }}"{% if loop.first %} selected{% endif %}>{{ tier }}</option>{% endfor %}
+{% for tier in limits.tiers %}<option value="{{ tier }}"{% if loop.first %} selected{% endif %}>{{ tier_text(t, limits, tier) }}</option>{% endfor %}
 </select>
 <label for="new-pack">{{ t("pack_from_label") }}<small>{{ t("pack_from_hint") }}</small></label>
 <select id="new-pack" name="pack_from">

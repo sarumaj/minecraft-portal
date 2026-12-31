@@ -35,7 +35,7 @@ from conftest import (
 )
 
 from minecraft_portal import app as portal
-from minecraft_portal import lifecycle
+from minecraft_portal import lifecycle, servers, ui
 from minecraft_portal.imports import stamp
 
 STAMP = stamp(NOW)
@@ -518,7 +518,10 @@ def test_the_new_page_offers_the_hosts_tiers_and_the_active_servers_packs(site: 
     status_with(site, limits=LIMITS)
     shown = page(site, "/new", maintainer())
     assert 'action="/servers/create"' in shown and "Servers now: 2; at most 4 may exist." in shown
-    assert '<option value="small" selected>small</option><option value="medium">medium</option>' in shown
+    assert (
+        '<option value="small" selected>small: 2 GB of memory, for vanilla with a few players</option>'
+        '<option value="medium">medium: 2.5 GB of memory, for vanilla with a few players</option>'
+    ) in shown
     assert 'value="large"' not in shown
     assert '<option value="main">Minecraft</option><option value="creative">Creative</option>' in shown
     assert "<title>A new server · Minecraft</title>" in shown
@@ -792,3 +795,35 @@ def test_a_tier_the_host_refused_says_why(site: Portal) -> None:
     entry["action"] = "title"
     (site.root / "servers-status" / "status.json").write_text(json.dumps(content))
     assert "the host does not do this for this server" in page(site, f"/s/main/access?r={asked}", maintainer())
+
+
+def test_a_tier_s_choice_says_its_memory_and_roughly_what_it_suits() -> None:
+    limits = servers.read_limits(
+        {
+            "tiers": {
+                "small": {"memory": "4g", "heap": "3072M"},
+                "medium": {"memory": "6G"},
+                "large": {"heap": "8192m"},
+                "tiny": {"memory": "512m"},
+                "odd": {"memory": "lots", "heap": "12"},
+                "plain": {},
+            }
+        }
+    )
+    words = ui.Words()
+    assert [ui.tier_text(words, limits, tier) for tier in limits.tiers] == [
+        "small: 4 GB of memory, for vanilla or a light modpack",
+        "medium: 6 GB of memory, for most modpacks",
+        "large: 8 GB of memory, for large modpacks or more players",
+        "tiny: 512 MB of memory, for vanilla with a few players",
+        "odd",
+        "plain",
+    ]
+    # A tier the host no longer offers (a server's own): its name alone.
+    assert ui.tier_text(words, limits, "gone") == "gone"
+
+
+def test_the_access_page_says_the_tiers_memory(site: Portal) -> None:
+    status_with(site, limits=LIMITS)
+    shown = page(site, "/s/creative/access", maintainer())
+    assert ">small: 2 GB of memory, for vanilla with a few players</option>" in shown

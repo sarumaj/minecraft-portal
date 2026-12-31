@@ -120,7 +120,10 @@ def create(docker: Site, name: str, tier: str = "small") -> None:
 def test_the_engine_reports_no_server_before_the_first_one(docker: Site) -> None:
     status = docker.status()
     assert status["v"] == 1 and status["servers"] == {} and status["running"] is None
-    assert status["limits"]["tiers"] == {"small": {}, "medium": {}} and status["limits"]["max_existing"] == 4
+    assert (
+        status["limits"]["tiers"] == {"small": {"heap": "2048M"}, "medium": {"heap": "4096M"}}
+        and status["limits"]["max_existing"] == 4
+    )
     assert "Minecraft" in text(handle(docker.site.view, "GET", "/servers", maintainer()))
 
 

@@ -1450,7 +1450,8 @@ read on every request. The portal reads these fields and ignores the others (`al
 ```json
 {"v": 1, "updated": "2026-12-24T10:16:02Z",
  "limits": {"max_existing": 4, "existing": 2, "grace_days": 14,
-            "tiers": {"small": {}, "medium": {}, "large": {"enabled": false}},
+            "tiers": {"small": {"memory": "4g", "heap": "3072M"}, "medium": {},
+                      "large": {"enabled": false}},
             "free_bytes": 21000000000, "create_needs_bytes": 24000000000},
  "running": {"server": "main", "instance": "<32 hex>", "players": 2, "empty_since": "<time>|null"},
  "servers": {"main": {"instance": "<32 hex>", "title": "Minecraft",
@@ -1513,7 +1514,10 @@ are four servers, the tiers `small` and `medium`, no disk figures (`limits.exist
 the servers `creating` or `active` are counted); nobody but the running server's managers and
 the maintainers may stop it for another (its player count then from the control status); no
 deleted server and no request state is shown. `limits.tiers` lists the tiers a server may take
-(those without `"enabled": false`); a create is refused (and `/new` closed) while
+(those without `"enabled": false`); a tier's `memory` (else its `heap`), Docker's way (`4g`,
+`3072M`), makes its choice say its memory and, as a rough guide, what that suits (vanilla with
+a few players, a light modpack, most modpacks, large ones); without both the tier's name alone. A
+create is refused (and `/new` closed) while
 `free_bytes < create_needs_bytes` or `existing` reaches `max_existing`. `deleted` is keyed by the
 deleted instance (32 hex), `server` a server id; `requests` by request id, each `action` one of
 the eight below and `message` one of `waiting`, `running`, `done`, `bad_request`,
