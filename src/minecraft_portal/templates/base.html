@@ -24,8 +24,7 @@
     and when a tab is shown again. A change that comes while the person types, has changed a
     field or has a confirmation open shows the news line (data-news) instead of a reload; it
     also says when the sign-in has ended. A form's button says it is sending (data-sending) and
-    the form is not sent twice. A page of long rows (wide: the log, mods, files, backups and
-    access pages) is wider on a large screen. -#}
+    the form is not sent twice. Every page has the same width (portal.css --content-max). -#}
 {% from "icons.html" import icon, block %}
 <!doctype html>
 <html lang="en">
@@ -99,7 +98,7 @@
 </div>
 {% endif %}
 </header>
-<main id="main"{% if wide %} class="wide"{% endif %} data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}{% if stream %} data-stream="{{ stream }}"{% endif %}>
+<main id="main" data-sending="{{ t('sending') }}"{% if poll %} data-poll="/progress"{% endif %}{% if watch %} data-watch="{% for key, state in watch.items() %}{{ key }}={{ state }}{{ " " if not loop.last }}{% endfor %}"{% endif %}{% if poll and busy %} data-busy{% endif %}{% if stream %} data-stream="{{ stream }}"{% endif %}>
 {% if watch or running is not none %}<p class="callout news" aria-live="polite" data-news data-signed-out="{{ t('page_signed_out') }}" hidden>{{ icon("clock") }}<span class="news-text">{{ t("page_news") }}</span> <button type="button" class="small" data-news-show>{{ t("page_news_show") }}</button></p>{% endif %}
 {% if here %}
 <div class="where">{{ block() }}<strong>{{ here.server.title }}</strong>

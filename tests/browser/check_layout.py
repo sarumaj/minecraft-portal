@@ -7,7 +7,7 @@ every setting is on the options page, saved by one button in a card; a long list
 time with its pager under it and a filter above, turned without the portal asked again, the page
 kept through a reload and a form sent from the list, and another page asked for without script;
 the tier is offered where the host says it takes one; the review's small fixes (a computer's nav
-on its own row, wider pages for long rows, the console's prompt, a phone's big button) hold; the
+on its own row, one width for every server tab, the console's prompt, a phone's big button) hold; the
 times are shown in the browser's zone; a mod's page marks what comes with the modpack and warns of
 an incompatible one; a form's refusal looks apart from a success, and an upload not finished
 shows in its upload card.
@@ -38,6 +38,13 @@ ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
 SIZES = {"desktop": (1280, 900), "phone": (390, 844)}
 # The mods list's rows (files.mods: three, with texts of different lengths), not the search's.
 ROWS = '[aria-labelledby="h-mods"] ul.items.mods > li'
+# A server page's main and server strip (left edge, width each) and the page's scroll width.
+MEASURE = """() => {
+    const main = document.querySelector('main#main').getBoundingClientRect();
+    const strip = document.querySelector('main#main > .where').getBoundingClientRect();
+    return [Math.round(main.left), Math.round(main.width), Math.round(strip.left), Math.round(strip.width),
+            document.documentElement.scrollWidth];
+}"""
 
 
 # Chromium, started once for the module's tests.
@@ -406,12 +413,19 @@ class Polish(Browsing):
         # The person (and what is under way beside them) on the first row, the pages below.
         self.assertGreaterEqual(nav["y"], user["y"] + user["height"] - 1)
 
-    def test_a_page_of_long_rows_is_wider_on_a_large_screen(self) -> None:
-        for path, wide in (("/s/main/backups", True), ("/s/main", False)):
-            page = self.open("oscar", path, (1440, 900))
-            box = page.locator("main#main").bounding_box()
-            assert box
-            self.assertEqual(box["width"] > 52 * 16, wide, path)
+    def test_every_tab_of_a_server_has_the_same_width(self) -> None:
+        # Every tab of the server, whatever it shows (long rows, a form, a log): one content width
+        # (portal.css --content-max), the server strip as wide, at one left edge.
+        tabs = ("", "options", "resourcepack", "packs", "join", "import", "mods", "files", "log", "backups", "access")
+        for size in (SIZES["desktop"], (800, 900), SIZES["phone"]):
+            page = self.open("oscar", "/s/main/", size)
+            boxes = {}
+            for tab in tabs:
+                page.goto(PORTAL + "/s/main/" + tab)
+                boxes[tab] = tuple(page.evaluate(MEASURE))
+            self.assertEqual(len(set(boxes.values())), 1, (size, boxes))
+            # Never wider than the window (a phone too).
+            self.assertLessEqual(boxes[""][4], size[0], size)
 
     def test_the_console_s_prompt_lines_up_with_its_field(self) -> None:
         page = self.open("oscar", "/s/main/log", SIZES["desktop"])

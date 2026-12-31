@@ -1701,7 +1701,9 @@ lines; a last line without its `\n` waits until it is whole.
 server's "Can't keep up" warning marked, a chunk save error with its stack trace marked as errors,
 a player's address hidden](docs/screenshots/log.png)
 
-The pages of long rows (the log, mods, files, backups and access) are wider on a large screen; on a
+Every page has one content width (`--content-max` in `portal.css`), so switching a server's
+tabs never moves the layout; long rows, the log and the files wrap or scroll inside their own box,
+and a form's fields keep a readable width at the same left edge. On a
 computer a server's pages have their row of their own in the top bar, so what is under way keeps
 one place beside the person on every page. Each page's heading is in its first card, the console's
 prompt is framed as its field, and a phone's big button keeps its label on one line:

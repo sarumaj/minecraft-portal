@@ -14,7 +14,6 @@
 {% from "console.html" import card as console_card with context %}
 {% set title = t("log_title") %}
 {% set current = "nav_log" %}
-{% set wide = true %}
 {#- The console's answers (every message but the share's) shown in the console card, beside the
     form, rather than at the top of the page. -#}
 {% set message_here = message if message and console_href and not message.startswith("share_") else "" %}
